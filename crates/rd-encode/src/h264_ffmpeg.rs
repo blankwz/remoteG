@@ -68,6 +68,9 @@ pub struct FfmpegEncoder {
     v444: Vec<u8>,
     /// MFT 等 delay 型编码器的就绪 AU 队列（按 pts 出队）。
     pending: VecDeque<EncodedAu>,
+    /// 缓存最近一次关键帧中的 Annex-B 参数集（H.264 SPS+PPS / HEVC VPS+SPS+PPS），
+    /// 防止驱动在后续 force_key IDR 中省略参数集导致 WebCodecs 静默黑屏。
+    cached_param_sets: Vec<u8>,
     fps: u32,
     bitrate_kbps: u32,
     /// 最近一次实际落到 avcodec 的码率（用于防抖，避免 200ms rate tick 频繁重建硬编）。
@@ -164,6 +167,7 @@ impl FfmpegEncoder {
             u444: Vec::new(),
             v444: Vec::new(),
             pending: VecDeque::new(),
+            cached_param_sets: Vec::new(),
             fps: cfg.fps,
             bitrate_kbps: cfg.bitrate_kbps,
             applied_bitrate_kbps: cfg.bitrate_kbps,
@@ -310,14 +314,20 @@ impl FfmpegEncoder {
 
     /// 取出编码器内部所有已就绪的 packet（EAGAIN/EOF 均表示取完）。
     fn drain(&mut self) {
+        let is_hevc = self.codec_name.starts_with("hevc_");
+        let is_av1 = self.codec_name.starts_with("av1_");
         while self.octx.receive_packet(&mut self.packet).is_ok() {
             let keyframe = self
                 .packet
                 .flags()
                 .contains(ffmpeg::codec::packet::Flags::KEY);
-            let data = self.packet.data().unwrap_or_default().to_vec();
+            let mut data = self.packet.data().unwrap_or_default().to_vec();
             if data.is_empty() {
                 continue;
+            }
+            if !is_av1 {
+                data =
+                    ensure_annexb_param_sets(&mut self.cached_param_sets, data, keyframe, is_hevc);
             }
             let pts_us = self.packet.pts().unwrap_or(0).max(0) as u64;
             self.pending.push_back(EncodedAu {
@@ -344,6 +354,7 @@ impl FfmpegEncoder {
         self.color_profile = color_profile;
         self.packet = FfmpegPacket::empty();
         self.pending.clear();
+        self.cached_param_sets.clear();
         self.nv12_y = Vec::new();
         self.nv12_uv = Vec::new();
         self.y444 = Vec::new();
@@ -504,6 +515,89 @@ fn open_encoder_with_options(
     Ok((opened, frame))
 }
 
+/// 确保每个 H.264 / HEVC Annex-B 关键帧都携带完整参数集（H.264: SPS+PPS；HEVC: VPS+SPS+PPS）。
+/// 若某关键帧已包含参数集则更新缓存；若缺失则从缓存前置补齐，彻底杜绝 WebCodecs 解码器静默黑屏。
+pub(crate) fn ensure_annexb_param_sets(
+    cached: &mut Vec<u8>,
+    data: Vec<u8>,
+    keyframe: bool,
+    is_hevc: bool,
+) -> Vec<u8> {
+    if !keyframe || data.len() < 5 {
+        return data;
+    }
+    let mut nals: Vec<(usize, usize, u8)> = Vec::new();
+    let mut i = 0;
+    let mut cur_start: Option<(usize, usize)> = None;
+    while i + 3 < data.len() {
+        let sc_len = if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 {
+            3
+        } else if i + 4 < data.len()
+            && data[i] == 0
+            && data[i + 1] == 0
+            && data[i + 2] == 0
+            && data[i + 3] == 1
+        {
+            4
+        } else {
+            i += 1;
+            continue;
+        };
+        if let Some((start, hdr_idx)) = cur_start {
+            if hdr_idx < data.len() {
+                let ntype = if is_hevc {
+                    (data[hdr_idx] >> 1) & 0x3F
+                } else {
+                    data[hdr_idx] & 0x1F
+                };
+                nals.push((start, i, ntype));
+            }
+        }
+        cur_start = Some((i, i + sc_len));
+        i += sc_len;
+    }
+    if let Some((start, hdr_idx)) = cur_start {
+        if hdr_idx < data.len() {
+            let ntype = if is_hevc {
+                (data[hdr_idx] >> 1) & 0x3F
+            } else {
+                data[hdr_idx] & 0x1F
+            };
+            nals.push((start, data.len(), ntype));
+        }
+    }
+
+    let is_param = |t: u8| -> bool {
+        if is_hevc {
+            matches!(t, 32..=34) // VPS / SPS / PPS
+        } else {
+            matches!(t, 7 | 8) // SPS / PPS
+        }
+    };
+    let has_sps = nals
+        .iter()
+        .any(|&(_, _, t)| t == if is_hevc { 33 } else { 7 });
+    let has_pps = nals
+        .iter()
+        .any(|&(_, _, t)| t == if is_hevc { 34 } else { 8 });
+    if has_sps && has_pps {
+        cached.clear();
+        for &(s, e, t) in &nals {
+            if is_param(t) {
+                cached.extend_from_slice(&data[s..e]);
+            }
+        }
+        return data;
+    }
+    if !cached.is_empty() {
+        let mut out = Vec::with_capacity(cached.len() + data.len());
+        out.extend_from_slice(cached);
+        out.extend_from_slice(&data);
+        return out;
+    }
+    data
+}
+
 /// 各硬编编码器的低延迟高画质私有选项候选集（按画质与兼容性降序排列）。
 pub(crate) fn codec_option_candidates(codec_name: &str) -> Vec<Vec<(&'static str, &'static str)>> {
     match codec_name {
@@ -602,11 +696,12 @@ impl VideoEncoder for FfmpegEncoder {
         self.bitrate_kbps = kbps;
         let base = self.applied_bitrate_kbps.max(1);
         let pct_diff = u64::from(kbps.abs_diff(base)) * 100 / u64::from(base);
-        // avcodec 硬编改码率需重建编码器并强制 IDR；对 200ms 周期的细小 AIMD 爬坡做
-        // 防抖（幅度 <25% 暂存不重建，25%~80% 至少间隔 1.5s，>=80% 手动跳变立即重建）。
-        let should_rebuild = pct_diff >= 80
-            || (pct_diff >= 25
-                && self.last_rebuild_at.elapsed() >= std::time::Duration::from_millis(1500));
+        // avcodec 硬编改码率需重建编码器（MFT 重建约 195ms）并强制 IDR；
+        // Phase 4 放宽防抖阈值（幅度 <40% 暂存不重建，40%~100% 至少间隔 4s，>=100% 手动跳变立即重建），
+        // 消除常规码率波动引起的周期性 200ms 延迟尖峰。
+        let should_rebuild = pct_diff >= 100
+            || (pct_diff >= 40
+                && self.last_rebuild_at.elapsed() >= std::time::Duration::from_millis(4000));
         if !should_rebuild {
             return Ok(());
         }

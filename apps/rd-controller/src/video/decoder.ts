@@ -106,6 +106,7 @@ export class H264Decoder {
   private readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null = null;
   private readonly onStats: (stats: DecodeStats) => void;
+  private readonly onNeedKeyframe?: () => void;
   private readonly codec: string;
   private hwAccel: HardwareAcceleration = "prefer-hardware";
   private recoverCount = 0;
@@ -114,6 +115,8 @@ export class H264Decoder {
   private seenKeyframe = false;
   /** 丢弃的 keyframe 前帧数（日志用）。 */
   private droppedBeforeKey = 0;
+  /** 上次主动请求关键帧的时间戳（ms，防风暴节流）。 */
+  private lastKeyframeReqAt = 0;
   /** 最近一次 push 的时间戳队列，output 时对齐求解码耗时。 */
   private readonly decodeStarts: number[] = [];
   /** fps 滑动窗口内的 output 时间戳。 */
@@ -139,12 +142,22 @@ export class H264Decoder {
     canvas: HTMLCanvasElement,
     onStats: (stats: DecodeStats) => void,
     codec: string = H264_CODEC_420,
+    onNeedKeyframe?: () => void,
   ) {
     this.canvas = canvas;
     this.onStats = onStats;
     this.codec = codec;
+    this.onNeedKeyframe = onNeedKeyframe;
     this.decoder = this.createRawDecoder();
     this.configureDecoder();
+  }
+
+  private requestKeyframeThrottled(force = false): void {
+    if (!this.onNeedKeyframe || this.closed) return;
+    const now = performance.now();
+    if (!force && now - this.lastKeyframeReqAt < 600) return;
+    this.lastKeyframeReqAt = now;
+    this.onNeedKeyframe();
   }
 
   private createRawDecoder(): VideoDecoder {
@@ -220,6 +233,7 @@ export class H264Decoder {
       this.decoder = this.createRawDecoder();
       this.configureDecoder();
       console.warn(`VideoDecoder 已自动重建恢复（第 ${this.recoverCount} 次）`);
+      this.requestKeyframeThrottled(true);
     } catch (e) {
       console.error("VideoDecoder recover failed", e);
       this.closed = true;
@@ -249,6 +263,7 @@ export class H264Decoder {
         console.warn(
           `waiting for keyframe, dropped seq=${header.seq} (total ${this.droppedBeforeKey})`,
         );
+        this.requestKeyframeThrottled(false);
         return;
       }
       this.seenKeyframe = true;
@@ -256,8 +271,8 @@ export class H264Decoder {
         `first keyframe received (windowId=${header.windowId}), decoder starts`,
       );
     }
-    // 低延迟防积压：若解码队列已堆积且恰逢新关键帧到达，立即清空旧队列直解最新关键帧
-    if (header.keyframe && this.decoder.decodeQueueSize > 3) {
+    // 低延迟防积压（Phase 4）：解码队列 > 1 且新关键帧到达立即重置直解最新关键帧
+    if (header.keyframe && this.decoder.decodeQueueSize > 1) {
       try {
         this.decoder.reset();
         this.decoder.configure(this.decoderConfig());
@@ -300,6 +315,7 @@ export class H264Decoder {
     }
     this.seenKeyframe = false;
     this.droppedBeforeKey = 0;
+    this.requestKeyframeThrottled(true);
   }
 
   /** 关闭解码器；重复调用安全。 */
@@ -339,25 +355,9 @@ export class H264Decoder {
       (t) => now - t <= FPS_WINDOW_MS,
     );
 
-    // 浏览器环境按显示刷新率合批绘制（144Hz 防 burst 主线程拥堵，中间过时帧直接释放 GPU 句柄）
-    if (typeof requestAnimationFrame === "function") {
-      if (this.pendingFrame !== null) {
-        this.pendingFrame.close();
-      }
-      this.pendingFrame = frame;
-      if (this.rafId === null) {
-        this.rafId = requestAnimationFrame(() => {
-          this.rafId = null;
-          const next = this.pendingFrame;
-          this.pendingFrame = null;
-          if (next !== null) {
-            this.paintFrame(next);
-          }
-        });
-      }
-    } else {
-      this.paintFrame(frame);
-    }
+    // Phase 4 零等待直绘：2D 上下文已启用 desynchronized:true 低延迟直通模式，
+    // 立即绘制解码帧可消除 requestAnimationFrame 引入的 8~16.6ms 额外垂直同步延迟。
+    this.paintFrame(frame);
   }
 
   private paintFrame(frame: VideoFrame): void {

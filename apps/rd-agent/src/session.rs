@@ -361,9 +361,12 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
     }
 
     spawn_datagram_loop(&ctx);
-    // 虚拟屏（一期）：会话进入已鉴权状态后异步建屏/复用（失败不影响会话，
-    // 结果经 VirtualDisplayState 通知；撤屏在断开清理链末尾）
-    crate::vdisplay::spawn_start(&ctx);
+    // 虚拟屏按需建屏（Phase 1 根治黑屏与坐标漂移）：
+    // 完整桌面默认主入口连接时不抢插 540×950 手机虚拟副屏（防 WM_DISPLAYCHANGE 导致 CreateForMonitor 0x80070057 黑屏），
+    // 仅在显式 RD_VDISPLAY=1、或用户主动发起 SetDisplayWidth / 单窗口移动端适配时按需建屏。
+    if crate::vdisplay::eager_start_requested() {
+        crate::vdisplay::spawn_start(&ctx);
+    }
 
     tracing::info!(peer = peer_fp.short_hex(), name = %ctx.peer_name, "会话进入已鉴权状态");
     // 审计（合规留痕）：会话开始。media_fec 单列，画质档位变化另有事件。
@@ -597,15 +600,22 @@ async fn dispatch_loop(ctx: &Arc<SessionCtx>, rx: &mut ControlRx) -> anyhow::Res
                 window_session::set_quality(ctx, env.req_id, m).await,
             ),
             // 虚拟屏换档（一期）：请求-应答（echo），失败回 Error{60}
-            envelope::Msg::SetDisplayWidth(m) => handle_soft(
-                &ctx.peer_name,
-                crate::vdisplay::set_width(ctx, env.req_id, m).await,
-            ),
+            envelope::Msg::SetDisplayWidth(m) => {
+                crate::vdisplay::spawn_start(ctx);
+                handle_soft(
+                    &ctx.peer_name,
+                    crate::vdisplay::set_width(ctx, env.req_id, m).await,
+                );
+            }
             // 方案实验室在线毫秒级热调（v0.4）：请求-应答（echo）
             envelope::Msg::LabTuning(m) => handle_soft(
                 &ctx.peer_name,
                 window_session::apply_lab_tuning(ctx, env.req_id, m).await,
             ),
+            // Phase 1 黑屏自愈：控制端主动请求补发 IDR 关键帧
+            envelope::Msg::RequestKeyframe(m) => {
+                window_session::request_keyframe(ctx, m.window_id);
+            }
             // 隐私屏（T-028 F9，Pro）：机器级黑罩；断开自动解除
             envelope::Msg::SetPrivacy(m) => {
                 handle_soft(&ctx.peer_name, handle_privacy(ctx, env.req_id, m).await)

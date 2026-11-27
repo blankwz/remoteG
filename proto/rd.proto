@@ -27,7 +27,13 @@ message Envelope { uint32 req_id = 1; oneof msg {
   // v0.3(虚拟屏一期):用户手机比例虚拟屏的状态通知与换档(见 VirtualDisplayState)
   VirtualDisplayState vdisplay_state = 52; SetDisplayWidth set_display_width = 53;
   // v0.4(方案实验室 RD Geek Lab):在线毫秒级热调与扩展遥测
-  LabTuning lab_tuning = 54; LabTelemetry lab_telemetry = 55; } }
+  LabTuning lab_tuning = 54; LabTelemetry lab_telemetry = 55;
+  // v0.4(Phase 1 黑屏自愈):控制端主动请求立即补发 IDR 关键帧
+  RequestKeyframe request_keyframe = 56; } }
+
+// 控制端→Agent(req_id=0):首帧超时/解码器重建/切签恢复时主动请求立即补发 1 帧 IDR。
+// window_id=0 表示刷新本会话全部已打开窗口。
+message RequestKeyframe { uint64 window_id = 1; }
 
 // 画质档位(T-028 F5):控制端手动选择,覆盖码率自适应。
 // window_id=0 表示会话内全部窗口;成功时 Agent 原样回 SetQuality(echo),

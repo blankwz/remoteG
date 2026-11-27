@@ -58,6 +58,13 @@ fn env_flag() -> Option<bool> {
     }
 }
 
+/// 是否显式通过环境变量要求连接即建虚拟屏（如移动端或 `cases_vdisplay` 集成测试）。
+/// 默认桌面会话（宪法 #5 完整桌面主入口）不在连接瞬间抢建 540×950 虚拟副屏，
+/// 避免并发触发 `WM_DISPLAYCHANGE` 导致 `CreateForMonitor` 0x80070057 失败黑屏与鼠标虚拟桌面坐标漂移。
+pub fn eager_start_requested() -> bool {
+    env_flag() == Some(true)
+}
+
 fn enabled(cfg: &VirtualDisplayConfig) -> bool {
     env_flag().unwrap_or(cfg.enabled)
 }

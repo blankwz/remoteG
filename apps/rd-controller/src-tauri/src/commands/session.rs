@@ -17,8 +17,8 @@
 
 use rd_proto::v0::{
     CloseWindow, Envelope, FitMode, OpenWindow, OpenWindowAck, QualityPreset, RenderLevel,
-    SetDisplayWidth, SetPrivacy, SetQuality, StatsReport, ViewportInfo, WindowInfo, envelope,
-    window_event,
+    RequestKeyframe, SetDisplayWidth, SetPrivacy, SetQuality, StatsReport, ViewportInfo,
+    WindowInfo, envelope, window_event,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -299,6 +299,26 @@ pub async fn open_window(
             Err("对端回复了意外的消息类型".into())
         }
     }
+}
+
+/// 主动请求 Agent 立即补发 1 帧 IDR 关键帧（Phase 1 黑屏自愈）。
+#[tauri::command]
+pub async fn request_keyframe(
+    device_id: String,
+    window_id: String,
+    state: State<'_, ConnManager>,
+) -> Result<(), String> {
+    let root = if window_id.trim().is_empty() {
+        0
+    } else {
+        parse_window_id(&window_id)?
+    };
+    let conn = get_conn(&state, &device_id)?;
+    conn.send(envelope::Msg::RequestKeyframe(RequestKeyframe {
+        window_id: root,
+    }))
+    .await
+    .map_err(|e| format!("请求关键帧失败：{e:#}"))
 }
 
 /// 关闭窗口会话：撤销帧路由 → 单向 `CloseWindow`（Agent 不回包）。

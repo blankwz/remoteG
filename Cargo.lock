@@ -4305,6 +4305,7 @@ dependencies = [
  "directories",
  "if-addrs",
  "igd",
+ "openh264",
  "rd-capture-win",
  "rd-crash",
  "rd-encode",

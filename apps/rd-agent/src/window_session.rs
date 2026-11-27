@@ -475,6 +475,26 @@ pub fn handle(ctx: &SessionCtx, req_id: u32, msg: WindowMsg) -> anyhow::Result<(
     }
 }
 
+/// 控制端主动请求立即补发 IDR 关键帧（Phase 1 黑屏/丢首帧/解码器重建自愈）。
+/// `window_id == 0` 表示刷新本会话全部已打开窗口。
+pub fn request_keyframe(ctx: &SessionCtx, window_id: u64) {
+    let key = ctx_key(ctx);
+    let map = pipes().lock().unwrap_or_else(lock_poisoned);
+    let mut hit = 0usize;
+    for (&wid, h) in map.iter() {
+        if h.owner == key && (window_id == 0 || wid == window_id) {
+            h.drop_to_idr.store(true, Ordering::Release);
+            hit += 1;
+        }
+    }
+    tracing::debug!(
+        peer = %ctx.peer_name,
+        window = format!("{window_id:#x}"),
+        hit,
+        "收到 RequestKeyframe，已置位强制 IDR 标志"
+    );
+}
+
 /// 会话断开：停止本连接的会话 tick 任务、打开的全部窗口管线（含子窗口），
 /// 并撤销事件订阅与组成员登记。
 pub fn on_disconnect(ctx: &SessionCtx) {
@@ -1026,8 +1046,17 @@ async fn open_window(ctx: &Arc<SessionCtx>, req_id: u32, open: OpenWindow) -> an
             };
             kbps = kbps.max(lan_floor);
         } else {
-            kbps = kbps.clamp(1_500, 3_200);
-            fps = fps.clamp(1, 30);
+            // Phase 3 根治跨网糊屏：放开原先 1500~3200kbps / 30fps 的硬锁死，
+            // 按分辨率从清晰基线起步（1080p 起步 8Mbps / 60fps），再由 RateController 按真实 RTT/丢包自适应爬升或回落。
+            let wan_start = if area >= 2_900_000 {
+                10_000
+            } else if area >= 1_600_000 {
+                8_000
+            } else {
+                5_000
+            };
+            kbps = kbps.max(wan_start).min(20_000);
+            fps = fps.clamp(1, 60);
         }
     }
     // 会话已有手动档位时（T-028 F5），新窗口直接按档位起步（否则首个
@@ -2018,8 +2047,10 @@ fn encode_loop(run: PipeRun) {
     let mut applied_kbps = kbps;
     let mut applied_gen = lab_state().config_gen.load(Ordering::Relaxed);
     let mut frame_seq: u32 = 0;
-    // 最近一帧（瓦片 tick 需要；refine 关闭时不保留，省一帧内存）
+    // 最近一帧（瓦片 tick 与静止屏幕 IDR 重编共用）
     let mut last: Option<(u32, RawFrame)> = None;
+    #[cfg(windows)]
+    let mut last_gpu: Option<(u32, u32, sys_capture::GpuSurface)> = None;
     let mut next_tick = Instant::now() + TILE_TICK;
     // 上次产出 AU 的时刻（帧率节流基准）
     let mut last_encode: Option<Instant> = None;
@@ -2028,8 +2059,8 @@ fn encode_loop(run: PipeRun) {
     // 首秒双保险关键帧：OpenWindowAck 落地约 650ms 后在空闲窗口补发 1 帧确认 IDR，
     // 消除冷启动 UDP / WebCodecs 首包竞态导致的全屏等待黑屏。
     let mut confirm_idr_at = Some(Instant::now() + Duration::from_millis(650));
-    let max_inflight: u32 = if is_lan { 3 } else { 1 };
-    let max_backlog_bytes: u64 = if is_lan { 2 * 1024 * 1024 } else { 96 * 1024 };
+    let max_inflight: u32 = if is_lan { 3 } else { 2 };
+    let max_backlog_bytes: u64 = if is_lan { 2 * 1024 * 1024 } else { 256 * 1024 };
 
     loop {
         if cancel.is_cancelled() {
@@ -2192,8 +2223,12 @@ fn encode_loop(run: PipeRun) {
                                 return; // 瓦片发送任务已退出
                             }
                         }
-                        if pipe.refine && has_cpu_pixels {
+                        if has_cpu_pixels {
                             last = Some((frame_seq, raw));
+                        }
+                        #[cfg(windows)]
+                        if let Some(g) = gpu_surface {
+                            last_gpu = Some((frame.width, frame.height, g));
                         }
                     }
                     Err(err) => {
@@ -2204,7 +2239,66 @@ fn encode_loop(run: PipeRun) {
                 }
             }
             Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
-                continue; // 到点与否由循环顶部的期限检查裁决
+                // 静止桌面（WGC 无新帧）时的主动 IDR 自愈通道：
+                // 当控制端发送 RequestKeyframe / 丢帧置位 drop_to_idr / 首秒 confirm_idr_at 到期时，
+                // 直接复编最近一帧缓存纹理或像素并立即发送干净 IDR，彻底消除静态桌面永久黑屏。
+                if state.paused.load(Ordering::Relaxed) {
+                    continue;
+                }
+                let now = Instant::now();
+                let mut need_idr = drop_to_idr.swap(false, Ordering::AcqRel);
+                if let Some(t_idr) = confirm_idr_at {
+                    if now >= t_idr && in_flight_frames.load(Ordering::Relaxed) == 0 {
+                        confirm_idr_at = None;
+                        need_idr = true;
+                    }
+                }
+                if !need_idr {
+                    continue;
+                }
+                pipe.force_key = true;
+                frame_seq = frame_seq.wrapping_add(1);
+                #[cfg(windows)]
+                let idr_res = if pipe.is_zero_copy() {
+                    if let Some((gw, gh, ref g)) = last_gpu {
+                        let stub = RawFrame {
+                            width: gw,
+                            height: gh,
+                            stride: (gw * 4) as i32,
+                            pts_us: unix_us(),
+                            data: Vec::new(),
+                        };
+                        Some(pipe.process_with_gpu(&stub, Some(g), None, now))
+                    } else {
+                        None
+                    }
+                } else if let Some((_, ref raw_cached)) = last {
+                    let mut cloned = raw_cached.clone();
+                    cloned.pts_us = unix_us();
+                    Some(pipe.process_with_gpu(&cloned, None, None, now))
+                } else {
+                    None
+                };
+                #[cfg(not(windows))]
+                let idr_res = if let Some((_, ref raw_cached)) = last {
+                    let mut cloned = raw_cached.clone();
+                    cloned.pts_us = unix_us();
+                    Some(pipe.process(&cloned, None, now))
+                } else {
+                    None
+                };
+                if let Some(Ok(step)) = idr_res {
+                    if let Some(au) = step.au {
+                        frames.fetch_add(1, Ordering::Relaxed);
+                        last_encode = Some(now);
+                        in_flight_frames.fetch_add(1, Ordering::AcqRel);
+                        if au_tx.blocking_send((frame_seq, au)).is_err() {
+                            in_flight_frames.fetch_sub(1, Ordering::AcqRel);
+                            return;
+                        }
+                    }
+                }
+                continue;
             }
             Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
                 return; // 捕获会话已关闭（正常关闭路径）
@@ -2509,7 +2603,7 @@ impl FramePipeline {
             }
             _ => !dirty.is_some_and(|d| d.is_empty()),
         };
-        if !changed && !size_changed && !self.need_feed {
+        if !changed && !size_changed && !self.need_feed && !self.force_key {
             return Ok(FrameStep {
                 au: None,
                 invalidates,
@@ -2628,7 +2722,7 @@ impl FramePipeline {
         // 注意：绝不在此处置 `force_key = true`！解码端参考帧链在静止期间完好保留，
         // 若每次短暂停顿（哪怕 1 帧）恢复运动都强发巨型 IDR，会导致 4K 下瞬间码率尖峰、
         // 触发码控误降码率变糊和明显顿挫。仅在真正断链（size_changed / drop_to_idr）时发 IDR。
-        if !changed && !size_changed && !self.need_feed {
+        if !changed && !size_changed && !self.need_feed && !self.force_key {
             return Ok(FrameStep {
                 au: None,
                 invalidates,
@@ -3515,33 +3609,31 @@ fn apply_rate(
     let (eff_kbps, eff_fps) = if is_lan {
         (dec.kbps, dec.fps)
     } else {
-        // 跨网清晰度保底策略（对齐主流远控「降帧保画质、宁减帧不糊屏」）：
-        // 避免 RateController 在跨网抖动时将 1080p/2K 砍到 500kbps 马赛克，
-        // 通过主动收敛帧率上限让每一帧分配充足比特预算，静止后由无损 QOI 瓦片补齐 100% 锐度！
+        // 跨网清晰度保底策略（Phase 3）：
+        // 无丢包时允许 RateController 自由爬升至 20Mbps @ 60fps；仅在真实拥塞/丢包时温和收敛，
+        // 绝不在健康跨网（如 30ms RTT 0% 丢包）下把 1080p/2K 砍成 1.8Mbps 24fps 糊屏。
         let total_area: u64 = areas.iter().sum();
         let base_floor = if total_area >= 1_800_000 {
-            1_800
+            4_000
         } else if total_area >= 800_000 {
-            1_200
+            2_500
         } else {
-            800
+            1_500
         };
         let clarity_floor = if lost_ratio > 0.08 {
-            (base_floor * 65 / 100).max(700)
+            (base_floor * 50 / 100).max(1_000)
         } else {
             base_floor
         };
         let kbps_out = dec.kbps.max(clarity_floor);
-        let fps_out = if queued > 64 * 1024 || lost_ratio > 0.05 {
-            dec.fps.min(15)
-        } else if queued > 0 || rtt_ms > 65 || kbps_out < 2_500 {
-            dec.fps.min(24)
-        } else if kbps_out < 5_000 {
+        let fps_out = if queued > 128 * 1024 || lost_ratio > 0.06 {
+            dec.fps.min(20)
+        } else if queued > 32 * 1024 || lost_ratio > 0.02 {
             dec.fps.min(30)
         } else {
             dec.fps.min(60)
         }
-        .max(10);
+        .max(15);
         (kbps_out, fps_out)
     };
     let shares = allocate_kbps(eff_kbps, &areas);

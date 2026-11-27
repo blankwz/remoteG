@@ -167,6 +167,7 @@ pub fn run() {
             // T-021：会话
             commands::session::open_window,
             commands::session::close_window,
+            commands::session::request_keyframe,
             commands::session::set_viewport,
             commands::session::set_quality,
             commands::session::set_privacy,

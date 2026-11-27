@@ -117,6 +117,16 @@ export function openWindow(
   });
 }
 
+/** 主动请求 Agent 立即补发 1 帧 IDR 关键帧（Phase 1 黑屏/重建自愈）。 */
+export function requestKeyframe(deviceId: string, windowId: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    void deviceId;
+    void windowId;
+    return Promise.resolve();
+  }
+  return call("request_keyframe", { deviceId, windowId });
+}
+
 /** SessionState（v0.1）：Agent 会话级状态通知。 */
 export interface SessionStateDto {
   /** proto SessionState.Kind：1=AGENT_CLOSING 2=PAUSED 3=RESUMED 4=LOCKED 5=UNLOCKED */

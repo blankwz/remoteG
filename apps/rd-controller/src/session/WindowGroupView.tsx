@@ -40,6 +40,7 @@ import {
   closeWindow,
   openWindow,
   requestClipboard,
+  requestKeyframe,
   saveFileToDownloads,
   sendClipboard,
   sessionStateText,
@@ -295,6 +296,8 @@ interface WindowSurfaceProps {
   pixelated: boolean;
   /** WebCodecs codec string（按 ack.codec 选定，组内窗口一致）。 */
   codec: string;
+  /** 解码器缺首帧 / 错误重建 / 重置时主动请求 Agent 补发 IDR。 */
+  onNeedKeyframe?: () => void;
   /** 会话重开代数：变更时注销旧处理面并重建（重连成功后帧路由随之恢复）。 */
   sessionEpoch: number;
 }
@@ -308,6 +311,7 @@ function WindowSurface({
   effDpr,
   pixelated,
   codec,
+  onNeedKeyframe,
   sessionEpoch,
 }: WindowSurfaceProps) {
   const videoRef = useRef<HTMLCanvasElement>(null);
@@ -322,6 +326,10 @@ function WindowSurface({
   useEffect(() => {
     onStatsRef.current = onStats;
   }, [onStats]);
+  const onNeedKeyframeRef = useRef(onNeedKeyframe);
+  useEffect(() => {
+    onNeedKeyframeRef.current = onNeedKeyframe;
+  }, [onNeedKeyframe]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -345,12 +353,19 @@ function WindowSurface({
     };
     handle.tile = new TileLayer(new CanvasTileSurface(tileEl));
     try {
-      handle.decoder = new H264Decoder(video, (stats) => {
-        // 视频尺寸变化（重新 IDR）→ 瓦片层整层清空（任务卡步骤 4）
-        handle.tile?.setSize(stats.width, stats.height);
-        setSize({ width: stats.width, height: stats.height });
-        onStatsRef.current(winId, stats);
-      }, codec);
+      handle.decoder = new H264Decoder(
+        video,
+        (stats) => {
+          // 视频尺寸变化（重新 IDR）→ 瓦片层整层清空（任务卡步骤 4）
+          handle.tile?.setSize(stats.width, stats.height);
+          setSize({ width: stats.width, height: stats.height });
+          onStatsRef.current(winId, stats);
+        },
+        codec,
+        () => {
+          onNeedKeyframeRef.current?.();
+        },
+      );
       // 若首帧 IDR 早于 OpenWindowAck 到达（因 codec 变更触发本次重建），立即回放该 IDR 防黑屏
       if (lastKeyframeRef.current.slice !== null) {
         handle.decoder.push(lastKeyframeRef.current.slice);
@@ -636,29 +651,37 @@ export function WindowGroupView({
     [flushTouch],
   );
 
-  /** 组容器 CSS 坐标 → 根窗口物理像素（无容器或尺寸未知返回 null）。 */
-  const toPhys = useCallback((clientX: number, clientY: number) => {
-    const el = groupRef.current;
-    if (el === null) {
-      return null;
-    }
-    const rect = el.getBoundingClientRect();
-    const rs = rootStatsRef.current;
-    const ack = ackRef.current;
-    const physW = rs !== null && rs.width > 0 ? rs.width : (ack?.w ?? 0);
-    const physH = rs !== null && rs.height > 0 ? rs.height : (ack?.h ?? 0);
-    if (rect.width <= 0 || rect.height <= 0 || physW <= 0 || physH <= 0) {
-      return null;
-    }
-    return mapGroupPoint(
-      clientX - rect.left,
-      clientY - rect.top,
-      rect.width,
-      rect.height,
-      physW,
-      physH,
-    );
-  }, []);
+  /** 组容器 CSS 坐标 → 根窗口物理像素（优先取根 videoCanvas 真实绘制矩形，消除黑边/边框偏移）。 */
+  const toPhys = useCallback(
+    (clientX: number, clientY: number) => {
+      const rootCanvas = surfacesRef.current.get(windowId)?.videoCanvas ?? null;
+      const canvasRect = rootCanvas?.getBoundingClientRect() ?? null;
+      const el = groupRef.current;
+      const rect =
+        canvasRect !== null && canvasRect.width > 0 && canvasRect.height > 0
+          ? canvasRect
+          : el?.getBoundingClientRect() ?? null;
+      if (rect === null) {
+        return null;
+      }
+      const rs = rootStatsRef.current;
+      const ack = ackRef.current;
+      const physW = rs !== null && rs.width > 0 ? rs.width : (ack?.w ?? 0);
+      const physH = rs !== null && rs.height > 0 ? rs.height : (ack?.h ?? 0);
+      if (rect.width <= 0 || rect.height <= 0 || physW <= 0 || physH <= 0) {
+        return null;
+      }
+      return mapGroupPoint(
+        clientX - rect.left,
+        clientY - rect.top,
+        rect.width,
+        rect.height,
+        physW,
+        physH,
+      );
+    },
+    [windowId],
+  );
 
   /** 物理坐标命中的窗口记录（子窗口上层优先，回退根窗口）。 */
   const hitAt = useCallback(
@@ -1401,6 +1424,34 @@ export function WindowGroupView({
       }
     : undefined;
 
+  // Phase 1 黑屏自愈看门狗：会话已 open 但超过 900ms 仍未解出首帧时，主动请求 Agent 立即补发 IDR
+  const onNeedKeyframe = useCallback(() => {
+    void requestKeyframe(deviceIdRef.current, windowId).catch(() => undefined);
+  }, [windowId]);
+
+  useEffect(() => {
+    if (phase !== "open" || rootStats !== null) {
+      return undefined;
+    }
+    let attempts = 0;
+    const kick = () => {
+      attempts += 1;
+      void requestKeyframe(deviceIdRef.current, windowId).catch(() => undefined);
+    };
+    const first = window.setTimeout(kick, 900);
+    const iv = window.setInterval(() => {
+      if (attempts >= 6) {
+        window.clearInterval(iv);
+        return;
+      }
+      kick();
+    }, 1400);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(iv);
+    };
+  }, [phase, rootStats, windowId, epoch]);
+
   // 按 ack.codec 选定解码 codec string（ack 前为 420 默认；444 协商命中时
   // ack 到达后变化，触发 WindowSurface 按正确 profile 重建解码器）
   const decoderCodec = codecStringFor(snapshot.ack?.codec);
@@ -1414,6 +1465,7 @@ export function WindowGroupView({
       pixelated={pixelated}
       style={{ left: 0, top: 0 }}
       codec={decoderCodec}
+      onNeedKeyframe={onNeedKeyframe}
       sessionEpoch={epoch}
     />
   );

@@ -39,13 +39,18 @@ use windows::Win32::Graphics::Dxgi::Common::{
 
 use crate::frame::{even_geometry, ColorProfile, RawFrame};
 use crate::h264_ffmpeg::{
-    codec_option_candidates, AV1_HW_CANDIDATES, HEVC_HW_CANDIDATES, HW_CANDIDATES,
+    codec_option_candidates, ensure_annexb_param_sets, AV1_HW_CANDIDATES, HEVC_HW_CANDIDATES,
+    HW_CANDIDATES,
 };
 use crate::{EncodedAu, EncoderConfig, EncoderInfo, GpuFrame, VideoEncoder};
 
 const AVERROR_EAGAIN: i32 = -11;
 
 static FFMPEG_INIT: Once = Once::new();
+/// 缓存已探测成功的 D3D11 零拷贝硬编名称（按 Codec 区分），避免每次 OpenWindow 重复试错失败候选并双倍初始化耗时 500ms+。
+static CACHED_D3D11_CODEC: std::sync::LazyLock<
+    std::sync::Mutex<HashMap<rd_proto::v0::Codec, &'static str>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
 
 fn ffmpeg_init() {
     FFMPEG_INIT.call_once(|| {
@@ -389,6 +394,7 @@ pub struct D3d11HwEncoder {
     converter: GpuColorConverter,
     color_profile: ColorProfile,
     pending: VecDeque<EncodedAu>,
+    cached_param_sets: Vec<u8>,
     fps: u32,
     bitrate_kbps: u32,
     applied_bitrate_kbps: u32,
@@ -409,6 +415,16 @@ impl D3d11HwEncoder {
         codec: rd_proto::v0::Codec,
         device: ID3D11Device,
     ) -> Result<Self> {
+        // 快速路径：命中本进程已验证可用的硬编名称，直开免重复探测与重建（节省 ~500ms）
+        if let Some(cached_name) = CACHED_D3D11_CODEC
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&codec).copied())
+        {
+            if let Ok(enc) = Self::try_new_fast(cfg, cached_name, device.clone(), false) {
+                return Ok(enc);
+            }
+        }
         let candidates: &[&str] = match codec {
             rd_proto::v0::Codec::Av1 => AV1_HW_CANDIDATES,
             rd_proto::v0::Codec::Hevc444 => HEVC_HW_CANDIDATES,
@@ -420,8 +436,13 @@ impl D3d11HwEncoder {
             if name.ends_with("_qsv") {
                 continue;
             }
-            match Self::try_new(cfg, name, device.clone()) {
-                Ok(enc) => return Ok(enc),
+            match Self::try_new_fast(cfg, name, device.clone(), true) {
+                Ok(enc) => {
+                    if let Ok(mut m) = CACHED_D3D11_CODEC.lock() {
+                        m.insert(codec, name);
+                    }
+                    return Ok(enc);
+                }
                 Err(e) => {
                     tracing::debug!("D3D11 零拷贝硬编候选 {name} ({codec:?}) 不可用: {e:#}");
                     errs.push(format!("{name}: {e:#}"));
@@ -434,10 +455,11 @@ impl D3d11HwEncoder {
         bail!("{}", errs.join(" | "))
     }
 
-    fn try_new(
+    fn try_new_fast(
         cfg: &EncoderConfig,
         codec_name: &'static str,
         device: ID3D11Device,
+        run_probe: bool,
     ) -> Result<Self> {
         ffmpeg_init();
         let (enc_w, enc_h, crop) = even_geometry(cfg.width, cfg.height);
@@ -469,6 +491,7 @@ impl D3d11HwEncoder {
             converter,
             color_profile,
             pending: VecDeque::new(),
+            cached_param_sets: Vec::new(),
             fps: cfg.fps,
             bitrate_kbps: cfg.bitrate_kbps,
             applied_bitrate_kbps: cfg.bitrate_kbps,
@@ -479,33 +502,35 @@ impl D3d11HwEncoder {
             crop,
         };
 
-        // 探测验证：在 GPU 上创建一块临时测试纹理实际编码，确认编码器能吐出真实非空 AU。
-        let probe_tex = create_probe_bgra_texture(&enc.device, enc_w, enc_h)?;
-        let probe_step_us = (1_000_000u64 / cfg.fps.max(1) as u64).max(1);
-        let mut got_au = false;
-        let deadline = Instant::now() + Duration::from_secs(3);
-        for i in 0..8u64 {
-            if Instant::now() > deadline {
-                break;
-            }
-            let gf = GpuFrame {
-                texture: probe_tex.clone(),
-                crop: (0, 0, enc_w, enc_h),
-                pts_us: (i + 1) * probe_step_us,
-            };
-            if let Some(au) = enc.encode_gpu_inner(&gf, i == 0)? {
-                if !au.data.is_empty() {
-                    got_au = true;
+        if run_probe {
+            // 探测验证：在 GPU 上创建一块临时测试纹理实际编码，确认编码器能吐出真实非空 AU。
+            let probe_tex = create_probe_bgra_texture(&enc.device, enc_w, enc_h)?;
+            let probe_step_us = (1_000_000u64 / cfg.fps.max(1) as u64).max(1);
+            let mut got_au = false;
+            let deadline = Instant::now() + Duration::from_secs(3);
+            for i in 0..8u64 {
+                if Instant::now() > deadline {
                     break;
                 }
+                let gf = GpuFrame {
+                    texture: probe_tex.clone(),
+                    crop: (0, 0, enc_w, enc_h),
+                    pts_us: (i + 1) * probe_step_us,
+                };
+                if let Some(au) = enc.encode_gpu_inner(&gf, i == 0)? {
+                    if !au.data.is_empty() {
+                        got_au = true;
+                        break;
+                    }
+                }
             }
-        }
-        if !got_au {
-            bail!("{codec_name} D3D11 零拷贝探测 8 帧未产出 AU，放弃此候选");
-        }
+            if !got_au {
+                bail!("{codec_name} D3D11 零拷贝探测 8 帧未产出 AU，放弃此候选");
+            }
 
-        // 重建干净实例（重置内部缓冲与 pts 基线）。
-        enc.rebuild(enc_w, enc_h)?;
+            // 重建干净实例（重置内部缓冲与 pts 基线）。
+            enc.rebuild(enc_w, enc_h)?;
+        }
         Ok(enc)
     }
 
@@ -538,6 +563,7 @@ impl D3d11HwEncoder {
         self.last_rebuild_at = Instant::now();
         self.last_pts_us = None;
         self.pending.clear();
+        self.cached_param_sets.clear();
         Ok(())
     }
 
@@ -595,7 +621,7 @@ impl D3d11HwEncoder {
                     self.codec_name
                 );
             }
-            let (data, keyframe, out_pts) = unsafe {
+            let (mut data, keyframe, out_pts) = unsafe {
                 let p = &*self.pkt.0;
                 let slice = if p.data.is_null() || p.size <= 0 {
                     &[]
@@ -608,6 +634,16 @@ impl D3d11HwEncoder {
             };
             unsafe { av::av_packet_unref(self.pkt.0) };
             if !data.is_empty() {
+                let is_hevc = self.codec_name.starts_with("hevc_");
+                let is_av1 = self.codec_name.starts_with("av1_");
+                if !is_av1 {
+                    data = ensure_annexb_param_sets(
+                        &mut self.cached_param_sets,
+                        data,
+                        keyframe,
+                        is_hevc,
+                    );
+                }
                 self.pending.push_back(EncodedAu {
                     data,
                     keyframe,
@@ -653,8 +689,9 @@ impl VideoEncoder for D3d11HwEncoder {
         self.bitrate_kbps = kbps;
         let base = self.applied_bitrate_kbps.max(1);
         let pct_diff = u64::from(kbps.abs_diff(base)) * 100 / u64::from(base);
-        let should_rebuild = pct_diff >= 80
-            || (pct_diff >= 25 && self.last_rebuild_at.elapsed() >= Duration::from_millis(1500));
+        // Phase 4：avcodec/MFT 重建一次需 ~195ms，放宽防抖阈值避免常规码控微调引发周期性 200ms 卡顿尖峰
+        let should_rebuild = pct_diff >= 100
+            || (pct_diff >= 40 && self.last_rebuild_at.elapsed() >= Duration::from_millis(4000));
         if !should_rebuild {
             return Ok(());
         }
