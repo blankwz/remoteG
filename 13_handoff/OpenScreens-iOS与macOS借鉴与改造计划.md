@@ -48,18 +48,34 @@
 
 ---
 
-## 三、本轮已直接落地与后续排期
+## 三、完整落地改动记录与需求目的（已提交 `b69e871` / `8a41749`）
 
-### 本轮直接落地（2026-11-28）
-1. **Apple 平台打包清单**：新增 `apps/rd-controller/src-tauri/Info.ios.plist` 与 `Info.macos.plist`（含 `CADisableMinimumFrameDurationOnPhone`、`NSLocalNetworkUsageDescription`、`UIApplicationSupportsIndirectInputEvents`、`ITSAppUsesNonExemptEncryption`、`NSBonjourServices`）。
-2. **触控板帧率无关加速**：`mobile/trackpad.ts` 升级 `applyPointerDelta` 支持基于真实 `dtSec` 的速度曲线（向后兼容旧调用），`MobileTouchOverlay.tsx` 传入真实帧间隔。
-3. **双指手势三态锁定**：`MobileTouchOverlay.tsx` 引入 `undecided → scroll | zoom` 状态机，修复画面放大后无法双指滚动远端页面的缺陷。
-4. **防震荡熔断器**：`mobile/viewport.ts` 新增 `FlipFlopGuard<T>` 并覆盖单测。
-5. **移动端键盘条增强**：`MobileKeyboardBar.tsx` 增加「发送后回车」开关（勾选后发送文本自动补发 `Enter`）。
-6. **macOS 权限横幅补齐**：`MacPermissionBanner.tsx` 补充 macOS 15+「本地网络」权限排查提示。
+> **总体需求目的**：
+> 1. **补齐 Apple 全生态（iOS / iPadOS / macOS）关键短板**：解决此前在 iPhone ProMotion 高刷解锁、iOS/macOS 15+ 本地网络权限、iPad 外接键鼠间接输入、移动端触控手势与布局防震荡等方面的真实平台遗漏，落实《项目宪法》#1（高刷）、#4（全平台覆盖）、#5（极简流畅体验）。
+> 2. **新增「Apple 原生屏幕共享（RFB 3.889 / High Performance）」独立协议方案**：与自研 QUIC 4K@144Hz 方案并存，实现**免安装 `rd-agent` 直连开启系统「屏幕共享」的 Mac（及兼容 VNC 主机）**，降低跨 Apple 设备首次接入与临时排障门槛。
 
-### 后续迭代任务建议
-- **P1-1（iOS 竖屏分屏触控底座 `TrackpadDeck`）**：在竖屏连接宽屏桌面时，将底部留白区域变为独立触控板 + 左/右键大按钮 + 常用修饰键条，上方画面 100% 无手指遮挡。
-- **P1-2（iOS 触控板双指滚动惯性尾流）**：在 `MobileTouchOverlay.tsx` 触控板双指抬起后，复用 `0.998^(dt*1000)` 衰减曲线发送惯性滚动，与直触模式手感统一。
-- **P1-3（macOS 被控端多显示器枚举 + 捕获升级）**：`crates/rd-mac/src/capture.rs` 当前仅枚举主显示器且用已废弃的 `CGWindowListCreateImage`，后续升级为 `ScreenCaptureKit`（支持多显示器 + 120/144Hz + 系统音频）并对齐偶数分辨率约束。
-- **P2-1（URL Scheme + Face ID/Touch ID 应用锁）**：支持 `rd://connect/<device_id>` 快捷方式直连，并在设置页提供可选生物识别解锁。
+### 第一批提交（`b69e871`，29 files, +2134 / -35）
+
+| 改动模块 | 需求目的（解决什么问题） | 涉及文件 |
+|---|---|---|
+| **Apple 协议新方案底座** | 移植 OpenScreens / `rootshell-vnc`（MIT）的 RFB 3.889 版本协商、Apple 安全类型（30/33/35/36）、Apple High Performance 编码、128-bit 能力位图、动态 HiDPI 虚拟屏线格式及异步 TCP 握手探测，并接入 RD Geek Lab 方案表与实测命令，使该方案成为与 LAN QUIC 并列的一等方案 | `crates/rd-apple-screen/{Cargo.toml,src/{lib,protocol,apple,probe,session}.rs}`、`apps/rd-controller/src-tauri/{Cargo.toml,src/lib.rs,src/commands/{mod,apple_screen,lab}.rs}`、`apps/rd-controller/src/{api/lab.ts,pages/lab/schemes.ts,pages/Lab.tsx}` |
+| **Apple 平台权限与 120Hz 高刷清单** | 防止 iPhone ProMotion 默认锁死 60fps（`CADisableMinimumFrameDurationOnPhone`）、防止 iOS/macOS 15+ 局域网发现/直连被系统静默拦截（`NSLocalNetworkUsageDescription` + `NSBonjourServices`）、解锁 iPad 外接妙控键盘触控板/蓝牙鼠标间接输入（`UIApplicationSupportsIndirectInputEvents`），并在 macOS 权限引导横幅补齐「本地网络」排查提示 | `apps/rd-controller/src-tauri/{Info.ios.plist,Info.macos.plist}`、`apps/rd-controller/src/ui/MacPermissionBanner.tsx` |
+| **移动端触控物理与竖屏防遮挡升级** | ① 指针加速改为基于真实帧间隔 `dt` 的物理速度曲线，保证 60Hz/120Hz/144Hz 手感一致；② 双指手势引入 `undecided → scroll \| zoom` 三态锁定，修复放大画面后无法双指滚动远端页面的缺陷；③ 补齐触控板抬手惯性滑行（`ScrollMomentum`，`0.998^(dt*1000)`）；④ 新增底部独立触控底座 `MobileTrackpadDeck`，竖屏操控宽屏桌面时画面零遮挡；⑤ 新增布局防震荡熔断器 `FlipFlopGuard` 与键盘条「⏎回车」自动提交开关 | `apps/rd-controller/src/mobile/{trackpad.ts,viewport.ts,MobileTouchOverlay.tsx,MobileKeyboardBar.tsx,MobileFloatingBall.tsx,MobileTrackpadDeck.tsx,MobileTrackpadDeck.module.css,mobile.test.tsx}`、`apps/rd-controller/src/pages/Session.tsx` |
+| **macOS 被控端多显示器枚举与偶数对齐** | 解决 `rd-mac` 原仅枚举主显示器的问题，改用 `CGGetActiveDisplayList` 枚举全部活动显示器（主屏排首位），并对宽高做偶数对齐防止编码器/VNC 拒收奇数分辨率 | `crates/rd-mac/src/{ffi.rs,capture.rs}` |
+
+### 第二批提交（`8a41749`，13 files, +1779 / -5）
+
+| 改动模块 | 需求目的（解决什么问题） | 涉及文件 |
+|---|---|---|
+| **Apple 原生屏幕共享完整会话客户端** | 将 `rd-apple-screen` 从“探测+报文编码”升级为**真正可连接、可认证、可实时拉取渲染画面并双向注入键鼠的完整客户端**：纯 Rust 实现标准 RFB `VncAuthentication` DES 挑战-响应（FIPS-46 向量校验）、完整解码 `Raw / CopyRect / Zlib / DesktopSize / ServerDisplayInfo / EncryptionInfo / LastRect` 并维护 RGBA8888 帧缓冲 | `crates/rd-apple-screen/{Cargo.toml,src/{auth.rs,client.rs,lib.rs}}` |
+| **Tauri 多会话托管命令** | 在控制端后端托管活跃 Apple Screen Sharing 会话生命周期，提供连接、拉帧、鼠标、键盘、剪贴板与断开 6 个跨平台命令，Windows/macOS/iOS/Android 零系统绑定统一可编译 | `apps/rd-controller/src-tauri/src/{commands/apple_screen.rs,lib.rs}` |
+| **前端 Apple 原生查看器与深度链接** | ① 提供 `#/apple-screen` 独立直连页（高级模式导航可见，小白模式零打扰），支持免装 Agent 探测 → Canvas 实时画面渲染 → 键鼠操控；② 新增 `rd://open`、`rd://connect`、`rd://apple`、`vnc://` 深度链接解析，对接快捷指令/Spotlight 一键直达；③ 为 `InputMapper` 增加 `character` 字符直输模式，解决 macOS Option 组合符号与非美式键盘布局错位 | `apps/rd-controller/src/{api/appleScreen.ts,api/deepLink.ts,pages/AppleScreen.tsx,pages/AppleScreen.module.css,pages/AppleScreen.test.tsx,App.tsx,input/InputMapper.ts}` |
+
+### 验收记录（2026-12-02）
+- **Rust**：`cargo test -p rd-apple-screen` **11/11 通过**（含 FIPS-46 DES 向量与本地 Mock RFB 3.889 Server 端到端单测）、`cargo test -p rd-mac` **2/2 通过**、`cargo clippy -p rd-apple-screen -p rd-mac --all-targets -- -D warnings` **零警告**、`cargo check -p rd-controller --lib` **通过**。
+- **前端**：`tsc --noEmit` **零错误**；`pnpm test` **25/25 文件、249/249 用例全部通过**（含新增移动端与 `AppleScreen` 无障碍门禁单测）。
+
+### 后续可选演进项（低优先级）
+- **Apple30 DH / AppleSRP 认证与 HEVC 帧流直通**：免去 Mac 端勾选「VNC 密码」步骤，直接用 macOS 账号密码走 Apple High Performance HEVC 视频流与远程音频。
+- **`rd-mac` 捕获升级至 `ScreenCaptureKit`**：替代已废弃的 `CGWindowListCreateImage`，支持多屏 120/144Hz 硬捕与系统音频。
+- **Face ID / Touch ID 应用锁与预览图防 iCloud 备份**：进一步补齐 iOS/macOS 隐私细节。

@@ -1,5 +1,7 @@
 # PROJECT_STATE
 
+- 更新：2026-12-02（**OpenScreens（iOS/macOS）借鉴与 Apple 原生屏幕共享新方案全链落地（`b69e871` / `8a41749`）**：新增跨平台协议 crate `rd-apple-screen`（RFB 3.889 + VNC DES 认证 + Raw/CopyRect/Zlib/DesktopSize 帧解码 + 键鼠注入 + 异步探测）并接入 Tauri `AppleScreenManager` 与前端 `#/apple-screen` 直连页及 RD Geek Lab 方案表；同步补齐 iOS/macOS `Info.plist`（120Hz ProMotion/本地网络/iPad 间接指针）、移动端帧率无关加速/双指三态锁/`ScrollMomentum`/`FlipFlopGuard`/`MobileTrackpadDeck`、`rd-mac` 多屏枚举、`rd://`/`vnc://` 深度链接与 `InputMapper` 字符模式；详载 `13_handoff/OpenScreens-iOS与macOS借鉴与改造计划.md`）
+
 - 更新：2026-11-20（**虚拟屏二期合入（PR #5，3fe7fab）**：四块全落地——窗口实测选档联动（vdisplay 模块化拆分 + M-4 编排测试化 5 条竞态单测 + L-2 清偿）/触屏轻点窗口关闭钮（z 序核对 + 回退）/资源库视图（进程聚合卡片）/手势 scale 虚拟屏语义。审查发现 H-1 关窗回落失效（常规关窗不出需求表）打回修复（c29ed3a：shutdown 语义参数化）+ M-1 Handle 注入 + M-2 spawn 化广播后合并；遗留 M-3 换档 debounce 观感待真机评估（T-049 卡）；t16 真机关窗回落验证待空闲）
 
 - 更新：2026-11-20（**虚拟屏一期合入 + 审查三收尾 + 控制端接线**：PR #4 审查无 CRITICAL/HIGH 后合入（3d693e0）；M-1 管道模式版本注记/M-3 未启用回 FAILED/M-2 打包 dev 证书守卫三收尾（27d03af）；控制端接线堵「零消费」缺口——更多菜单虚拟屏档位组 + 状态订阅 + 换档 RPC（a053b6d）；审查遗留归 T-049 二期卡）
