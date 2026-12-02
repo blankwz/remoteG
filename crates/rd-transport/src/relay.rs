@@ -52,7 +52,143 @@ const PUNCH_WINDOW: Duration = Duration::from_secs(6);
 /// 避免 380ms 海外中继在 ~600ms 率先完成握手时直接掐死正在进行中的 P2P 打洞（2026-11-27 实测根因）。
 /// 一旦打洞在这段时间内成功，直接丢弃中继连接、切到 15~35ms 的 P2P 直连；否则零等待复用已建好的中继连接。
 #[cfg_attr(test, allow(dead_code))]
-const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(900);
+const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(1800);
+
+/// 生日攻击（Birthday Paradox）随机端口生成器（对标 Tailscale Hard-NAT / UU 远程）：
+/// 针对中国移动 CGNAT 等随机端口对称型 NAT，通过 xorshift64 快速生成 `count` 个
+/// `1024..=65535` 的不重复目标端口；回环地址返回空。
+fn birthday_random_ports(ip: std::net::IpAddr, count: usize, seed: u64) -> Vec<SocketAddr> {
+    if ip.is_loopback() || count == 0 {
+        return Vec::new();
+    }
+    let mut state = seed ^ 0x9E37_79B9_7F4A_7C15;
+    if state == 0 {
+        state = 0x517C_C1B7_2722_0A95;
+    }
+    let mut seen = std::collections::HashSet::with_capacity(count);
+    let mut out = Vec::with_capacity(count);
+    while out.len() < count {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let port = 1024u16 + ((state as u16) % (65535 - 1024));
+        if seen.insert(port) {
+            out.push(SocketAddr::new(ip, port));
+        }
+    }
+    out
+}
+
+/// 被控端生日攻击打洞器（专攻移动 CGNAT / 随机端口对称 NAT + 端口受限锥型 NAT）：
+/// 最多执行 2 轮 × 128 个临时 UDP socket 向控制端公网洞口 `initiator` 发包；
+/// 只要任意一个 socket 撞中控制端开启的 256 个随机洞口并收到回包，立即登记进 `birthday_peers`
+/// 并把该 socket 的后续 QUIC 密文直接泵入 `data_tx`，其余 127 个临时 socket 立刻释放！
+fn spawn_agent_birthday_punch(
+    initiator: SocketAddr,
+    birthday_peers: Arc<Mutex<std::collections::HashMap<SocketAddr, Arc<tokio::net::UdpSocket>>>>,
+    data_tx: mpsc::UnboundedSender<(SocketAddr, Vec<u8>)>,
+    mut stop_rx: tokio::sync::watch::Receiver<bool>,
+) {
+    if initiator.ip().is_loopback() {
+        return;
+    }
+    tokio::spawn(async move {
+        let matched = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        for wave in 0..2u32 {
+            if matched.load(std::sync::atomic::Ordering::Relaxed) || *stop_rx.borrow() {
+                break;
+            }
+            if wave > 0 {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_millis(750)) => {}
+                    _ = stop_rx.changed() => break,
+                }
+            }
+            if matched.load(std::sync::atomic::Ordering::Relaxed) {
+                break;
+            }
+            let mut handles = Vec::with_capacity(128);
+            for _ in 0..128 {
+                let Ok(sock) = bind_udp_bypassing_tun(initiator).await else {
+                    break;
+                };
+                let sock = Arc::new(sock);
+                let _ = sock.send_to(PUNCH_PROBE, initiator).await;
+                let matched_c = Arc::clone(&matched);
+                let peers_c = Arc::clone(&birthday_peers);
+                let tx_c = data_tx.clone();
+                let mut stop_c = stop_rx.clone();
+                handles.push(tokio::spawn(async move {
+                    let mut buf = [0u8; 64];
+                    // 监听 900ms 等待控制端回包（期间第 300ms 补发一包）
+                    let deadline = Instant::now() + Duration::from_millis(900);
+                    let mut resent = false;
+                    loop {
+                        if matched_c.load(std::sync::atomic::Ordering::Relaxed) || *stop_c.borrow() {
+                            return;
+                        }
+                        let rem = deadline.saturating_duration_since(Instant::now());
+                        if rem.is_zero() {
+                            return;
+                        }
+                        let wait = if !resent && rem > Duration::from_millis(600) {
+                            Duration::from_millis(300)
+                        } else {
+                            rem
+                        };
+                        tokio::select! {
+                            _ = stop_c.changed() => return,
+                            r = tokio::time::timeout(wait, sock.recv_from(&mut buf)) => match r {
+                                Ok(Ok((n, from))) if from == initiator && &buf[..n] == PUNCH_PROBE => {
+                                    if matched_c.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                                        return;
+                                    }
+                                    tracing::info!(%initiator, local = ?sock.local_addr(), "🎯 生日攻击打洞命中！已穿透对称 NAT");
+                                    peers_c.lock().expect("birthday_peers").insert(initiator, Arc::clone(&sock));
+                                    let _ = sock.send_to(PUNCH_PROBE, initiator).await;
+                                    let _ = sock.send_to(PUNCH_PROBE, initiator).await;
+                                    // 独立收包泵：把该命中 socket 的裸 QUIC 密文喂给被控端 quinn Server
+                                    tokio::spawn(async move {
+                                        let mut qbuf = vec![0u8; rd_relay::MAX_DATAGRAM + 64];
+                                        loop {
+                                            tokio::select! {
+                                                _ = stop_c.changed() => break,
+                                                pkt = sock.recv_from(&mut qbuf) => match pkt {
+                                                    Ok((qn, qfrom)) if qfrom == initiator => {
+                                                        if &qbuf[..qn] == PUNCH_PROBE {
+                                                            let _ = sock.send_to(PUNCH_PROBE, initiator).await;
+                                                            continue;
+                                                        }
+                                                        if tx_c.send((initiator, qbuf[..qn].to_vec())).is_err() {
+                                                            break;
+                                                        }
+                                                    }
+                                                    Ok(_) => continue,
+                                                    Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => continue,
+                                                    Err(_) => break,
+                                                }
+                                            }
+                                        }
+                                        peers_c.lock().expect("birthday_peers").remove(&initiator);
+                                    });
+                                    return;
+                                }
+                                Err(_) if !resent => {
+                                    resent = true;
+                                    let _ = sock.send_to(PUNCH_PROBE, initiator).await;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }));
+            }
+            for h in handles {
+                let _ = h.await;
+            }
+        }
+    });
+}
 
 /// 对称型 NAT 端口预测扫洞（对标 UU 远程 / Tailscale）：
 /// 针对顺序递增/递减映射的家宽与企业路由器，围绕中继观测端口生成高命中率的邻近端口窗口
@@ -444,6 +580,8 @@ struct RelayUdpSocket {
     /// 会话期后台热升级直连目标（Tailscale DISCO 思路）：
     /// `None` = 经中继打标转发；`Some(peer)` = 已验证双向直连洞口，零断线切裸发 QUIC。
     upgraded_peer: Arc<Mutex<Option<SocketAddr>>>,
+    /// 生日攻击命中后的专属直连 socket 映射（对端公网地址 → 命中的临时 UDP socket）。
+    birthday_peers: Arc<Mutex<std::collections::HashMap<SocketAddr, Arc<tokio::net::UdpSocket>>>>,
     /// 泵路由出的本会话数据报：`(逻辑对端地址, 纯 QUIC 载荷)`。
     /// - 来自中继的包：`(self.relay, 剥 8B tag 后的载荷)`；
     /// - 同端口打洞直连包：`(对端公网地址或映射后的 self.relay, 裸 QUIC 载荷)`。
@@ -486,6 +624,9 @@ impl RelayUdpSocket {
         let (data_tx, data_rx) = mpsc::unbounded_channel();
         let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
         let upgraded_peer: Arc<Mutex<Option<SocketAddr>>> = Arc::new(Mutex::new(None));
+        let birthday_peers: Arc<
+            Mutex<std::collections::HashMap<SocketAddr, Arc<tokio::net::UdpSocket>>>,
+        > = Arc::new(Mutex::new(std::collections::HashMap::new()));
 
         if let Some(msgs) = keepalive_msgs {
             let weak_sock = Arc::downgrade(&inner);
@@ -550,6 +691,8 @@ impl RelayUdpSocket {
             let inner = Arc::clone(&inner);
             let events = punch_tx;
             let upgraded_slot = Arc::clone(&upgraded_peer);
+            let birthday_slot = Arc::clone(&birthday_peers);
+            let birthday_stop = stop_tx.subscribe();
             tokio::spawn(async move {
                 let mut buf = vec![0u8; rd_relay::MAX_DATAGRAM + 64];
                 let mut punched_peers: std::collections::HashSet<SocketAddr> =
@@ -629,16 +772,33 @@ impl RelayUdpSocket {
                                     punched_peers.insert(initiator);
                                     let _ = tx.send(initiator);
                                     // 15ms 抢跑窗口后立即从本中继 socket 自身向 initiator 急发探测包（含对称 NAT 端口预测扫洞），
-                                    // 在被控端 NAT 上与控制端 DIAL 端口 100% 对齐，并覆盖对称型 NAT 端口递增！
+                                    // 并同步启动生日攻击（2×128 临时 socket），专破中国移动 CGNAT 随机端口对称 NAT！
+                                    spawn_agent_birthday_punch(
+                                        initiator,
+                                        Arc::clone(&birthday_slot),
+                                        data_tx.clone(),
+                                        birthday_stop.clone(),
+                                    );
                                     let punch_sock = Arc::clone(&inner);
                                     tokio::spawn(async move {
                                         tokio::time::sleep(Duration::from_millis(15)).await;
                                         let spray = symmetric_port_spray(initiator);
+                                        let bday = birthday_random_ports(
+                                            initiator.ip(),
+                                            128,
+                                            u64::from(initiator.port()) ^ 0xABCD_1234,
+                                        );
                                         for round in 0..24u32 {
                                             let _ =
                                                 punch_sock.send_to(PUNCH_PROBE, initiator).await;
                                             if matches!(round, 0 | 2 | 5 | 10) {
                                                 for &pred in &spray {
+                                                    let _ =
+                                                        punch_sock.send_to(PUNCH_PROBE, pred).await;
+                                                }
+                                            }
+                                            if matches!(round, 3 | 9) {
+                                                for &pred in &bday {
                                                     let _ =
                                                         punch_sock.send_to(PUNCH_PROBE, pred).await;
                                                 }
@@ -669,6 +829,7 @@ impl RelayUdpSocket {
             tag,
             relay,
             upgraded_peer,
+            birthday_peers,
             data_rx: Mutex::new(data_rx),
             _keepalive_stop: stop_tx,
         }
@@ -717,7 +878,19 @@ impl AsyncUdpSocket for RelayUdpSocket {
                 self.inner.try_send_to(&pkt, self.relay).map(|_| ())
             })
         } else {
-            // 同端口打洞直连对端：直接裸发 QUIC 包，不经中继、不加 8B tag
+            // 优先使用生日攻击命中的专属对称 NAT 直连 socket；否则走同端口中继 socket 裸发 QUIC 包
+            let bday_sock = self
+                .birthday_peers
+                .lock()
+                .expect("birthday_peers")
+                .get(&transmit.destination)
+                .cloned();
+            if let Some(sock) = bday_sock {
+                return sock.try_io(Interest::WRITABLE, || {
+                    sock.try_send_to(transmit.contents, transmit.destination)
+                        .map(|_| ())
+                });
+            }
             self.inner.try_io(Interest::WRITABLE, || {
                 self.inner
                     .try_send_to(transmit.contents, transmit.destination)
@@ -832,6 +1005,12 @@ async fn punch_over_dial_sock(
     let deadline = Instant::now() + window;
     let mut buf = [0u8; 64];
     let spray = symmetric_port_spray(candidates[0]);
+    let bday_seed = u64::from(candidates[0].port())
+        ^ (std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0));
+    let bday_ports = birthday_random_ports(candidates[0].ip(), 256, bday_seed);
     let mut round = 0u32;
     loop {
         if Instant::now() >= deadline {
@@ -840,9 +1019,13 @@ async fn punch_over_dial_sock(
         for &target in candidates {
             let _ = sock.send_to(PUNCH_PROBE, target).await;
         }
-        // 第 2/4/7 轮自动触发对称 NAT 端口预测扫洞（前 2 轮专打精确端口，零额外开销）
-        if matches!(round, 2 | 4 | 7) {
+        // 第 2/4 轮顺序端口预测扫洞；第 3/6/10/15/20 轮生日攻击（向 256 个随机端口开洞，与被控端 2×128 临时端口碰撞穿透移动 CGNAT！）
+        if matches!(round, 2 | 4) {
             for &pred in &spray {
+                let _ = sock.send_to(PUNCH_PROBE, pred).await;
+            }
+        } else if matches!(round, 3 | 6 | 10 | 15 | 20) {
+            for &pred in &bday_ports {
                 let _ = sock.send_to(PUNCH_PROBE, pred).await;
             }
         }
