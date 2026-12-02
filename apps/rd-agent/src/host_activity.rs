@@ -86,19 +86,34 @@ mod imp {
     }
 
     /// 低级钩子回调：非注入输入刷新时间戳；永远放行（不吞事件）。
+    /// 对纯鼠标移动（WM_MOUSEMOVE = 0x0200）增加 12px 位移防抖，防止桌面震动/光电鼠微颤误锁远程鼠标 2 秒。
     unsafe extern "system" fn hook_proc(n_code: i32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
+        use std::sync::atomic::AtomicI32;
+        static LAST_X: AtomicI32 = AtomicI32::new(i32::MIN);
+        static LAST_Y: AtomicI32 = AtomicI32::new(i32::MIN);
         unsafe {
             if n_code >= 0 {
+                let msg_id = w_param.0 as u32;
                 // 键盘消息 0x100..0x105 < 鼠标 0x200..;w_param 即消息 ID
-                let injected = if w_param.0 as u32 <= 0x105 {
+                let should_mark = if msg_id <= 0x105 {
                     let kb = &*(l_param.0 as *const KBDLLHOOKSTRUCT);
                     (kb.flags & KBDLLHOOKSTRUCT_FLAGS(LLKHF_INJECTED.0))
-                        == KBDLLHOOKSTRUCT_FLAGS(LLKHF_INJECTED.0)
+                        != KBDLLHOOKSTRUCT_FLAGS(LLKHF_INJECTED.0)
                 } else {
                     let ms = &*(l_param.0 as *const MSLLHOOKSTRUCT);
-                    (ms.flags & LLMHF_INJECTED) != 0
+                    let not_injected = (ms.flags & LLMHF_INJECTED) == 0;
+                    if !not_injected {
+                        false
+                    } else if msg_id == 0x0200 {
+                        let px = LAST_X.swap(ms.pt.x, Ordering::Relaxed);
+                        let py = LAST_Y.swap(ms.pt.y, Ordering::Relaxed);
+                        px != i32::MIN
+                            && ((ms.pt.x - px).abs() + (ms.pt.y - py).abs()) >= 12
+                    } else {
+                        true
+                    }
                 };
-                if !injected {
+                if should_mark {
                     LAST_REAL_INPUT_MS.store(now_ms(), Ordering::Relaxed);
                 }
             }

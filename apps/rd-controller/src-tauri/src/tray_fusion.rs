@@ -278,12 +278,16 @@ fn on_menu_event(app: &AppHandle, id: &str) {
             show_pair_code_dialog(code, addrs);
         }
         ID_DISCONNECT_ALL => {
-            let count = state.peers.lock().expect("peers 锁中毒").len();
-            for peer in state.peers.lock().expect("peers 锁中毒").values() {
-                peer.cancel.cancel();
+            let peers: Vec<_> = {
+                let mut guard = state.peers.lock().expect("peers 锁中毒");
+                guard.drain().map(|(_, p)| p).collect()
+            };
+            let count = peers.len();
+            for peer in peers {
+                peer.kick("被控端托盘断开全部连接");
             }
             if count > 0 {
-                tracing::info!(count, "已断开全部连接");
+                tracing::info!(count, "托盘已强制断开全部活跃连接");
             }
         }
         ID_PAUSE => {
@@ -313,7 +317,14 @@ fn on_menu_event(app: &AppHandle, id: &str) {
         }
         ID_OPEN_LOGS => open_log_dir(app),
         ID_QUIT => {
-            tracing::info!("托盘请求退出");
+            tracing::info!("托盘请求退出，正在断开全部活跃会话");
+            let peers: Vec<_> = {
+                let mut guard = state.peers.lock().expect("peers 锁中毒");
+                guard.drain().map(|(_, p)| p).collect()
+            };
+            for peer in peers {
+                peer.kick("被控端退出");
+            }
             app.exit(0);
         }
         other => {
@@ -322,8 +333,8 @@ fn on_menu_event(app: &AppHandle, id: &str) {
                 .and_then(|rest| rest.parse::<u64>().ok())
             {
                 if let Some(peer) = state.peers.lock().expect("peers 锁中毒").remove(&conn_id) {
-                    tracing::info!(conn = conn_id, name = %peer.name, "托盘断开该设备");
-                    peer.cancel.cancel();
+                    tracing::info!(conn = conn_id, name = %peer.name, "托盘强制断开该设备");
+                    peer.kick("被控端托盘断开该设备");
                 }
             } else if let Some(fp_hex) = other.strip_prefix(TRUST_PREFIX) {
                 revoke_trust(&state, fp_hex);

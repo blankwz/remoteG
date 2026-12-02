@@ -975,8 +975,8 @@ export function WindowGroupView({
       return undefined;
     }
     const update = () => {
-      if (el.clientWidth === 0 && el.clientHeight === 0) {
-        return; // 隐藏挂载（保活非激活标签）不采样 0 尺寸
+      if (el.clientWidth === 0 || el.clientHeight === 0) {
+        return; // 任一维度为 0（隐藏挂载或尚未布局完成）均不采样，防止 fitScale=0 死锁黑屏
       }
       setContainerSize({ w: el.clientWidth, h: el.clientHeight });
     };
@@ -1045,15 +1045,25 @@ export function WindowGroupView({
     };
   }, [deviceId, windowId, epoch, store]);
 
+  // 被控端主动踢出标记（收到 AGENT_CLOSING=1 后禁止进入无限自动重连死循环）
+  const kickedByHostRef = useRef(false);
+
   // 会话级状态（v0.1）：锁屏/暂停/Agent 退出 → 顶部横幅
   useEffect(() => {
     if (phase === "failed") {
       return undefined;
     }
+    kickedByHostRef.current = false;
     let alive = true;
     let unlisten: (() => void) | null = null;
     void subscribeSessionState(deviceId, (s) => {
       if (!alive) {
+        return;
+      }
+      if (s.kind === 1) {
+        kickedByHostRef.current = true;
+        setError(s.reason || "被控端已主动断开连接");
+        setPhase("failed");
         return;
       }
       setBanner(sessionStateText(s));
@@ -1101,10 +1111,14 @@ export function WindowGroupView({
     await call<void>("local_clipboard_write", { text });
   }, [deviceId]);
 
-  // 断线感知：device-disconnected 事件 → 遮罩 + 自动重连
+  // 断线感知：device-disconnected 事件 → 遮罩 + 自动重连（被控端主动踢出时不重连）
   useEffect(() => {
     const un = listenStub("device-disconnected", (e: { payload?: { deviceId?: string } }) => {
       if (e.payload?.deviceId === deviceId) {
+        if (kickedByHostRef.current) {
+          setPhase("failed");
+          return;
+        }
         setPhase((cur) => (cur === "open" ? "reconnecting" : cur));
       }
     });
@@ -1407,8 +1421,8 @@ export function WindowGroupView({
   // 「等比(SCALE)」按容器等比缩放并叠加 zoom 倍率；「原始(NATIVE)」保持 1:1 物理像素。
   const scaled = snapshot.fit === "SCALE" || (snapshot.fit === "FIT" && isDesktop);
   const fitScale =
-    scaled && cssW > 0 && containerSize.w > 0
-      ? Math.min(containerSize.w / cssW, containerSize.h / cssH)
+    scaled && cssW > 0 && cssH > 0 && containerSize.w > 0 && containerSize.h > 0
+      ? Math.max(0.05, Math.min(containerSize.w / cssW, containerSize.h / cssH))
       : 1;
   const scale = scaled ? fitScale * (snapshot.fit === "SCALE" ? snapshot.zoom : 1) : 1;
   const pixelated = scaled ? Number.isInteger(scale) : Number.isInteger(snapshot.zoom);

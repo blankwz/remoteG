@@ -388,10 +388,9 @@ export interface PendingMove {
 }
 
 /**
- * 默认调度：固定 4ms 定时器（250Hz 极速跟手；datagram 单条 21B，带宽可忽略，
- * 相比原 8ms 减半鼠标发送延迟）。node 测试注入替身。
+ * 默认调度：固定 16ms 定时器（60Hz，兼顾流畅跟手与跨网/中继防 Datagram 洪泛丢包）。node 测试注入替身。
  */
-const defaultSchedule = (cb: () => void): unknown => setTimeout(cb, 4);
+const defaultSchedule = (cb: () => void): unknown => setTimeout(cb, 16);
 
 const defaultCancel = (handle: unknown): void => {
   clearTimeout(handle as ReturnType<typeof setTimeout>);

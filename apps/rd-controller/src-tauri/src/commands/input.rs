@@ -68,10 +68,9 @@ fn get_conn(state: &ConnManager, device_id: &str) -> Result<Arc<DeviceConn>, Str
 // Tauri 命令（签名与 lib.rs 注册一致）
 // ---------------------------------------------------------------------------
 
-/// 鼠标移动：QUIC datagram，fire-and-forget（发送失败仅报错给前端吞掉，
-/// 下一帧移动立即覆盖，无需重试）。
+/// 鼠标移动：QUIC datagram，同步非阻塞发送（消除 async 多线程并发导致 seq 乱序被对端 accept_seq 丢弃）。
 #[tauri::command]
-pub async fn mouse_move(
+pub fn mouse_move(
     device_id: String,
     window_id: String,
     x: i32,

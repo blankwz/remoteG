@@ -107,6 +107,8 @@ interface Props {
   onDisplayWidth: (w: number) => void;
   /** 是否处于沉浸式全屏悬浮胶囊模式（对标 RustDesk/Parsec 极简顶部胶囊）。 */
   fullscreen?: boolean;
+  /** 当前传输路由标签（如 Iroh 全自动 P2P / 自建中转 / P2P 直连）。 */
+  routeTag?: string;
   /** 当前显示模式（全屏胶囊一键切换 适应/1:1 用）。 */
   fitMode?: "FIT" | "SCALE" | "NATIVE";
   /** 全屏胶囊一键切换 适应 ↔ 1:1 原始像素。 */
@@ -197,6 +199,25 @@ export function FloatingToolbar(props: Props) {
         <>
           <div className={styles.fsMeta} title="当前远程设备与实时延迟">
             <span className={styles.fsDevice}>{props.deviceName ?? "远程桌面"}</span>
+            {props.routeTag && (
+              <span
+                title={`当前传输通道：${props.routeTag}`}
+                style={{
+                  padding: "1px 7px",
+                  borderRadius: 999,
+                  fontSize: 10.5,
+                  background: "rgba(88, 166, 255, 0.18)",
+                  color: "#79c0ff",
+                  border: "1px solid rgba(88, 166, 255, 0.35)",
+                  whiteSpace: "nowrap",
+                  maxWidth: 180,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {props.routeTag}
+              </span>
+            )}
             {props.rttMs !== null && props.rttMs !== undefined && (
               <span className={styles.fsRtt} data-level={rttLevel}>
                 <span className={styles.fsDot} aria-hidden="true" />

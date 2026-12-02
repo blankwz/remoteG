@@ -1972,15 +1972,28 @@ fn hot_et_tx() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<HotEtCmd>> {
                                 network_secret: (!network_secret.is_empty())
                                     .then_some(network_secret),
                                 peer_urls,
-                                listeners: Vec::new(),
+                                // 使用随机监听端口，避免与 rd-agent 内嵌 EasyTier 实例抢占默认 11010 端口
+                                listeners: vec!["udp://0.0.0.0:0".into()],
                                 virtual_ip: None,
                                 no_tun: false,
                                 rpc_portal: portal,
                                 forwards,
                             };
-                            match switchboard_mod_easytier::EasyTierNode::launch(
+                            let tun_ok_node = match switchboard_mod_easytier::EasyTierNode::launch(
                                 bin, &base_cfg, &work_dir,
                             ) {
+                                Ok(mut node) => {
+                                    // 等待 400ms 复核进程存活：防 Windows 非管理员 Wintun 异步初始化崩溃导致“假成功”
+                                    std::thread::sleep(std::time::Duration::from_millis(400));
+                                    if node.is_running() {
+                                        Ok(node)
+                                    } else {
+                                        Err(anyhow::anyhow!("TUN 网卡初始化失败（需管理员权限），自动降级 no_tun"))
+                                    }
+                                }
+                                Err(e) => Err(e),
+                            };
+                            match tun_ok_node {
                                 Ok(node) => {
                                     current_node = Some(node);
                                     current_no_tun = false;
@@ -2101,7 +2114,7 @@ pub async fn easytier_detect_status() -> Result<EasyTierStatusDto, String> {
                 cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
             }
             if let Ok(Ok(out)) =
-                tokio::time::timeout(std::time::Duration::from_millis(1500), cmd.output()).await
+                tokio::time::timeout(std::time::Duration::from_millis(2500), cmd.output()).await
                 && out.status.success()
                 && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout)
                 && let Some(arr) = val.as_array()
@@ -2132,18 +2145,29 @@ pub async fn easytier_detect_status() -> Result<EasyTierStatusDto, String> {
                             .and_then(|s| s.parse::<f64>().ok())
                             .or_else(|| v.as_f64())
                     });
-                    if cost.eq_ignore_ascii_case("Local") && !ipv4.is_empty() {
-                        local_vip = ipv4;
-                    } else if !ipv4.is_empty() {
-                        peers.push(EasyTierPeerDto {
-                            hostname,
-                            ipv4,
-                            cost: if cost.is_empty() { "P2P".into() } else { cost },
-                            latency_ms: lat,
-                        });
+                    if cost.eq_ignore_ascii_case("Local") {
+                        if !ipv4.is_empty() {
+                            local_vip = ipv4;
+                        }
+                    } else if !hostname.contains("PublicServer") {
+                        let display_ip = if ipv4.is_empty() {
+                            "正在分配虚拟IP".to_string()
+                        } else {
+                            ipv4
+                        };
+                        if !peers.iter().any(|p: &EasyTierPeerDto| p.hostname == hostname && p.ipv4 == display_ip) {
+                            peers.push(EasyTierPeerDto {
+                                hostname,
+                                ipv4: display_ip,
+                                cost: if cost.is_empty() { "P2P".into() } else { cost },
+                                latency_ms: lat,
+                            });
+                        }
                     }
                 }
-                break;
+                if !peers.is_empty() {
+                    break;
+                }
             }
         }
     }

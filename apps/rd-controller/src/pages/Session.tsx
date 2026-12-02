@@ -515,7 +515,7 @@ function readInitialSidebarOpen(): boolean {
     window.location.hash = `#/windows/${deviceId}`;
   }, [deviceId]);
 
-  /** 会话内一键断开（R13 交互#4：曾 4 击经设备页 ⋯ 菜单）。 */
+  /** 会话内一键断开（R13 交互#4：直接断开并回到设备列表，避免跳窗口列表触发自动重连）。 */
   const doDisconnect = useCallback(async () => {
     try {
       await disconnectDevice(deviceId);
@@ -523,8 +523,8 @@ function readInitialSidebarOpen(): boolean {
     } catch (e) {
       showToast(`断开没有成功：${errText(e)}`, true);
     }
-    goWindows();
-  }, [deviceId, goWindows, showToast]);
+    window.location.hash = "#/devices";
+  }, [deviceId, showToast]);
 
   // 快捷键：Ctrl+Shift+H 信息 / S 保存画面 / L 锁屏 / V 只看 / C 取回剪贴板 /
   // X 发送剪贴板；Ctrl+Alt+1..9 切会话标签。
@@ -886,6 +886,24 @@ function readInitialSidebarOpen(): boolean {
         <span className={styles.deviceContext} title="当前会话的设备">
           {deviceName ?? "…"}
         </span>
+        {routeTag && (
+          <span
+            className={styles.deviceContext}
+            title={`当前传输通道：${routeTag}`}
+            style={{
+              marginLeft: 8,
+              padding: "2px 8px",
+              borderRadius: 999,
+              fontSize: 11,
+              background: "rgba(88, 166, 255, 0.16)",
+              color: "#79c0ff",
+              border: "1px solid rgba(88, 166, 255, 0.35)",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {routeTag}
+          </span>
+        )}
         <span className={styles.spacer} />
         <div
           className={styles.segGroup}
@@ -1035,7 +1053,8 @@ function readInitialSidebarOpen(): boolean {
             <div className={styles.fsCapsuleWrap}>
               <FloatingToolbar
                 fullscreen
-                deviceName={routeTag ? `${deviceName} · ${routeTag}` : deviceName}
+                deviceName={deviceName ?? "远程桌面"}
+                routeTag={routeTag}
                 rttMs={snapshot.stats?.rttMs ?? null}
                 fitMode={snapshot.fit}
                 onToggleFitNative={() =>
@@ -1371,10 +1390,12 @@ function readInitialSidebarOpen(): boolean {
                     ? {
                         width: "100%",
                         height: "100%",
+                        display: "flex",
+                        flexDirection: "column",
                         transformOrigin: "0 0",
                         transform: `translate(${mobileViewport.tx}px, ${mobileViewport.ty}px) scale(${mobileViewport.scale})`,
                       }
-                    : { width: "100%", height: "100%" }
+                    : { width: "100%", height: "100%", display: "flex", flexDirection: "column" }
                 }
               >
                 <WindowGroupView

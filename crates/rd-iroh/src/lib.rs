@@ -24,6 +24,8 @@ pub const RD_IROH_ALPN: &[u8] = b"rd/iroh/0";
 const MAGIC_PING: &[u8; 12] = b"RD-IROH-PING";
 const MAGIC_PONG: &[u8; 12] = b"RD-IROH-PONG";
 const MAGIC_TUN1: &[u8; 12] = b"RD-IROH-TUN1";
+/// v2 隧道：外层使用 QUIC Datagram 透传内层 QUIC 包（无队头阻塞、无双层重传 Bufferbloat）。
+const MAGIC_TUN2: &[u8; 12] = b"RD-IROH-TUN2";
 
 /// Iroh 连通性探针结果。
 #[derive(Debug, Clone, serde::Serialize)]
@@ -126,13 +128,15 @@ pub struct IrohNode {
 }
 
 impl IrohNode {
-    /// 启动一个启用默认自动发现与免费公共中继的 Iroh 节点。
+    /// 启动一个启用默认自动发现与免费公共中继的 Iroh 节点（短等 online 稳定选路）。
     pub async fn bind() -> anyhow::Result<Self> {
         let endpoint = Endpoint::builder(iroh::endpoint::presets::N0)
             .alpns(vec![RD_IROH_ALPN.to_vec()])
             .bind()
             .await
             .context("启动 Iroh P2P 节点失败")?;
+        // 最多等待 2.5s 让本地直连候选与最近 home relay 选路稳定，加速直连打洞
+        let _ = tokio::time::timeout(Duration::from_millis(2500), endpoint.online()).await;
         Ok(Self { endpoint })
     }
 
@@ -223,6 +227,45 @@ impl IrohNode {
                         let _ = conn.closed().await;
                         return;
                     }
+                    if &magic == MAGIC_TUN2 {
+                        // v2 零队头阻塞模式：双向用 QUIC Datagram 透传内层 QUIC 包（消除 TCP-over-TCP 4000ms+ 膨胀）
+                        let Ok(udp) = UdpSocket::bind("127.0.0.1:0").await else {
+                            return;
+                        };
+                        if udp.connect(target_local_udp).await.is_err() {
+                            return;
+                        }
+                        let udp = Arc::new(udp);
+                        let udp_r = Arc::clone(&udp);
+                        let udp_w = Arc::clone(&udp);
+                        let conn_r = conn.clone();
+                        let conn_w = conn.clone();
+
+                        let t_in = tokio::spawn(async move {
+                            while let Ok(dg) = conn_r.read_datagram().await {
+                                if !dg.is_empty() && udp_w.send(&dg).await.is_err() {
+                                    break;
+                                }
+                            }
+                        });
+                        let t_out = tokio::spawn(async move {
+                            let mut buf = vec![0u8; 2048];
+                            loop {
+                                let n = match udp_r.recv(&mut buf).await {
+                                    Ok(n) if n > 0 => n,
+                                    Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {
+                                        continue;
+                                    }
+                                    _ => break,
+                                };
+                                // 丢包/超限静默交给内层 QUIC 拥塞控制自然恢复，绝不阻塞
+                                let _ = conn_w.send_datagram(buf[..n].to_vec().into());
+                            }
+                        });
+                        // 保持控制流直到连接关闭
+                        let _ = tokio::join!(t_in, t_out);
+                        return;
+                    }
                     if &magic != MAGIC_TUN1 {
                         return;
                     }
@@ -296,8 +339,8 @@ impl IrohNode {
         let conn = tokio::time::timeout(timeout, self.endpoint.connect(target_addr, RD_IROH_ALPN))
             .await
             .map_err(|_| anyhow::anyhow!("Iroh P2P 建连超时（请确认被控端已开启 Iroh 通道）"))??;
-        let (mut send, mut recv) = conn.open_bi().await.context("打开 Iroh 桌面隧道流失败")?;
-        send.write_all(MAGIC_TUN1).await?;
+        let (mut send, _recv) = conn.open_bi().await.context("打开 Iroh 桌面隧道流失败")?;
+        send.write_all(MAGIC_TUN2).await?;
 
         let local_udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await?);
         let local_addr = local_udp.local_addr()?;
@@ -309,12 +352,14 @@ impl IrohNode {
         let peer_w = Arc::clone(&client_peer);
 
         let task = tokio::spawn(async move {
-            let _keep_conn = conn;
+            let _keep_send = send;
+            let conn_up = conn.clone();
+            let conn_down = conn.clone();
             let t_up = tokio::spawn(async move {
                 let mut buf = vec![0u8; 2048];
                 loop {
                     let (n, from) = match udp_r.recv_from(&mut buf).await {
-                        Ok(v) if v.0 > 0 && v.0 <= u16::MAX as usize => v,
+                        Ok(v) if v.0 > 0 => v,
                         Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => continue,
                         _ => break,
                     };
@@ -322,34 +367,18 @@ impl IrohNode {
                         let mut guard = peer_r.lock().await;
                         *guard = Some(from);
                     }
-                    let len_bytes = (n as u16).to_le_bytes();
-                    if send.write_all(&len_bytes).await.is_err() {
-                        break;
-                    }
-                    if send.write_all(&buf[..n]).await.is_err() {
-                        break;
-                    }
+                    let _ = conn_up.send_datagram(buf[..n].to_vec().into());
                 }
-                let _ = send.finish();
             });
 
             let t_down = tokio::spawn(async move {
-                let mut len_buf = [0u8; 2];
-                let mut pkt = vec![0u8; 2048];
-                loop {
-                    if recv.read_exact(&mut len_buf).await.is_err() {
-                        break;
-                    }
-                    let n = u16::from_le_bytes(len_buf) as usize;
-                    if n == 0 || n > pkt.len() {
-                        break;
-                    }
-                    if recv.read_exact(&mut pkt[..n]).await.is_err() {
-                        break;
+                while let Ok(dg) = conn_down.read_datagram().await {
+                    if dg.is_empty() {
+                        continue;
                     }
                     let dst = *peer_w.lock().await;
                     if let Some(dst) = dst {
-                        let _ = udp_w.send_to(&pkt[..n], dst).await;
+                        let _ = udp_w.send_to(&dg, dst).await;
                     }
                 }
             });

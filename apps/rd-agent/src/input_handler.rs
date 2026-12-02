@@ -517,8 +517,8 @@ pub fn on_datagram(ctx: &SessionCtx, bytes: &[u8]) -> anyhow::Result<()> {
     if ctx.loopback {
         return Ok(());
     }
-    // 本机优先(D-013 包5):高频移动路径同样挂起(原子读,便宜)
-    if crate::host_activity::busy() {
+    // 本机优先(D-013 包5):与 handle() 门控保持一致，debug/fast-dist 构建下豁免以免本地联调误锁
+    if !cfg!(debug_assertions) && crate::host_activity::busy() {
         return Ok(());
     }
     if !ctx.windows.is_open(mv.window_id) {

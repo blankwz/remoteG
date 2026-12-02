@@ -167,12 +167,40 @@ pub struct PeerInfo {
     pub name: String,
     pub fp: Fingerprint,
     pub since: SystemTime,
+    /// 该连接的底层 QUIC 句柄：用于主动断开/踢人时立即发送 CONNECTION_CLOSE。
+    pub conn: Arc<Conn>,
     /// 该连接的取消令牌:T-016/017 的流任务应 `select` 它,托盘"断开"亦用它。
     pub cancel: CancellationToken,
     /// 控制流发送端(托盘"断开所有"/暂停共享前推 SessionState,v0.1)。
     pub ctl: Arc<tokio::sync::Mutex<ControlTx>>,
     /// 所属 runtime(托盘线程为非 runtime 线程,block_on 用)。
     pub rt: tokio::runtime::Handle,
+}
+
+impl PeerInfo {
+    /// 立即踢掉该控制端：异步尝试通知 AGENT_CLOSING，随后立刻取消会话循环并关闭底层 QUIC 连接。
+    pub fn kick(&self, reason: &'static str) {
+        let ctl = Arc::clone(&self.ctl);
+        let cancel = self.cancel.clone();
+        let conn = Arc::clone(&self.conn);
+        let msg_reason = reason.to_string();
+        self.rt.spawn(async move {
+            let env = Envelope {
+                req_id: 0,
+                msg: Some(envelope::Msg::SessionState(rd_proto::v0::SessionState {
+                    kind: 1, // AGENT_CLOSING
+                    reason: msg_reason,
+                })),
+            };
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(180), async {
+                let mut tx = ctl.lock().await;
+                let _ = tx.send(&env).await;
+            })
+            .await;
+            cancel.cancel();
+            conn.close(1, reason);
+        });
+    }
 }
 
 /// 单连接上下文:分发给各 handler 的只读视图 + 控制流发送端。
@@ -319,8 +347,8 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
     static CONN_SEQ: AtomicU64 = AtomicU64::new(1);
     let conn_id = CONN_SEQ.fetch_add(1, Ordering::Relaxed);
     let cancel = CancellationToken::new();
-    // 自控自判定（conn move 前取地址）：loopback 连接豁免「本机优先」挂起
-    let is_loopback = conn.peer_addr().ip().is_loopback();
+    // 自控自判定：用证书指纹而非 peer_addr().ip().is_loopback()，避免 Iroh/WSS 本地桥接被误判导致 100% 丢弃鼠标移动
+    let is_loopback = peer_fp == state.local_fp;
 
     // 控制流发送端 Arc:SessionCtx(分发回包)与 PeerInfo(托盘推 SessionState)共享
     let ctl_shared = Arc::new(tokio::sync::Mutex::new(ctl_tx));
@@ -353,6 +381,7 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
                 name: ctx.peer_name.clone(),
                 fp: peer_fp,
                 since: SystemTime::now(),
+                conn: Arc::clone(&ctx.conn),
                 cancel: cancel.clone(),
                 ctl: Arc::clone(&ctl_shared),
                 rt: tokio::runtime::Handle::current(),
@@ -360,7 +389,7 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
         );
     }
 
-    spawn_datagram_loop(&ctx);
+    spawn_datagram_loop(&ctx, cancel.clone());
     // 虚拟屏按需建屏（Phase 1 根治黑屏与坐标漂移）：
     // 完整桌面默认主入口连接时不抢插 540×950 手机虚拟副屏（防 WM_DISPLAYCHANGE 导致 CreateForMonitor 0x80070057 黑屏），
     // 仅在显式 RD_VDISPLAY=1、或用户主动发起 SetDisplayWidth / 单窗口移动端适配时按需建屏。
@@ -377,9 +406,10 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
         serde_json::json!({ "conn": conn_id, "media_fec": media_fec }),
     );
     let started_at = SystemTime::now();
-    let dispatch_result = dispatch_loop(&ctx, &mut ctl_rx).await;
+    let dispatch_result = dispatch_loop(&ctx, &mut ctl_rx, cancel.clone()).await;
 
     // --- 断开清理(任务卡步骤 5)---
+    cancel.cancel();
     crate::power::release();
     window_session::on_disconnect(&ctx);
     // 虚拟屏撤屏必须在窗口布局还原之后：撤屏引发桌面拓扑变化，系统会把
@@ -391,6 +421,7 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
     if let Some(peer) = state.peers.lock().expect("peers 锁中毒").remove(&conn_id) {
         peer.cancel.cancel();
     }
+    ctx.conn.close(0, "session closed");
     {
         let secs = started_at.elapsed().map(|d| d.as_secs()).unwrap_or(0);
         crate::audit::log(
@@ -573,8 +604,20 @@ fn persist_paired_trust(
 
 /// 已鉴权状态的消息分发循环(任务卡步骤 5)。取 `&Arc<SessionCtx>`:
 /// 文件拉取(T-031)需要把 Arc clone 进后台任务。
-async fn dispatch_loop(ctx: &Arc<SessionCtx>, rx: &mut ControlRx) -> anyhow::Result<()> {
-    while let Some(env) = rx.recv().await? {
+async fn dispatch_loop(
+    ctx: &Arc<SessionCtx>,
+    rx: &mut ControlRx,
+    cancel: CancellationToken,
+) -> anyhow::Result<()> {
+    loop {
+        let maybe_env = tokio::select! {
+            _ = cancel.cancelled() => {
+                tracing::info!(peer = %ctx.peer_fp, name = %ctx.peer_name, "会话收到本机主动断开信号，立即退出");
+                break;
+            }
+            res = rx.recv() => res?,
+        };
+        let Some(env) = maybe_env else { break };
         let Some(msg) = env.msg else { continue };
         match msg {
             // 窗口 → T-016
@@ -892,11 +935,18 @@ async fn handle_clipboard(ctx: &SessionCtx, req_id: u32, m: ClipboardData) -> an
     }
 }
 
-/// datagram(鼠标移动等低延迟输入)循环:与控制流并行,断开即退出。
-fn spawn_datagram_loop(ctx: &Arc<SessionCtx>) {
+/// datagram(鼠标移动等低延迟输入)循环:与控制流并行,断开或取消即退出。
+fn spawn_datagram_loop(ctx: &Arc<SessionCtx>, cancel: CancellationToken) {
     let ctx = Arc::clone(ctx);
     tokio::spawn(async move {
-        while let Ok(bytes) = ctx.conn.read_datagram().await {
+        loop {
+            let bytes = tokio::select! {
+                _ = cancel.cancelled() => break,
+                res = ctx.conn.read_datagram() => match res {
+                    Ok(b) => b,
+                    Err(_) => break,
+                },
+            };
             if let Err(err) = input_handler::on_datagram(&ctx, &bytes) {
                 tracing::debug!(name = %ctx.peer_name, "datagram 处理失败: {err:#}");
             }
