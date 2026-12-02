@@ -4010,8 +4010,8 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
             </div>
           )}
 
-          {/* ── 分区：多线路真实测速 ── */}
-          {section === "speedtest" && (
+          {/* ── 分区：多线路真实测速（保活挂载，切换标签不中断测速也不丢失日志） ── */}
+          <div style={{ display: section === "speedtest" ? undefined : "none" }}>
             <RouteSpeedtestPanel
               devices={savedDevices}
               selectedDeviceId={targetDeviceId}
@@ -4024,7 +4024,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
               onCopyText={copyTextSafe}
               onToast={showToast}
             />
-          )}
+          </div>
 
           {/* ── 分区：画质与传输底层调优（4K@144Hz / 200Mbps / 示波器 / 1:1 微距镜 / A-B） ── */}
           {section === "tuning" && (

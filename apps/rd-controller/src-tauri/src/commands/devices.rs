@@ -496,13 +496,23 @@ pub(crate) fn save_device_with_relay(
         .as_ref()
         .map(|d| d.id.clone())
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let is_loopback_proxy = addr.starts_with("127.") || addr.starts_with("[::1]");
+    let final_addr = if is_loopback_proxy {
+        existing
+            .as_ref()
+            .map(|d| d.addr.clone())
+            .filter(|a| !a.starts_with("127.") && !a.starts_with("[::1]"))
+            .unwrap_or_else(|| addr.to_string())
+    } else {
+        addr.to_string()
+    };
     let final_relay = relay
         .filter(|s| !s.trim().is_empty())
         .or_else(|| existing.and_then(|d| d.relay));
     let entry = DeviceEntry {
         id,
         name: name.to_string(),
-        addr: addr.to_string(),
+        addr: final_addr,
         fingerprint_hex: fp_hex,
         mac_addrs: Vec::new(),
         relay: final_relay,
@@ -1968,8 +1978,8 @@ fn hot_et_tx() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<HotEtCmd>> {
                                 crate::platform::app_config_dir().join("easytier-hot");
                             let portal: std::net::SocketAddr =
                                 "127.0.0.1:15898".parse().expect("valid portal");
-                            // 为每台设备计算确定性静态虚拟 IP（10.126.b1.b2/24）：
-                            // 解决 Windows 非管理员降级 no_tun 模式时 DHCP 不分配 IP 导致永久显示「正在分配虚拟IP」的根因！
+                            // 为每台设备计算同子网（10.126.126.0/24）确定性静态虚拟 IP（10.126.126.X/24）：
+                            // 必须落在同一 /24 网段（第三段固定 126）才能互相发现并直连！
                             let auto_vip = {
                                 use std::hash::{Hash as _, Hasher as _};
                                 let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -1979,9 +1989,8 @@ fn hot_et_tx() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<HotEtCmd>> {
                                     .hash(&mut h);
                                 work_dir.to_string_lossy().hash(&mut h);
                                 let v = h.finish();
-                                let b1 = ((v & 0xff) as u8 % 250) + 2;
-                                let b2 = (((v >> 8) & 0xff) as u8 % 250) + 2;
-                                format!("10.126.{b1}.{b2}/24")
+                                let host_octet = ((v & 0xffff) % 250) as u8 + 2;
+                                format!("10.126.126.{host_octet}/24")
                             };
                             let base_cfg = switchboard_mod_easytier::EasyTierNetConfig {
                                 network_name,

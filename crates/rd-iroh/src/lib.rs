@@ -228,7 +228,9 @@ impl IrohNode {
                         return;
                     }
                     if &magic == MAGIC_TUN2 {
-                        // v2 零队头阻塞模式：双向用 QUIC Datagram 透传内层 QUIC 包（消除 TCP-over-TCP 4000ms+ 膨胀）
+                        // v2 零队头阻塞混合模式：优先用 QUIC Datagram 透传内层 QUIC 包；
+                        // 若单包超过 Iroh 当前路径 max_datagram_size（例如走 DERP 中继时 <1200B），
+                        // 自动回退到同一 bi-stream 帧化发送，彻底杜绝大视频包被静默丢弃导致 0 kbps / 6000ms！
                         let Ok(udp) = UdpSocket::bind("127.0.0.1:0").await else {
                             return;
                         };
@@ -237,13 +239,33 @@ impl IrohNode {
                         }
                         let udp = Arc::new(udp);
                         let udp_r = Arc::clone(&udp);
-                        let udp_w = Arc::clone(&udp);
+                        let udp_w_dg = Arc::clone(&udp);
+                        let udp_w_st = Arc::clone(&udp);
                         let conn_r = conn.clone();
                         let conn_w = conn.clone();
 
-                        let t_in = tokio::spawn(async move {
+                        let t_in_dg = tokio::spawn(async move {
                             while let Ok(dg) = conn_r.read_datagram().await {
-                                if !dg.is_empty() && udp_w.send(&dg).await.is_err() {
+                                if !dg.is_empty() && udp_w_dg.send(&dg).await.is_err() {
+                                    break;
+                                }
+                            }
+                        });
+                        let t_in_st = tokio::spawn(async move {
+                            let mut len_buf = [0u8; 2];
+                            let mut pkt = vec![0u8; 2048];
+                            loop {
+                                if recv.read_exact(&mut len_buf).await.is_err() {
+                                    break;
+                                }
+                                let n = u16::from_le_bytes(len_buf) as usize;
+                                if n == 0 || n > pkt.len() {
+                                    break;
+                                }
+                                if recv.read_exact(&mut pkt[..n]).await.is_err() {
+                                    break;
+                                }
+                                if udp_w_st.send(&pkt[..n]).await.is_err() {
                                     break;
                                 }
                             }
@@ -252,18 +274,24 @@ impl IrohNode {
                             let mut buf = vec![0u8; 2048];
                             loop {
                                 let n = match udp_r.recv(&mut buf).await {
-                                    Ok(n) if n > 0 => n,
+                                    Ok(n) if n > 0 && n <= u16::MAX as usize => n,
                                     Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {
                                         continue;
                                     }
                                     _ => break,
                                 };
-                                // 丢包/超限静默交给内层 QUIC 拥塞控制自然恢复，绝不阻塞
-                                let _ = conn_w.send_datagram(buf[..n].to_vec().into());
+                                if conn_w.send_datagram(buf[..n].to_vec().into()).is_err() {
+                                    let len_bytes = (n as u16).to_le_bytes();
+                                    if send.write_all(&len_bytes).await.is_err()
+                                        || send.write_all(&buf[..n]).await.is_err()
+                                    {
+                                        break;
+                                    }
+                                }
                             }
+                            let _ = send.finish();
                         });
-                        // 保持控制流直到连接关闭
-                        let _ = tokio::join!(t_in, t_out);
+                        let _ = tokio::join!(t_in_dg, t_in_st, t_out);
                         return;
                     }
                     if &magic != MAGIC_TUN1 {
@@ -339,7 +367,7 @@ impl IrohNode {
         let conn = tokio::time::timeout(timeout, self.endpoint.connect(target_addr, RD_IROH_ALPN))
             .await
             .map_err(|_| anyhow::anyhow!("Iroh P2P 建连超时（请确认被控端已开启 Iroh 通道）"))??;
-        let (mut send, _recv) = conn.open_bi().await.context("打开 Iroh 桌面隧道流失败")?;
+        let (mut send, mut recv) = conn.open_bi().await.context("打开 Iroh 桌面隧道流失败")?;
         send.write_all(MAGIC_TUN2).await?;
 
         let local_udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await?);
@@ -347,19 +375,20 @@ impl IrohNode {
         let client_peer: Arc<Mutex<Option<SocketAddr>>> = Arc::new(Mutex::new(None));
 
         let udp_r = Arc::clone(&local_udp);
-        let udp_w = Arc::clone(&local_udp);
+        let udp_w_dg = Arc::clone(&local_udp);
+        let udp_w_st = Arc::clone(&local_udp);
         let peer_r = Arc::clone(&client_peer);
-        let peer_w = Arc::clone(&client_peer);
+        let peer_w_dg = Arc::clone(&client_peer);
+        let peer_w_st = Arc::clone(&client_peer);
 
         let task = tokio::spawn(async move {
-            let _keep_send = send;
             let conn_up = conn.clone();
             let conn_down = conn.clone();
             let t_up = tokio::spawn(async move {
                 let mut buf = vec![0u8; 2048];
                 loop {
                     let (n, from) = match udp_r.recv_from(&mut buf).await {
-                        Ok(v) if v.0 > 0 => v,
+                        Ok(v) if v.0 > 0 && v.0 <= u16::MAX as usize => v,
                         Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => continue,
                         _ => break,
                     };
@@ -367,23 +396,52 @@ impl IrohNode {
                         let mut guard = peer_r.lock().await;
                         *guard = Some(from);
                     }
-                    let _ = conn_up.send_datagram(buf[..n].to_vec().into());
+                    if conn_up.send_datagram(buf[..n].to_vec().into()).is_err() {
+                        let len_bytes = (n as u16).to_le_bytes();
+                        if send.write_all(&len_bytes).await.is_err()
+                            || send.write_all(&buf[..n]).await.is_err()
+                        {
+                            break;
+                        }
+                    }
                 }
+                let _ = send.finish();
             });
 
-            let t_down = tokio::spawn(async move {
+            let t_down_dg = tokio::spawn(async move {
                 while let Ok(dg) = conn_down.read_datagram().await {
                     if dg.is_empty() {
                         continue;
                     }
-                    let dst = *peer_w.lock().await;
+                    let dst = *peer_w_dg.lock().await;
                     if let Some(dst) = dst {
-                        let _ = udp_w.send_to(&dg, dst).await;
+                        let _ = udp_w_dg.send_to(&dg, dst).await;
                     }
                 }
             });
 
-            let _ = tokio::join!(t_up, t_down);
+            let t_down_st = tokio::spawn(async move {
+                let mut len_buf = [0u8; 2];
+                let mut pkt = vec![0u8; 2048];
+                loop {
+                    if recv.read_exact(&mut len_buf).await.is_err() {
+                        break;
+                    }
+                    let n = u16::from_le_bytes(len_buf) as usize;
+                    if n == 0 || n > pkt.len() {
+                        break;
+                    }
+                    if recv.read_exact(&mut pkt[..n]).await.is_err() {
+                        break;
+                    }
+                    let dst = *peer_w_st.lock().await;
+                    if let Some(dst) = dst {
+                        let _ = udp_w_st.send_to(&pkt[..n], dst).await;
+                    }
+                }
+            });
+
+            let _ = tokio::join!(t_up, t_down_dg, t_down_st);
         });
 
         Ok((local_addr, task))

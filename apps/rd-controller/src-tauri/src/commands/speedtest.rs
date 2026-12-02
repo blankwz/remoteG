@@ -969,6 +969,20 @@ pub async fn lab_run_route_speedtest(
                         continue;
                     }
                 };
+                if sock.ip().is_loopback() {
+                    let msg = format!(
+                        "目标地址 {sock} 为本机回环地址（此前通过 Iroh/本地代理连接写入），已跳过直连测速以免测到自己"
+                    );
+                    steps.push(msg.clone());
+                    items.push(make_failed_or_skipped(
+                        "direct",
+                        true,
+                        sock.to_string(),
+                        msg,
+                        steps,
+                    ));
+                    continue;
+                }
                 if resolved_relay == Some(sock) {
                     let msg = format!("目标地址 {sock} 本身即中转服务器，跳过直连");
                     steps.push(msg.clone());
