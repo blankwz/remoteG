@@ -3,46 +3,45 @@
  *
  * 与「方案实验室」完全分离的日常极简房间化远控入口：
  * 1. 输入服务器地址（Cloudflare Workers 免费域名或自建 IP）、端口、房间号即可入房；
- * 2. 默认取本机计算机名，可随时自定义昵称，入房后自动呈「上线」状态；
+ * 2. 默认取本机计算机名，可随时自定义昵称，入房后自动呈「上线」状态（切标签页/进桌面会话不断线）；
  * 3. 自动采集本机所有连接方式（LAN / rd-iroh / rd-p2p / 自建中转 9 位 ID / EasyTier），
  *    统一转换为易复制的 9 位数字短码展示在个人名片下；
- * 4. 双击房间内任意在线成员 → 零输入自动测速、最快通道优先、失败自动无缝切换直达完整桌面；
+ * 4. 双击房间内任意在线成员 → 零输入并发真测速、最快通道优先、失败自动无缝切换直达完整桌面；
  * 5. 支持输入任意 9 位数字短码手动切换指定通道；
- * 6. 搭建者/用户可随时关闭《中间站》功能，零后台开销、不影响原有设备页与实验室。
+ * 6. 搭建者/用户可随时关闭《中间站》功能，零后台开销、不影响原有设备页与实验室，并可在设置页随时重新开启。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordConnect } from "../api/devices";
 import {
   formatCode9,
+  getWaystationRuntime,
+  leaveWaystationRoom,
   loadWaystationConfig,
   loadWaystationEnabled,
   parsePortOrNull,
   saveWaystationConfig,
   saveWaystationEnabled,
   subscribeWaystationEnabled,
+  subscribeWaystationRuntime,
+  syncWaystationRoom,
   waystationAutoConnect,
-  waystationLeave,
   waystationLocalProfile,
   waystationResolveCode,
-  waystationSync,
   type WaystationAttemptDto,
   type WaystationMemberDto,
   type WaystationPublishedEndpoint,
-  type WaystationRoomSnapshotDto,
+  type WaystationRuntimeState,
   type WaystationSavedConfig,
 } from "../api/waystation";
 import styles from "./Waystation.module.css";
-
-const HEARTBEAT_MS = 15_000;
 
 export function Waystation() {
   const [enabled, setEnabled] = useState<boolean>(loadWaystationEnabled);
   const [cfg, setCfg] = useState<WaystationSavedConfig>(loadWaystationConfig);
   const [defaultHostName, setDefaultHostName] = useState<string>("");
-  const [joined, setJoined] = useState<boolean>(false);
+  const [runtime, setRuntime] = useState<WaystationRuntimeState>(getWaystationRuntime);
   const [busy, setBusy] = useState<boolean>(false);
   const [connectingPeer, setConnectingPeer] = useState<string | null>(null);
-  const [snapshot, setSnapshot] = useState<WaystationRoomSnapshotDto | null>(null);
   const [manualCode, setManualCode] = useState<string>("");
   const [notice, setNotice] = useState<{ kind: "info" | "ok" | "err"; text: string } | null>(null);
   const [lastAttempts, setLastAttempts] = useState<WaystationAttemptDto[]>([]);
@@ -51,12 +50,13 @@ export function Waystation() {
   cfgRef.current = cfg;
 
   useEffect(() => subscribeWaystationEnabled(setEnabled), []);
+  useEffect(() => subscribeWaystationRuntime(setRuntime), []);
 
-  // 读取本机默认计算机名（仅作默认昵称占位，不触发网络请求）
+  // 仅读取本机默认计算机名（collectEndpoints = false：零网络请求、不刷新配对码）
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    waystationLocalProfile(false)
+    waystationLocalProfile(false, false)
       .then((profile) => {
         if (!alive) return;
         setDefaultHostName(profile.defaultNickname);
@@ -84,29 +84,13 @@ export function Waystation() {
   const syncNow = useCallback(
     async (forceRefreshLocal = false, overrideCfg?: WaystationSavedConfig) => {
       const c = overrideCfg ?? cfgRef.current;
-      const res = await waystationSync({
-        serverHost: c.serverHost,
-        serverPort: parsePortOrNull(c.serverPort),
-        roomId: c.roomId,
-        nickname: c.nickname || defaultHostName,
-        token: c.token,
-        roomSecret: c.roomSecret,
+      return syncWaystationRoom(
+        { ...c, nickname: c.nickname.trim() || defaultHostName },
         forceRefreshLocal,
-      });
-      setSnapshot(res);
-      return res;
+      );
     },
     [defaultHostName],
   );
-
-  // 入房后每 15 秒自动心跳同步，维持「上线」状态并刷新成员列表
-  useEffect(() => {
-    if (!enabled || !joined) return;
-    const timer = window.setInterval(() => {
-      syncNow(false).catch(() => undefined);
-    }, HEARTBEAT_MS);
-    return () => window.clearInterval(timer);
-  }, [enabled, joined, syncNow]);
 
   const handleJoin = useCallback(
     async (e?: React.FormEvent) => {
@@ -119,7 +103,6 @@ export function Waystation() {
       setNotice({ kind: "info", text: "正在自动采集本机连接方式并进入房间…" });
       try {
         const res = await syncNow(true);
-        setJoined(true);
         setNotice({
           kind: "ok",
           text: `已进入房间「${res.roomId}」，当前共 ${res.members.filter((m) => m.online).length} 台设备在线`,
@@ -134,29 +117,16 @@ export function Waystation() {
   );
 
   const handleLeave = useCallback(async () => {
-    setJoined(false);
-    try {
-      if (cfg.serverHost.trim() && cfg.roomId.trim()) {
-        await waystationLeave({
-          serverHost: cfg.serverHost,
-          serverPort: parsePortOrNull(cfg.serverPort),
-          roomId: cfg.roomId,
-          token: cfg.token,
-        });
-      }
-    } catch {
-      // 离房失败不阻塞 UI
-    }
-    setSnapshot(null);
+    await leaveWaystationRoom();
     setNotice({ kind: "info", text: "已离开房间并标记为离线" });
-  }, [cfg.roomId, cfg.serverHost, cfg.serverPort, cfg.token]);
+  }, []);
 
   const handleToggleEnabled = useCallback(async () => {
-    if (enabled && joined) {
-      await handleLeave();
+    if (enabled && runtime.joined) {
+      await leaveWaystationRoom();
     }
     saveWaystationEnabled(!enabled);
-  }, [enabled, handleLeave, joined]);
+  }, [enabled, runtime.joined]);
 
   const handleCopyCode = useCallback((code9: string, label: string) => {
     const formatted = formatCode9(code9);
@@ -178,7 +148,7 @@ export function Waystation() {
         kind: "info",
         text: opts?.forcedScheme
           ? `正在按指定通道连接「${member.nickname}」…`
-          : `正在自动测速并连接「${member.nickname}」（最快优先，失败自动切换）…`,
+          : `正在并发测速并连接「${member.nickname}」（最快优先，失败自动切换）…`,
       });
       try {
         const outcome = await waystationAutoConnect({
@@ -229,6 +199,7 @@ export function Waystation() {
           serverPort: parsePortOrNull(cfg.serverPort),
           code9: digits,
           token: cfg.token,
+          roomSecret: cfg.roomSecret,
         });
         const ep: WaystationPublishedEndpoint = {
           scheme: entry.scheme,
@@ -261,9 +232,10 @@ export function Waystation() {
         setConnectingPeer(null);
       }
     },
-    [cfg.serverHost, cfg.serverPort, cfg.token, manualCode],
+    [cfg.roomSecret, cfg.serverHost, cfg.serverPort, cfg.token, manualCode],
   );
 
+  const { joined, snapshot } = runtime;
   const selfMember = snapshot?.members.find((m) => m.peerId === snapshot.selfPeerId) ?? null;
   const otherMembers = (snapshot?.members ?? [])
     .filter((m) => m.peerId !== snapshot?.selfPeerId)
@@ -276,6 +248,7 @@ export function Waystation() {
           <h1 className={styles.title}>中间站已关闭</h1>
           <p className={styles.subtitle}>
             当前软件未启用《中间站》房间功能，不产生任何后台心跳或网络请求；原有设备连接与实验室功能不受影响。
+            也可随时在「设置 → 常规与外观」中重新开启。
           </p>
           <button type="button" className={styles.primaryBtn} onClick={handleToggleEnabled}>
             开启中间站
@@ -514,7 +487,7 @@ npx wrangler login && npx wrangler deploy
               房间成员（{otherMembers.filter((m) => m.online).length} 在线 / {otherMembers.length} 总计）
             </h2>
             <span className={styles.hint}>
-              双击任意在线成员卡片，无需输入任何信息，自动测速并连接最快通道（失败自动切换）
+              双击任意在线成员卡片，无需输入任何信息，并发测速并连接最快通道（失败自动切换）
             </span>
           </div>
 

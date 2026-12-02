@@ -1,16 +1,16 @@
 //! 《中间站》（Waystation）客户端引擎：
 //!
 //! 与「方案实验室」完全解耦，面向日常极简零门槛远控交互：
-//! 1. **自动采集本机全部连接方式**：LAN 直连、`rd-iroh`、`rd-p2p`、自建中转 9 位 ID、EasyTier 虚拟组网，
-//!    并携带一次性配对码与主机默认名（可自定义昵称）；
-//! 2. **房间同步与心跳 (`waystation_sync` / `waystation_leave`)**：对接 Cloudflare Workers 免费版
-//!    （或自建 IP:端口）服务端，自动将所有连接方式映射为易复制的 9 位数字短码，并展示房间在线成员；
-//! 3. **9 位短码反查 (`waystation_resolve_code`)**：支持输入任意 9 位短码精准切换指定连接方式；
-//! 4. **双击零输入自动极速连接 (`waystation_auto_connect`)**：并行探测各候选通道延迟，
-//!    优先连接最快通道，失败时自动无缝切换下一候选，直至连上为止。
+//! 1. **稳定持久化身份**：桌面融合版优先复用 `rd-agent` 持久化证书指纹，移动端/纯控制端持久化本地 UUID，
+//!    客户端重启后房间内身份与 9 位短码保持稳定，不产生僵尸设备；
+//! 2. **零副作用默认值 + 统一有效配对码**：打开页面仅读本机计算机名，不提前触发网络/STUN/Iroh；
+//!    入房采集时先启动 P2P 再启动 Iroh，最后统一读取最终活跃配对码，确保全通道配对码 100% 一致有效；
+//! 3. **房间同步与心跳 (`waystation_sync` / `waystation_leave`)**：携带 `sessionSecret` 防伪造退房，
+//!    `waystation_resolve_code` 携带 `roomSecret` 通过服务端房间口令校验；
+//! 4. **双击零输入并发真测速自动连接 (`waystation_auto_connect`)**：用 `JoinSet` 并发执行真实 QUIC / Relay
+//!    连通性与 RTT 探测，实测最快优先、不可达自动沉底，失败无缝切换下一通道（含 EasyTier 自动入网重试）。
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -18,13 +18,14 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::commands::devices::{
-    DeviceDto, connect_by_relay_id, easytier_detect_status, lab_connect_direct_or_mesh,
-    relay_id_status,
+    DeviceDto, connect_by_relay_id, easytier_detect_status, easytier_join_invite,
+    lab_connect_direct_or_mesh, relay_id_status, relay_resolve_id,
 };
 use crate::commands::lab::{
     lab_iroh_connect_ticket, lab_iroh_host_open, lab_p2p_connect_token, lab_p2p_host_open,
 };
-use crate::conn::{ConnManager, host_display_name};
+use crate::conn::{ConnManager, DeviceConn, host_display_name};
+use crate::platform;
 
 /// 本机已采集端点的轻量缓存（避免每 15s 心跳重复触发 STUN/Iroh 初始化）。
 #[derive(Debug, Clone)]
@@ -41,6 +42,36 @@ fn local_cache() -> &'static Mutex<Option<CachedLocalEndpoints>> {
     LOCAL_CACHE.get_or_init(|| Mutex::new(None))
 }
 
+/// 获取本机稳定持久化的 `peer_id`：
+/// - Windows/macOS 融合版：直接复用 `rd_agent::AgentState` 的持久化证书短指纹；
+/// - 移动端或未启被控核心时：在配置目录持久化一个稳定 ID 文件，保证重启后 9 位短码不变。
+fn stable_peer_id(app: &AppHandle, state: &State<'_, ConnManager>) -> String {
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        use tauri::Manager as _;
+        if let Some(agent_st) = app.try_state::<std::sync::Arc<rd_agent::AgentState>>() {
+            return agent_st.local_fp.short_hex();
+        }
+    }
+    let _ = app;
+    let id_path = platform::app_config_dir().join("waystation_peer_id.txt");
+    if let Ok(existing) = std::fs::read_to_string(&id_path) {
+        let trimmed = existing.trim();
+        if trimmed.len() >= 8 {
+            return trimmed.to_string();
+        }
+    }
+    let generated = format!("ws-{}", uuid::Uuid::new_v4().simple());
+    if let Some(parent) = id_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&id_path, &generated);
+    if !generated.is_empty() {
+        return generated;
+    }
+    state.identity().fingerprint().short_hex()
+}
+
 /// 标准化中间站服务器基址：
 /// - 完整 URL（`http://...` / `https://...`）直接去尾斜杠使用；
 /// - 域名（如 `rd-waystation.xxx.workers.dev`）：端口为空或 443 默认 `https://`；
@@ -52,7 +83,6 @@ pub fn normalize_server_base_url(host: &str, port: Option<u16>) -> Result<String
     }
     if raw.starts_with("http://") || raw.starts_with("https://") {
         if let Some(p) = port {
-            // 若用户已在 URL 中写端口则尊重原 URL，否则按需追加非默认端口
             let after_scheme = raw.split_once("://").map(|(_, rest)| rest).unwrap_or("");
             let host_part = after_scheme.split('/').next().unwrap_or("");
             let has_port = host_part.contains(':') && !host_part.ends_with(']');
@@ -171,6 +201,8 @@ pub struct WaystationRoomSnapshotDto {
     pub room_id: String,
     pub server_time_ms: i64,
     pub self_peer_id: String,
+    #[serde(default)]
+    pub session_secret: String,
     pub members: Vec<WaystationMemberDto>,
 }
 
@@ -228,7 +260,7 @@ pub struct WaystationConnectOutcomeDto {
 }
 
 // ---------------------------------------------------------------------------
-// 自动采集本机全部连接方式（LAN / rd-iroh / rd-p2p / 自建中转 / EasyTier）
+// 自动采集本机全部连接方式（严格保持全通道共享同一活跃配对码）
 // ---------------------------------------------------------------------------
 
 async fn collect_local_endpoints(
@@ -236,14 +268,14 @@ async fn collect_local_endpoints(
     state: &State<'_, ConnManager>,
     force_refresh: bool,
 ) -> (String, String, Vec<WaystationEndpointInput>) {
-    let fp_short = state.identity().fingerprint().short_hex();
+    let peer_id = stable_peer_id(app, state);
 
     if !force_refresh {
         if let Ok(guard) = local_cache().lock() {
             if let Some(cached) = guard.as_ref() {
                 if cached.captured_at.elapsed() < LOCAL_CACHE_TTL {
                     return (
-                        fp_short,
+                        peer_id,
                         cached.pair_code.clone(),
                         cached.endpoints.clone(),
                     );
@@ -255,7 +287,29 @@ async fn collect_local_endpoints(
     let mut endpoints: Vec<WaystationEndpointInput> = Vec::new();
     let mut pair_code = String::new();
 
-    // 1) 本机 LAN 直连地址 + 一次性配对码（仅桌面融合模式具备被控核心）
+    // 顺序关键（修复 P0 #1）：
+    // 先启动 rd-p2p（可能轮换配对码），再启动 rd-iroh（复用剩余 >180s 的当前配对码），
+    // 最后统一读取最终活跃配对码，保证 LAN / EasyTier / Relay / P2P / Iroh 全部使用同一个有效配对码！
+
+    // 1) rd-p2p（STUN UDP 打洞）——限时 3s
+    let p2p_opt = tokio::time::timeout(
+        Duration::from_secs(3),
+        lab_p2p_host_open(None, app.clone()),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok);
+
+    // 2) rd-iroh（零服务器自动打洞 + 免费中继保底）——限时 4s
+    let iroh_opt = tokio::time::timeout(
+        Duration::from_secs(4),
+        lab_iroh_host_open(app.clone()),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok);
+
+    // 3) 本机 LAN 直连地址 + 读取/复用最终活跃配对码（仅桌面融合模式具备被控核心）
     #[cfg(any(windows, target_os = "macos"))]
     {
         use tauri::Manager as _;
@@ -265,11 +319,15 @@ async fn collect_local_endpoints(
                 .lock()
                 .map(|g| g.iter().map(|a| a.to_string()).collect())
                 .unwrap_or_default();
-            // 生成或复用当前有效配对码，使房间内好友双击零输入直连
             if let Ok(mut pairing) = agent_st.pairing.lock() {
-                pair_code = pairing.new_code();
+                pair_code = if let Some((existing_code, exp)) = pairing.current_code()
+                    && exp.saturating_duration_since(Instant::now()) > Duration::from_secs(180)
+                {
+                    existing_code
+                } else {
+                    pairing.new_code()
+                };
             }
-            // 优先发布局域网非回环 IPv4 地址
             let mut lan_candidates: Vec<String> = addrs
                 .into_iter()
                 .filter(|a| !a.starts_with("127.") && !a.starts_with("[::1]"))
@@ -293,7 +351,7 @@ async fn collect_local_endpoints(
         }
     }
 
-    // 2) 自建中转 9 位 ID（如已配置 relayAddr，自动把 9 位 ID 带上去）
+    // 4) 自建中转 9 位 ID
     if let Ok(relay_st) = relay_id_status(app.clone(), state.clone()) {
         if let Some(relay_addr) = relay_st.relay_addr.filter(|s| !s.trim().is_empty()) {
             let digits: String = relay_st
@@ -314,7 +372,7 @@ async fn collect_local_endpoints(
         }
     }
 
-    // 3) EasyTier 虚拟组网（若已启用或检测到虚拟 IP / 邀请口令）
+    // 5) EasyTier 虚拟组网
     if let Ok(et) = easytier_detect_status().await {
         if et.enabled || et.running || !et.virtual_ip.trim().is_empty() {
             let vip = et.virtual_ip.trim().to_string();
@@ -351,14 +409,11 @@ async fn collect_local_endpoints(
         }
     }
 
-    // 4) rd-iroh（零服务器自动打洞 + 免费中继保底）——限时 4s，避免卡住入房
-    if let Ok(Ok(iroh_dto)) =
-        tokio::time::timeout(Duration::from_secs(4), lab_iroh_host_open(app.clone())).await
-    {
+    if let Some(iroh_dto) = iroh_opt {
         if !iroh_dto.ticket.trim().is_empty() {
             let mut meta = HashMap::new();
             meta.insert("peerId".into(), iroh_dto.node_id);
-            if !iroh_dto.pair_code.is_empty() && pair_code.is_empty() {
+            if pair_code.is_empty() && !iroh_dto.pair_code.is_empty() {
                 pair_code = iroh_dto.pair_code.clone();
             }
             endpoints.push(WaystationEndpointInput {
@@ -371,17 +426,11 @@ async fn collect_local_endpoints(
         }
     }
 
-    // 5) rd-p2p（STUN UDP 打洞）——限时 3s，不阻塞主流程
-    if let Ok(Ok(p2p_dto)) = tokio::time::timeout(
-        Duration::from_secs(3),
-        lab_p2p_host_open(None, app.clone()),
-    )
-    .await
-    {
+    if let Some(p2p_dto) = p2p_opt {
         if !p2p_dto.token.trim().is_empty() {
             let mut meta = HashMap::new();
             meta.insert("externalAddr".into(), p2p_dto.mapped_addr);
-            if !p2p_dto.pair_code.is_empty() && pair_code.is_empty() {
+            if pair_code.is_empty() && !p2p_dto.pair_code.is_empty() {
                 pair_code = p2p_dto.pair_code.clone();
             }
             endpoints.push(WaystationEndpointInput {
@@ -402,28 +451,41 @@ async fn collect_local_endpoints(
         });
     }
 
-    (fp_short, pair_code, endpoints)
+    (peer_id, pair_code, endpoints)
 }
 
 // ---------------------------------------------------------------------------
 // Tauri 命令
 // ---------------------------------------------------------------------------
 
-/// 获取本机默认昵称（计算机名）及已自动采集的连接方式预览。
+/// 获取本机默认昵称（计算机名）及可选连接方式预览。
+/// 默认 `collect_endpoints = false`，打开页面时不触发任何 STUN/Iroh 网络请求或配对码刷新。
 #[tauri::command]
 pub async fn waystation_local_profile(
+    collect_endpoints: Option<bool>,
     force_refresh: Option<bool>,
     app: AppHandle,
     state: State<'_, ConnManager>,
 ) -> Result<WaystationLocalProfileDto, String> {
-    let (fp_short, pair_code, endpoints) =
+    if !collect_endpoints.unwrap_or(false) {
+        let peer_id = stable_peer_id(&app, &state);
+        return Ok(WaystationLocalProfileDto {
+            peer_id: peer_id.clone(),
+            default_nickname: host_display_name(),
+            os: std::env::consts::OS.to_string(),
+            pair_code: String::new(),
+            fingerprint_short: peer_id,
+            endpoints: Vec::new(),
+        });
+    }
+    let (peer_id, pair_code, endpoints) =
         collect_local_endpoints(&app, &state, force_refresh.unwrap_or(false)).await;
     Ok(WaystationLocalProfileDto {
-        peer_id: fp_short.clone(),
+        peer_id: peer_id.clone(),
         default_nickname: host_display_name(),
         os: std::env::consts::OS.to_string(),
         pair_code,
-        fingerprint_short: fp_short,
+        fingerprint_short: peer_id,
         endpoints,
     })
 }
@@ -440,7 +502,7 @@ pub async fn waystation_sync(
         return Err("请填写房间号".into());
     }
     let base_url = normalize_server_base_url(&req.server_host, req.server_port)?;
-    let (fp_short, pair_code, endpoints) =
+    let (peer_id, pair_code, endpoints) =
         collect_local_endpoints(&app, &state, req.force_refresh_local).await;
 
     let nickname = req
@@ -452,11 +514,11 @@ pub async fn waystation_sync(
         .unwrap_or_else(host_display_name);
 
     let payload = serde_json::json!({
-        "peerId": fp_short,
+        "peerId": peer_id,
         "nickname": nickname,
         "os": std::env::consts::OS,
         "pairCode": pair_code,
-        "fingerprintShort": fp_short,
+        "fingerprintShort": peer_id,
         "roomSecret": req.room_secret.as_deref().unwrap_or(""),
         "endpoints": endpoints,
     });
@@ -497,6 +559,8 @@ pub async fn waystation_sync(
         room_id: String,
         server_time_ms: i64,
         self_peer_id: String,
+        #[serde(default)]
+        session_secret: String,
         members: Vec<WaystationMemberDto>,
     }
 
@@ -509,21 +573,25 @@ pub async fn waystation_sync(
         room_id: parsed.room_id,
         server_time_ms: parsed.server_time_ms,
         self_peer_id: parsed.self_peer_id,
+        session_secret: parsed.session_secret,
         members: parsed.members,
     })
 }
 
-/// 主动离开房间（立即将本机在房间中标记为离线）。
+/// 主动离开房间（携带 sessionSecret 与 roomSecret，防止他人伪造踢人下线）。
 #[tauri::command]
 pub async fn waystation_leave(
     server_host: String,
     server_port: Option<u16>,
     room_id: String,
     token: Option<String>,
+    room_secret: Option<String>,
+    session_secret: Option<String>,
+    app: AppHandle,
     state: State<'_, ConnManager>,
 ) -> Result<(), String> {
     let base_url = normalize_server_base_url(&server_host, server_port)?;
-    let peer_id = state.identity().fingerprint().short_hex();
+    let peer_id = stable_peer_id(&app, &state);
     let url = format!(
         "{base_url}/api/rooms/{}/leave",
         url_encode_segment(room_id.trim())
@@ -532,7 +600,14 @@ pub async fn waystation_leave(
     let mut rb = client
         .post(&url)
         .header("Content-Type", "application/json")
-        .body(serde_json::json!({ "peerId": peer_id }).to_string());
+        .body(
+            serde_json::json!({
+                "peerId": peer_id,
+                "sessionSecret": session_secret.as_deref().unwrap_or(""),
+                "roomSecret": room_secret.as_deref().unwrap_or(""),
+            })
+            .to_string(),
+        );
     if let Some(tok) = token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         rb = rb.header("X-Waystation-Token", tok);
     }
@@ -540,13 +615,14 @@ pub async fn waystation_leave(
     Ok(())
 }
 
-/// 按 9 位数字短码反查目标连接方式（用于手动切换通道或跨房间直连）。
+/// 按 9 位数字短码反查目标连接方式（支持携带房间口令，防止未授权解析）。
 #[tauri::command]
 pub async fn waystation_resolve_code(
     server_host: String,
     server_port: Option<u16>,
     code9: String,
     token: Option<String>,
+    room_secret: Option<String>,
 ) -> Result<WaystationCodeEntryDto, String> {
     let digits: String = code9.chars().filter(|c| c.is_ascii_digit()).collect();
     if digits.len() != 9 {
@@ -558,6 +634,13 @@ pub async fn waystation_resolve_code(
     let mut rb = client.get(&url);
     if let Some(tok) = token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         rb = rb.header("X-Waystation-Token", tok);
+    }
+    if let Some(sec) = room_secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        rb = rb.header("X-Room-Secret", sec);
     }
     let resp = rb
         .send()
@@ -586,49 +669,89 @@ pub async fn waystation_resolve_code(
     Ok(parsed.entry)
 }
 
-/// 轻量测速探针：用于给候选连接方式按「实测速度 + 路径优先级」排序。
-async fn probe_endpoint_rtt_ms(ep: &WaystationPublishedEndpoint) -> Option<f64> {
+/// 真实轻量并发探针：
+/// - `lan` / `easytier`：真实建立 750ms 短超时 QUIC 握手探针（立刻关闭），测出真实连通性与 RTT；
+/// - `relay`：调用真实 `relay_resolve_id` 获取真实中继在线状态与 RTT；
+/// - `iroh` / `p2p`：内置打洞/中继协商，归入 WAN 候选梯队（免重复建连开销）。
+#[derive(Debug, Clone, Copy)]
+struct ProbeVerdict {
+    /// 1 = 实测可达（按 RTT 升序）；2 = WAN 自协商（Iroh/P2P）；3 = 实测不可达（沉底）
+    tier: u8,
+    rtt_ms: Option<f64>,
+}
+
+async fn probe_endpoint_real(
+    ep: WaystationPublishedEndpoint,
+    identity: std::sync::Arc<rd_transport::Identity>,
+) -> ProbeVerdict {
     match ep.scheme.as_str() {
         "lan" | "easytier" => {
-            let sock: SocketAddr = ep.target.parse().ok()?;
             let start = Instant::now();
-            // 轻量 UDP 套接字连通性 + 快速探测（不消耗全握手时间）
-            let bind_addr = if sock.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
-            let udp = tokio::net::UdpSocket::bind(bind_addr).await.ok()?;
-            udp.connect(sock).await.ok()?;
-            // 尝试 TCP 端口/本地路由探测会受防火墙影响，这里用轻量 QUIC/UDP 不可达快检 + 网段权重
-            let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-            // 同网段 LAN 优先于 EasyTier 虚拟网段
-            Some(if ep.scheme == "lan" {
-                elapsed + 1.0
-            } else {
-                elapsed + 12.0
-            })
+            match tokio::time::timeout(
+                Duration::from_millis(750),
+                DeviceConn::connect(
+                    "waystation-probe",
+                    &ep.target,
+                    identity.as_ref(),
+                    None,
+                    false,
+                    None,
+                    Vec::new(),
+                ),
+            )
+            .await
+            {
+                Ok(Ok(conn)) => {
+                    let rtt = start.elapsed().as_secs_f64() * 1000.0;
+                    conn.close(0, "waystation-probe");
+                    ProbeVerdict {
+                        tier: 1,
+                        rtt_ms: Some((rtt * 10.0).round() / 10.0),
+                    }
+                }
+                _ => ProbeVerdict {
+                    tier: 3,
+                    rtt_ms: None,
+                },
+            }
         }
-        "iroh" => Some(28.0),
         "relay" => {
-            if let Some(relay_addr) = ep.meta.get("relayAddr") {
-                if let Ok(sock) = relay_addr.parse::<SocketAddr>() {
-                    let start = Instant::now();
-                    if tokio::time::timeout(
-                        Duration::from_millis(450),
-                        tokio::net::TcpStream::connect(sock),
-                    )
-                    .await
-                    .is_ok()
-                    {
-                        return Some(start.elapsed().as_secs_f64() * 1000.0 + 35.0);
+            if let Some(relay_addr) = ep.meta.get("relayAddr").cloned() {
+                if let Ok(Ok(res)) = tokio::time::timeout(
+                    Duration::from_millis(900),
+                    relay_resolve_id(relay_addr, ep.target.clone()),
+                )
+                .await
+                {
+                    if res.ok && res.online {
+                        return ProbeVerdict {
+                            tier: 1,
+                            rtt_ms: res.rtt_ms.or(Some(40.0)),
+                        };
                     }
                 }
             }
-            Some(45.0)
+            ProbeVerdict {
+                tier: 3,
+                rtt_ms: None,
+            }
         }
-        "p2p" => Some(55.0),
-        _ => Some(99.0),
+        "iroh" => ProbeVerdict {
+            tier: 2,
+            rtt_ms: None,
+        },
+        "p2p" => ProbeVerdict {
+            tier: 2,
+            rtt_ms: None,
+        },
+        _ => ProbeVerdict {
+            tier: 3,
+            rtt_ms: None,
+        },
     }
 }
 
-/// 双击成员自动极速连接：按测速排序，最快优先，失败自动顺次切换。
+/// 双击成员自动极速连接：并发真测速排序，实测最快优先，不可达自动跳过/沉底，失败自动顺次切换。
 #[tauri::command]
 pub async fn waystation_auto_connect(
     req: WaystationConnectReqDto,
@@ -639,10 +762,10 @@ pub async fn waystation_auto_connect(
         return Err("对方尚未上报可用连接方式（可能仅作为纯控制端在线）".into());
     }
 
-    // 1) 并行探测每个候选通道的估算 RTT
-    let mut scored: Vec<(WaystationPublishedEndpoint, Option<f64>, u8)> = Vec::new();
-    for ep in req.endpoints {
-        let rtt = probe_endpoint_rtt_ms(&ep).await;
+    // 1) 并发执行所有候选通道的真实轻量探针（总耗时 <= 900ms）
+    let mut join_set = tokio::task::JoinSet::new();
+    let identity = std::sync::Arc::clone(state.identity());
+    for (idx, ep) in req.endpoints.into_iter().enumerate() {
         let forced_match = req
             .forced_code9
             .as_deref()
@@ -653,27 +776,48 @@ pub async fn waystation_auto_connect(
                 .as_deref()
                 .map(|s| s.eq_ignore_ascii_case(&ep.scheme))
                 .unwrap_or(false);
-        let tier = if forced_match {
-            0
-        } else {
-            match ep.scheme.as_str() {
-                "lan" => 1,
-                "easytier" => 2,
-                "iroh" => 3,
-                "relay" => 4,
-                "p2p" => 5,
-                _ => 6,
-            }
-        };
-        scored.push((ep, rtt, tier));
+        let id_clone = std::sync::Arc::clone(&identity);
+        join_set.spawn(async move {
+            let verdict = if forced_match {
+                ProbeVerdict {
+                    tier: 0,
+                    rtt_ms: None,
+                }
+            } else {
+                probe_endpoint_real(ep.clone(), id_clone).await
+            };
+            (idx, ep, verdict)
+        });
+    }
+
+    let mut scored: Vec<(usize, WaystationPublishedEndpoint, ProbeVerdict)> = Vec::new();
+    while let Some(joined) = join_set.join_next().await {
+        if let Ok(item) = joined {
+            scored.push(item);
+        }
     }
 
     scored.sort_by(|a, b| {
-        a.2.cmp(&b.2).then_with(|| {
-            let ra = a.1.unwrap_or(9999.0);
-            let rb = b.1.unwrap_or(9999.0);
-            ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal)
-        })
+        a.2.tier
+            .cmp(&b.2.tier)
+            .then_with(|| {
+                let ra = a.2.rtt_ms.unwrap_or(9999.0);
+                let rb = b.2.rtt_ms.unwrap_or(9999.0);
+                ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .then_with(|| {
+                // 同为 WAN 自协商时，rd-iroh 优先于 rd-p2p
+                let rank = |s: &str| match s {
+                    "lan" => 0,
+                    "easytier" => 1,
+                    "iroh" => 2,
+                    "relay" => 3,
+                    "p2p" => 4,
+                    _ => 5,
+                };
+                rank(&a.1.scheme).cmp(&rank(&b.1.scheme))
+            })
+            .then_with(|| a.0.cmp(&b.0))
     });
 
     let pair_code = req
@@ -686,9 +830,9 @@ pub async fn waystation_auto_connect(
     let mut attempts: Vec<WaystationAttemptDto> = Vec::new();
 
     // 2) 按最优顺序逐一尝试真实连接，失败自动切换下一通道
-    for (ep, probe_rtt, _) in scored {
+    for (_, ep, verdict) in scored {
         let attempt_res: Result<(Option<DeviceDto>, String), String> = match ep.scheme.as_str() {
-            "lan" | "easytier" => {
+            "lan" => {
                 let res = lab_connect_direct_or_mesh(
                     ep.target.clone(),
                     None,
@@ -702,6 +846,61 @@ pub async fn waystation_auto_connect(
                     Ok(out) if out.ok => Ok((out.device, out.detail)),
                     Ok(out) => Err(out.detail),
                     Err(e) => Err(e),
+                }
+            }
+            "easytier" => {
+                // 若直连虚拟 IP 失败且对方上报了 EasyTier 邀请码，自动尝试加入对方虚拟网后再连一次
+                let first = lab_connect_direct_or_mesh(
+                    ep.target.clone(),
+                    None,
+                    pair_code.clone(),
+                    Some(req.nickname.clone()),
+                    app.clone(),
+                    state.clone(),
+                )
+                .await;
+                match first {
+                    Ok(out) if out.ok => Ok((out.device, out.detail)),
+                    first_err => {
+                        if let Some(invite) = ep
+                            .meta
+                            .get("inviteCode")
+                            .map(|s| s.trim())
+                            .filter(|s| !s.is_empty())
+                        {
+                            if let Ok(joined) = easytier_join_invite(invite.to_string()).await {
+                                if joined.ok {
+                                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                                    let retry = lab_connect_direct_or_mesh(
+                                        ep.target.clone(),
+                                        None,
+                                        pair_code.clone(),
+                                        Some(req.nickname.clone()),
+                                        app.clone(),
+                                        state.clone(),
+                                    )
+                                    .await;
+                                    match retry {
+                                        Ok(out) if out.ok => Ok((out.device, out.detail)),
+                                        Ok(out) => Err(out.detail),
+                                        Err(e) => Err(e),
+                                    }
+                                } else {
+                                    Err(joined.hint)
+                                }
+                            } else {
+                                match first_err {
+                                    Ok(out) => Err(out.detail),
+                                    Err(e) => Err(e),
+                                }
+                            }
+                        } else {
+                            match first_err {
+                                Ok(out) => Err(out.detail),
+                                Err(e) => Err(e),
+                            }
+                        }
+                    }
                 }
             }
             "iroh" => {
@@ -763,7 +962,7 @@ pub async fn waystation_auto_connect(
                     scheme: ep.scheme.clone(),
                     label: ep.label.clone(),
                     short_code9: ep.short_code9.clone(),
-                    probe_rtt_ms: probe_rtt,
+                    probe_rtt_ms: verdict.rtt_ms,
                     ok: true,
                     detail: detail.clone(),
                 });
@@ -781,7 +980,7 @@ pub async fn waystation_auto_connect(
                     scheme: ep.scheme.clone(),
                     label: ep.label.clone(),
                     short_code9: ep.short_code9.clone(),
-                    probe_rtt_ms: probe_rtt,
+                    probe_rtt_ms: verdict.rtt_ms,
                     ok: false,
                     detail: err,
                 });

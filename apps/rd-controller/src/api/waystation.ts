@@ -1,10 +1,10 @@
 /**
- * 《中间站》（Waystation）前端 API 与本地持久化配置。
+ * 《中间站》（Waystation）前端 API、本地持久化配置与全局后台心跳会话。
  *
  * 与「方案实验室」完全解耦，面向日常极简房间化远控：
  * - 支持 Cloudflare Workers 免费版（零 VPS）或自建 IP:端口；
- * - 支持整体开启/关闭（关闭后不产生任何后台心跳与网络请求）；
- * - 所有 IPC 统一经 `bridge.call` 收口。
+ * - 房间在线状态与 15s 心跳由模块级全局会话托管：切标签页或进入远程桌面会话后不断线；
+ * - 支持整体开启/关闭（关闭后自动退房并停止心跳，不产生任何网络请求）。
  */
 import { call } from "./bridge";
 import type { DeviceDto } from "./devices";
@@ -53,6 +53,7 @@ export interface WaystationRoomSnapshotDto {
   roomId: string;
   serverTimeMs: number;
   selfPeerId: string;
+  sessionSecret?: string;
   members: WaystationMemberDto[];
 }
 
@@ -100,6 +101,7 @@ export interface WaystationSavedConfig {
 const ENABLED_KEY = "rd.waystation.enabled";
 const CONFIG_KEY = "rd.waystation.config.v1";
 const ENABLED_EVENT = "rd:waystation-enabled-change";
+const HEARTBEAT_MS = 15_000;
 
 /** 是否启用《中间站》功能（默认开启，搭建者/用户可随时关闭）。 */
 export function loadWaystationEnabled(): boolean {
@@ -112,6 +114,9 @@ export function loadWaystationEnabled(): boolean {
 }
 
 export function saveWaystationEnabled(enabled: boolean): void {
+  if (!enabled && runtimeState.joined) {
+    void leaveWaystationRoom();
+  }
   try {
     window.localStorage.setItem(ENABLED_KEY, enabled ? "1" : "0");
   } catch {
@@ -176,10 +181,15 @@ export function parsePortOrNull(raw: string): number | null {
   return n;
 }
 
+/**
+ * 读取本机昵称与可选端点列表。
+ * 默认 `collectEndpoints = false`（仅取计算机名，不触发 STUN/Iroh 或刷新配对码）。
+ */
 export function waystationLocalProfile(
+  collectEndpoints = false,
   forceRefresh = false,
 ): Promise<WaystationLocalProfileDto> {
-  return call("waystation_local_profile", { forceRefresh });
+  return call("waystation_local_profile", { collectEndpoints, forceRefresh });
 }
 
 export function waystationSync(params: {
@@ -209,12 +219,16 @@ export function waystationLeave(params: {
   serverPort: number | null;
   roomId: string;
   token?: string;
+  roomSecret?: string;
+  sessionSecret?: string;
 }): Promise<void> {
   return call("waystation_leave", {
     serverHost: params.serverHost.trim(),
     serverPort: params.serverPort,
     roomId: params.roomId.trim(),
     token: params.token?.trim() || null,
+    roomSecret: params.roomSecret?.trim() || null,
+    sessionSecret: params.sessionSecret?.trim() || null,
   });
 }
 
@@ -223,12 +237,14 @@ export function waystationResolveCode(params: {
   serverPort: number | null;
   code9: string;
   token?: string;
+  roomSecret?: string;
 }): Promise<WaystationCodeEntryDto> {
   return call("waystation_resolve_code", {
     serverHost: params.serverHost.trim(),
     serverPort: params.serverPort,
     code9: params.code9.trim(),
     token: params.token?.trim() || null,
+    roomSecret: params.roomSecret?.trim() || null,
   });
 }
 
@@ -248,4 +264,126 @@ export function waystationAutoConnect(params: {
       forcedCode9: params.forcedCode9 ?? null,
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// 全局后台心跳会话（修复 P0 #2：切换页面/进入远程桌面不断线）
+// ---------------------------------------------------------------------------
+
+export interface WaystationRuntimeState {
+  joined: boolean;
+  snapshot: WaystationRoomSnapshotDto | null;
+  sessionSecret: string;
+  activeConfig: WaystationSavedConfig | null;
+}
+
+let runtimeState: WaystationRuntimeState = {
+  joined: false,
+  snapshot: null,
+  sessionSecret: "",
+  activeConfig: null,
+};
+
+let heartbeatTimer: number | null = null;
+const runtimeListeners = new Set<(st: WaystationRuntimeState) => void>();
+
+function emitRuntime(): void {
+  const snap = { ...runtimeState };
+  for (const cb of runtimeListeners) {
+    cb(snap);
+  }
+}
+
+function stopHeartbeat(): void {
+  if (heartbeatTimer !== null) {
+    window.clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
+function startHeartbeat(): void {
+  stopHeartbeat();
+  heartbeatTimer = window.setInterval(() => {
+    if (!runtimeState.joined || !runtimeState.activeConfig) {
+      stopHeartbeat();
+      return;
+    }
+    syncWaystationRoom(runtimeState.activeConfig, false).catch(() => undefined);
+  }, HEARTBEAT_MS);
+}
+
+export function getWaystationRuntime(): WaystationRuntimeState {
+  return { ...runtimeState };
+}
+
+export function subscribeWaystationRuntime(
+  cb: (st: WaystationRuntimeState) => void,
+): () => void {
+  runtimeListeners.add(cb);
+  return () => {
+    runtimeListeners.delete(cb);
+  };
+}
+
+export async function syncWaystationRoom(
+  cfg: WaystationSavedConfig,
+  forceRefreshLocal = false,
+): Promise<WaystationRoomSnapshotDto> {
+  const res = await waystationSync({
+    serverHost: cfg.serverHost,
+    serverPort: parsePortOrNull(cfg.serverPort),
+    roomId: cfg.roomId,
+    nickname: cfg.nickname,
+    token: cfg.token,
+    roomSecret: cfg.roomSecret,
+    forceRefreshLocal,
+  });
+  runtimeState = {
+    joined: true,
+    snapshot: res,
+    sessionSecret: res.sessionSecret ?? runtimeState.sessionSecret,
+    activeConfig: { ...cfg },
+  };
+  startHeartbeat();
+  emitRuntime();
+  return res;
+}
+
+export async function leaveWaystationRoom(): Promise<void> {
+  const prevCfg = runtimeState.activeConfig ?? loadWaystationConfig();
+  const prevSecret = runtimeState.sessionSecret;
+  stopHeartbeat();
+  runtimeState = {
+    joined: false,
+    snapshot: null,
+    sessionSecret: "",
+    activeConfig: null,
+  };
+  emitRuntime();
+  if (prevCfg.serverHost.trim() && prevCfg.roomId.trim()) {
+    try {
+      await waystationLeave({
+        serverHost: prevCfg.serverHost,
+        serverPort: parsePortOrNull(prevCfg.serverPort),
+        roomId: prevCfg.roomId,
+        token: prevCfg.token,
+        roomSecret: prevCfg.roomSecret,
+        sessionSecret: prevSecret,
+      });
+    } catch {
+      // ignore network failure on leave
+    }
+  }
+}
+
+/** 仅单测重置全局运行态使用。 */
+export function resetWaystationRuntimeForTest(): void {
+  stopHeartbeat();
+  runtimeState = {
+    joined: false,
+    snapshot: null,
+    sessionSecret: "",
+    activeConfig: null,
+  };
+  emitRuntime();
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetWaystationRuntimeForTest } from "../api/waystation";
 import { Waystation } from "./Waystation";
 
 const { callMock } = vi.hoisted(() => ({ callMock: vi.fn() }));
@@ -13,6 +14,7 @@ vi.mock("../api/bridge", () => ({
 
 describe("Waystation（《中间站》）", () => {
   beforeEach(() => {
+    resetWaystationRuntimeForTest();
     window.localStorage.clear();
     window.location.hash = "#/waystation";
     callMock.mockReset();
@@ -23,16 +25,9 @@ describe("Waystation（《中间站》）", () => {
             peerId: "self-01",
             defaultNickname: "DESKTOP-TEST",
             os: "windows",
-            pairCode: "123456",
+            pairCode: "",
             fingerprintShort: "abcd1234",
-            endpoints: [
-              {
-                scheme: "lan",
-                label: "局域网直连",
-                target: "192.168.1.10:21118",
-                meta: {},
-              },
-            ],
+            endpoints: [],
           };
         case "waystation_sync":
           return {
@@ -41,6 +36,7 @@ describe("Waystation（《中间站》）", () => {
             roomId: "room-888",
             serverTimeMs: Date.now(),
             selfPeerId: "self-01",
+            sessionSecret: "sec-xyz-123",
             members: [
               {
                 peerId: "self-01",
@@ -130,15 +126,20 @@ describe("Waystation（《中间站》）", () => {
   });
 
   afterEach(() => {
+    resetWaystationRuntimeForTest();
     cleanup();
   });
 
-  it("支持入房自动生成 9 位短码并双击好友自动直达会话", async () => {
-    render(<Waystation />);
+  it("未入房仅取计算机名，入房后切页重挂不断线并支持双击直达会话", async () => {
+    const view = render(<Waystation />);
 
-    // 自动读取本机计算机名作为默认昵称
+    // 默认不触发端点采集，仅读取本机计算机名
     await waitFor(() => {
       expect(screen.getByDisplayValue("DESKTOP-TEST")).toBeTruthy();
+      expect(callMock).toHaveBeenCalledWith("waystation_local_profile", {
+        collectEndpoints: false,
+        forceRefresh: false,
+      });
     });
 
     fireEvent.change(
@@ -150,11 +151,16 @@ describe("Waystation（《中间站》）", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "进入房间并自动上线" }));
 
-    // 展示本机 9 位短码与房间在线好友
     await waitFor(() => {
       expect(screen.getByText("504 918 273")).toBeTruthy();
       expect(screen.getByText("工作室主机")).toBeTruthy();
     });
+
+    // 模拟切换页面卸载后再切回：依然保持在线房间状态
+    view.unmount();
+    render(<Waystation />);
+    expect(screen.getByText("504 918 273")).toBeTruthy();
+    expect(screen.getByText("工作室主机")).toBeTruthy();
 
     // 双击好友卡片零输入自动连接并跳转到桌面会话
     fireEvent.doubleClick(screen.getByText("工作室主机"));
@@ -172,13 +178,16 @@ describe("Waystation（《中间站》）", () => {
     });
   });
 
-  it("支持手动输入 9 位短码切换指定通道并支持停用/开启中间站", async () => {
+  it("支持手动 9 位短码携带房间口令直连，并支持停用/开启中间站", async () => {
     render(<Waystation />);
 
     fireEvent.change(
       screen.getByPlaceholderText("rd-waystation.xxx.workers.dev 或 192.168.1.10"),
       { target: { value: "rd-waystation.demo.workers.dev" } },
     );
+    fireEvent.change(screen.getByPlaceholderText("首个设口令者自动锁定该房间"), {
+      target: { value: "my-secret" },
+    });
     fireEvent.change(screen.getByLabelText("输入 9 位数字短码"), {
       target: { value: "829 301 456" },
     });
@@ -187,12 +196,11 @@ describe("Waystation（《中间站》）", () => {
     await waitFor(() => {
       expect(callMock).toHaveBeenCalledWith(
         "waystation_resolve_code",
-        expect.objectContaining({ code9: "829301456" }),
+        expect.objectContaining({ code9: "829301456", roomSecret: "my-secret" }),
       );
       expect(window.location.hash).toBe("#/session/dev-studio");
     });
 
-    // 停用后再开启
     fireEvent.click(screen.getByRole("button", { name: "停用中间站" }));
     expect(screen.getByText("中间站已关闭")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "开启中间站" }));
