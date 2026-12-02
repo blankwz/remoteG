@@ -7,9 +7,11 @@
 //! - 日志初始化（lib 不抢；
 //! - 驻留与退出（UI 事件循环 / Ctrl+C）。
 
+pub mod audio_loopback;
 pub mod audit;
 pub mod clipboard;
 pub mod config;
+pub mod cursor_watch;
 pub mod discover;
 pub mod easytier;
 pub mod file_handler;
@@ -24,6 +26,7 @@ pub mod session;
 pub mod term_handler;
 pub mod updater;
 pub mod vdisplay;
+pub mod win_service;
 pub mod window_session;
 
 use std::collections::HashMap;

@@ -1076,6 +1076,9 @@ impl DeviceConn {
     }
 
     pub fn route_tag(&self) -> String {
+        if let Some(peer) = self.conn.upgraded_direct_peer() {
+            return format!("P2P 热升级直连 ({peer})");
+        }
         self.inner.route_tag.lock().expect("route_tag").clone()
     }
 
@@ -1445,17 +1448,59 @@ impl ConnManager {
     ) -> Option<Arc<DeviceConn>> {
         let watcher = conn.clone();
         let watched_id = device_id.clone();
+        let app_for_close = app.clone();
         tauri::async_runtime::spawn(async move {
             let mut closed = watcher.closed();
             let _ = closed.changed().await;
-            let manager = app.state::<ConnManager>();
+            let manager = app_for_close.state::<ConnManager>();
             // 已被更新的连接替换时返回 None：不动新连接、不发断线事件
             let removed = manager.take_device_if(&watched_id, &watcher);
             if removed.is_some() {
-                let _ = app.emit(
+                let _ = app_for_close.emit(
                     "device-disconnected",
                     serde_json::json!({ "deviceId": watched_id }),
                 );
+            }
+        });
+        // 推送事件桥接（光标形态 / 剪贴板自动同步 / 远程音频帧 → Tauri 前端事件）
+        let mut ev_rx = conn.subscribe();
+        let ev_dev_id = device_id.clone();
+        let ev_app = app;
+        tauri::async_runtime::spawn(async move {
+            loop {
+                match ev_rx.recv().await {
+                    Ok(env) => match env.msg {
+                        Some(envelope::Msg::CursorShape(cs)) => {
+                            let _ = ev_app.emit(
+                                "remote-cursor-shape",
+                                serde_json::json!({ "deviceId": ev_dev_id, "css": cs.css }),
+                            );
+                        }
+                        Some(envelope::Msg::Clipboard(cb))
+                            if env.req_id == 0 && !cb.write && !cb.text.is_empty() =>
+                        {
+                            let _ = ev_app.emit(
+                                "remote-clipboard-push",
+                                serde_json::json!({ "deviceId": ev_dev_id, "text": cb.text }),
+                            );
+                        }
+                        Some(envelope::Msg::AudioFrame(af)) => {
+                            let _ = ev_app.emit(
+                                "remote-audio-frame",
+                                serde_json::json!({
+                                    "deviceId": ev_dev_id,
+                                    "sampleRate": af.sample_rate,
+                                    "channels": af.channels,
+                                    "codec": af.codec,
+                                    "data": af.data,
+                                }),
+                            );
+                        }
+                        _ => {}
+                    },
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
             }
         });
         let old = self

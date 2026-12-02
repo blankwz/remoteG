@@ -6,6 +6,76 @@
 //!
 //! 日志只记录操作与字节数,**绝不记录剪贴板内容**(DoD 同按键纪律)。
 
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// 最近一次由本程序写入剪贴板后的系统序号（用于自动同步防回环）。
+static LAST_WRITTEN_SEQ: AtomicU32 = AtomicU32::new(0);
+
+/// 查询系统剪贴板版本号（Windows 纳秒级无锁整数查询；变更即递增）。
+#[cfg(windows)]
+pub fn sequence_number() -> u32 {
+    use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+    unsafe { GetClipboardSequenceNumber() }
+}
+
+#[cfg(not(windows))]
+pub fn sequence_number() -> u32 {
+    0
+}
+
+/// 启动被控端剪贴板变更自动推送任务（每 400ms 检查序号，仅真实变化且非本端写入时推送文本）。
+pub fn spawn_auto_sync(
+    ctx: Arc<crate::session::SessionCtx>,
+    cancel: tokio_util::sync::CancellationToken,
+) {
+    #[cfg(not(windows))]
+    {
+        let _ = (ctx, cancel);
+        return;
+    }
+    #[cfg(windows)]
+    tokio::spawn(async move {
+        let mut last_seq = sequence_number();
+        let mut ticker = tokio::time::interval(Duration::from_millis(400));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => break,
+                _ = ticker.tick() => {}
+            }
+            let seq = sequence_number();
+            if seq == 0 || seq == last_seq {
+                continue;
+            }
+            last_seq = seq;
+            if seq == LAST_WRITTEN_SEQ.load(Ordering::Relaxed) {
+                continue;
+            }
+            // 在阻塞线程池读取剪贴板，避免占用 tokio worker；自动推送限制 <= 256 KiB 文本
+            let text_opt = tokio::task::spawn_blocking(read_text).await.ok().flatten();
+            if let Some(text) = text_opt {
+                if !text.is_empty() && text.len() <= 256 * 1024 {
+                    if ctx
+                        .send(
+                            rd_proto::v0::envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
+                                write: false,
+                                text,
+                            }),
+                            0,
+                        )
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+}
+
 /// 带短重试的 OpenClipboard（Windows 剪贴板为全局独占锁，短暂被其他进程占用时重试 8 次 × 15ms）。
 #[cfg(windows)]
 fn open_clipboard_with_retry() -> bool {
@@ -90,6 +160,9 @@ pub fn write_text(text: &str) -> bool {
         })()
         .is_some();
         let _ = CloseClipboard();
+        if ok {
+            LAST_WRITTEN_SEQ.store(sequence_number(), Ordering::Relaxed);
+        }
         ok
     }
 }

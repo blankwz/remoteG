@@ -1381,6 +1381,65 @@ pub async fn local_clipboard_read() -> Result<String, String> {
 }
 
 /// 写控制端本机剪贴板文本（「从远端复制」的最后一步）。
+/// 查询 Windows `RDService` 系统服务状态（UAC / 锁屏穿透能力）。
+#[tauri::command]
+pub fn win_service_status() -> serde_json::Value {
+    #[cfg(windows)]
+    {
+        let (installed, running, detail) = rd_agent::win_service::query_service_status();
+        serde_json::json!({ "installed": installed, "running": running, "detail": detail })
+    }
+    #[cfg(not(windows))]
+    {
+        serde_json::json!({ "installed": false, "running": false, "detail": "仅 Windows 支持系统服务" })
+    }
+}
+
+/// 一键 UAC 提权安装并启动 `RDService`（支持锁屏输入密码与 UAC 弹窗操作）。
+#[tauri::command]
+pub fn win_service_install() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let exe = std::env::current_exe().map_err(|e| format!("获取当前程序路径失败：{e}"))?;
+        rd_agent::win_service::install_service_elevated(&exe).map_err(|e| format!("{e:#}"))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("仅 Windows 支持系统服务安装".into())
+    }
+}
+
+/// 一键 UAC 提权卸载 `RDService`。
+#[tauri::command]
+pub fn win_service_uninstall() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        rd_agent::win_service::uninstall_service_elevated().map_err(|e| format!("{e:#}"))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("仅 Windows 支持系统服务卸载".into())
+    }
+}
+
+/// 开关远端系统音频内录回传（WASAPI Loopback → IMA-ADPCM）。
+#[tauri::command]
+pub async fn set_remote_audio(
+    device_id: String,
+    enabled: bool,
+    state: State<'_, ConnManager>,
+) -> Result<bool, String> {
+    let conn = state
+        .get_device(&device_id)
+        .ok_or_else(|| "设备未连接".to_string())?;
+    conn.rpc(envelope::Msg::AudioControl(rd_proto::v0::AudioControl {
+        enabled,
+    }))
+    .await
+    .map_err(|e| format!("切换远程声音失败：{e:#}"))?;
+    Ok(enabled)
+}
+
 #[tauri::command]
 pub async fn local_clipboard_write(text: String) -> Result<(), String> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

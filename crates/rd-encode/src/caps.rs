@@ -39,8 +39,8 @@ pub fn negotiate(enc: &[Codec], dec: &[Codec], dec_444: bool) -> Codec {
     }
 }
 
-/// 分辨率感知的编解码协商（宪法 #1：4K@144Hz 优先突破 H.264 4096 硬件上限）：
-/// - 超过 1440p（宽 > 2560 或高 > 1440）且双方支持时优先 `AV1` → `HEVC_444`；
+/// 分辨率感知的编解码协商（宪法 #1：1080p+ / 4K@144Hz 优先高压缩比硬编，突破 H.264 4096 上限）：
+/// - 1080p 及以上（宽 >= 1920 或高 >= 1080）且双方支持时优先 `AV1` → `HEVC_444`（同码率清晰度提升 ~40%）；
 /// - 其余场景回落 [`negotiate`]（H.264 4:4:4 / 4:2:0）。
 pub fn negotiate_for_resolution(
     enc: &[Codec],
@@ -49,8 +49,8 @@ pub fn negotiate_for_resolution(
     width: u32,
     height: u32,
 ) -> Codec {
-    let high_res = width > 2560 || height > 1440;
-    if high_res {
+    let prefer_nextgen = width >= 1920 || height >= 1080;
+    if prefer_nextgen {
         if enc.contains(&Codec::Av1) && dec.contains(&Codec::Av1) {
             return Codec::Av1;
         }

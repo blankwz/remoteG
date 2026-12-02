@@ -472,3 +472,23 @@ export function connectByRelayId(params: {
     name: params.name?.trim() || null,
   });
 }
+
+/** 开关远端系统音频内录回传（WASAPI Loopback → IMA-ADPCM）。 */
+export function setRemoteAudio(deviceId: string, enabled: boolean): Promise<boolean> {
+  return call("set_remote_audio", { deviceId, enabled });
+}
+
+/** 查询 Windows RDService 系统服务状态（支持 UAC / 锁屏穿透）。 */
+export function winServiceStatus(): Promise<{ installed: boolean; running: boolean; detail: string }> {
+  return call("win_service_status");
+}
+
+/** 一键 UAC 提权安装并启动 Windows RDService 系统服务。 */
+export function winServiceInstall(): Promise<string> {
+  return call("win_service_install");
+}
+
+/** 一键 UAC 提权卸载 Windows RDService 系统服务。 */
+export function winServiceUninstall(): Promise<string> {
+  return call("win_service_uninstall");
+}

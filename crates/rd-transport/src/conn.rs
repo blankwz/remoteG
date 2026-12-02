@@ -251,6 +251,8 @@ impl ControllerFactory for BbrFactory {
 pub struct Conn {
     conn: quinn::Connection,
     peer_fingerprint: Fingerprint,
+    /// 若本连接由中继后台热升级为 P2P 直连，记录命中的对端直连地址（供 UI 实时刷新路线徽标）。
+    upgraded_peer: Option<Arc<std::sync::Mutex<Option<std::net::SocketAddr>>>>,
 }
 
 impl Conn {
@@ -273,7 +275,23 @@ impl Conn {
         Ok(Self {
             conn,
             peer_fingerprint,
+            upgraded_peer: None,
         })
+    }
+
+    pub(crate) fn with_upgraded_slot(
+        mut self,
+        slot: Arc<std::sync::Mutex<Option<std::net::SocketAddr>>>,
+    ) -> Self {
+        self.upgraded_peer = Some(slot);
+        self
+    }
+
+    /// 若会话已在后台无感热升级为 P2P 直连，返回对端公网直连地址。
+    pub fn upgraded_direct_peer(&self) -> Option<std::net::SocketAddr> {
+        self.upgraded_peer
+            .as_ref()
+            .and_then(|m| m.lock().ok().and_then(|g| *g))
     }
 
     /// 对端 socket 地址（loopback 自控自豁免「本机优先」门控用）。

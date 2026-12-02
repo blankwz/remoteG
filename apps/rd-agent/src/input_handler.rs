@@ -80,6 +80,7 @@ static LAST_UIPI_NOTIFY: LazyLock<Mutex<Option<std::time::Instant>>> =
 /// 前台窗口完整性高于自身时按 30 s 去抖回一次性 `Error{40}`,由调用方发给
 /// 控制端。内部错误仍按 `handle_soft` 语义只记日志,不打断会话。
 pub fn handle_with_notify(ctx: &SessionCtx, msg: InputMsg) -> Option<(u32, String)> {
+    crate::win_service::ensure_input_desktop();
     match handle(ctx, msg) {
         Ok(()) => uipi_check_notify(ctx),
         Err(err) => {

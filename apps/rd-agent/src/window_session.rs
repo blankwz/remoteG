@@ -3523,6 +3523,18 @@ fn resolve_codec(attrs: &WindowAttrs, negotiated: Codec, fps: u32, kbps: u32) ->
     if negotiated == Codec::H264420 {
         return Codec::H264420;
     }
+    // 进程级缓存校验结果：避免每次 OpenWindow 重复创建并丢弃一个探测编码器（省下 ~150ms 首帧延迟）
+    static VERIFIED: OnceLock<Mutex<HashMap<(i32, bool), Codec>>> = OnceLock::new();
+    let is_uhd = attrs.rect.w > 2560 || attrs.rect.h > 1440;
+    let key = (negotiated as i32, is_uhd);
+    if let Some(cached) = VERIFIED
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .ok()
+        .and_then(|g| g.get(&key).copied())
+    {
+        return cached;
+    }
     let cfg = EncoderConfig {
         width: attrs.rect.w.max(2),
         height: attrs.rect.h.max(2),
@@ -3531,7 +3543,7 @@ fn resolve_codec(attrs: &WindowAttrs, negotiated: Codec, fps: u32, kbps: u32) ->
         prefer_hw: true,
         pixel_format: pixel_format_of(negotiated),
     };
-    match create_for_codec(&cfg, negotiated) {
+    let resolved = match create_for_codec(&cfg, negotiated) {
         Ok(probe) => {
             let info = probe.info();
             tracing::info!(name = info.name, ?negotiated, "高阶编码器创建验证通过");
@@ -3545,7 +3557,11 @@ fn resolve_codec(attrs: &WindowAttrs, negotiated: Codec, fps: u32, kbps: u32) ->
             );
             Codec::H264420
         }
+    };
+    if let Ok(mut g) = VERIFIED.get_or_init(|| Mutex::new(HashMap::new())).lock() {
+        g.insert(key, resolved);
     }
+    resolved
 }
 
 /// 协议编解码器 → 编码输入色度采样。

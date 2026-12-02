@@ -1278,7 +1278,9 @@ async fn connect_relay_session_with_upgrade(
 ) -> anyhow::Result<Conn> {
     let socket =
         RelayUdpSocket::new_with_upgrade(Arc::new(sock), tag, relay, None, None, upgrade_targets);
-    conn::connect_over(socket, relay, id, expected).await
+    let upgraded_slot = Arc::clone(&socket.upgraded_peer);
+    let c = conn::connect_over(socket, relay, id, expected).await?;
+    Ok(c.with_upgraded_slot(upgraded_slot))
 }
 
 /// 全部直连路竞速（路 B，T-035）：`candidates[0]`（中继处映射地址）走反射

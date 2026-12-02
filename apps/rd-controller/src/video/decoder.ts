@@ -271,7 +271,9 @@ export class H264Decoder {
         `first keyframe received (windowId=${header.windowId}), decoder starts`,
       );
     }
-    // 低延迟防积压（Phase 4）：解码队列 > 1 且新关键帧到达立即重置直解最新关键帧
+    // 低延迟防积压（Phase 4）：
+    // 1) 新关键帧到达且队列 > 1：立即重置直解最新关键帧；
+    // 2) 非关键帧积压 >= 4（弱网/解码器短暂卡顿）：丢弃过期帧并请求新 IDR，绝不慢动作追帧！
     if (header.keyframe && this.decoder.decodeQueueSize > 1) {
       try {
         this.decoder.reset();
@@ -280,6 +282,10 @@ export class H264Decoder {
       } catch {
         // reset/configure 不支持时忽略，照常送入
       }
+    } else if (!header.keyframe && this.decoder.decodeQueueSize >= 4) {
+      this.seenKeyframe = false;
+      this.requestKeyframeThrottled(false);
+      return;
     }
     this.latestHeader = header;
     // slice 拷贝出独立 ArrayBuffer，避免与 Channel 复用缓冲冲突

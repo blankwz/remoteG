@@ -228,6 +228,8 @@ pub struct SessionCtx {
     pub user_quality: Arc<AtomicU32>,
     /// T-028 F9：本会话是否开启了隐私屏（断开时据此自动解除黑罩）。
     pub privacy_on: AtomicBool,
+    /// v0.5：远程音频内录回传开关（控制端 `AudioControl` 切换）。
+    pub audio_enabled: Arc<AtomicBool>,
     /// 虚拟屏（一期）：本会话是否已计入虚拟屏引用（断开时据此对称减引用，
     /// 最后一个会话断开才撤屏）。
     pub vdisplay_on: AtomicBool,
@@ -368,6 +370,7 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
         media_fec,
         user_quality: Arc::new(AtomicU32::new(0)),
         privacy_on: AtomicBool::new(false),
+        audio_enabled: Arc::new(AtomicBool::new(false)),
         vdisplay_on: AtomicBool::new(false),
         windows: WindowSessions,
         terms: TermAttachments,
@@ -390,6 +393,10 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
     }
 
     spawn_datagram_loop(&ctx, cancel.clone());
+    // 启动光标形态同步（0ms 本地原生光标体验）、剪贴板双向自动同步与按需音频内录
+    crate::cursor_watch::spawn(&ctx, cancel.clone());
+    crate::clipboard::spawn_auto_sync(Arc::clone(&ctx), cancel.clone());
+    crate::audio_loopback::spawn(&ctx, Arc::clone(&ctx.audio_enabled), cancel.clone());
     // 虚拟屏按需建屏（Phase 1 根治黑屏与坐标漂移）：
     // 完整桌面默认主入口连接时不抢插 540×950 手机虚拟副屏（防 WM_DISPLAYCHANGE 导致 CreateForMonitor 0x80070057 黑屏），
     // 仅在显式 RD_VDISPLAY=1、或用户主动发起 SetDisplayWidth / 单窗口移动端适配时按需建屏。
@@ -723,6 +730,12 @@ async fn dispatch_loop(
             ),
             // 剪贴板同步(v0.1/D-013 包4)
             envelope::Msg::Clipboard(m) => handle_clipboard(ctx, env.req_id, m).await?,
+            // 远程音频回传开关(v0.5)
+            envelope::Msg::AudioControl(m) => {
+                ctx.audio_enabled.store(m.enabled, Ordering::Relaxed);
+                tracing::info!(name = %ctx.peer_name, enabled = m.enabled, "远程音频回传状态更新");
+                ctx.send(envelope::Msg::AudioControl(m), env.req_id).await?;
+            }
             // 文件传输(v0.2/T-031):列目录走 RPC;分片/取消 req_id=0 顺序处理
             envelope::Msg::FileListReq(m) => handle_soft(
                 &ctx.peer_name,

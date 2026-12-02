@@ -137,24 +137,35 @@ export function Session({ deviceId }: { deviceId: string }) {
   const [capsulePanelOpen, setCapsulePanelOpen] = useState(false);
   const [routeTag, setRouteTag] = useState<string>("");
   const [liveHostVersion, setLiveHostVersion] = useState<string>("");
+  const [remoteCursor, setRemoteCursor] = useState<string>("default");
+  const [dragHover, setDragHover] = useState(false);
+  const [audioOn, setAudioOn] = useState(false);
+  const audioPlayerRef = useRef<import("../audio/RemoteAudioPlayer").RemoteAudioPlayer | null>(null);
+  const lastSyncedClipRef = useRef<string>("");
   const capsuleHideTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     let alive = true;
-    void labGetState(deviceId)
-      .then((st) => {
-        if (!alive) return;
-        if (st.routeTag) {
-          setRouteTag(st.routeTag);
-        }
-        if (st.hostVersion) {
-          setLiveHostVersion(st.hostVersion);
-          rememberHostVersion(deviceId, st.hostVersion);
-        }
-      })
-      .catch(() => undefined);
+    const poll = () => {
+      void labGetState(deviceId)
+        .then((st) => {
+          if (!alive) return;
+          if (st.routeTag) {
+            setRouteTag(st.routeTag);
+          }
+          if (st.hostVersion) {
+            setLiveHostVersion(st.hostVersion);
+            rememberHostVersion(deviceId, st.hostVersion);
+          }
+        })
+        .catch(() => undefined);
+    };
+    poll();
+    // 每 4 秒同步一次链路状态，捕获后台从「自建中转」无感热升级为「P2P 热升级直连」的瞬间
+    const iv = window.setInterval(poll, 4000);
     return () => {
       alive = false;
+      window.clearInterval(iv);
     };
   }, [deviceId]);
   /** 移动端专属态（iOS / Android：双模触控 + 视口捏合缩放 + 悬浮球 + 快捷键盘条）。 */
@@ -310,6 +321,110 @@ function readInitialSidebarOpen(): boolean {
       setToast(null);
     }, durationMs);
   }, []);
+
+  // 光标形态同步 + 剪贴板双向自动无感同步 + 远程音频播放 + 拖拽文件直传桌面
+  useEffect(() => {
+    let alive = true;
+    const unsubs: Array<() => void> = [];
+    void (async () => {
+      try {
+        const { call, isTauriRuntime } = await import("../api/bridge");
+        if (!isTauriRuntime() || !alive) return;
+        const { listen } = await import("@tauri-apps/api/event");
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const { sendClipboard } = await import("../api/session");
+        const { fileSend } = await import("../api/files");
+
+        const u1 = await listen<{ deviceId: string; css: string }>("remote-cursor-shape", (ev) => {
+          if (alive && ev.payload.deviceId === deviceId && ev.payload.css) {
+            setRemoteCursor(ev.payload.css);
+          }
+        });
+        unsubs.push(u1);
+
+        const u2 = await listen<{ deviceId: string; text: string }>("remote-clipboard-push", (ev) => {
+          if (!alive || ev.payload.deviceId !== deviceId) return;
+          const t = ev.payload.text;
+          if (!t || t === lastSyncedClipRef.current) return;
+          lastSyncedClipRef.current = t;
+          void call<void>("local_clipboard_write", { text: t }).catch(() => undefined);
+        });
+        unsubs.push(u2);
+
+        const { RemoteAudioPlayer } = await import("../audio/RemoteAudioPlayer");
+        const player = new RemoteAudioPlayer();
+        audioPlayerRef.current = player;
+        const uAudio = await listen<{
+          deviceId: string;
+          sampleRate: number;
+          channels: number;
+          codec: number;
+          data: number[];
+        }>("remote-audio-frame", (ev) => {
+          if (!alive || ev.payload.deviceId !== deviceId) return;
+          player.pushFrame(
+            ev.payload.sampleRate,
+            ev.payload.channels,
+            ev.payload.codec,
+            ev.payload.data,
+          );
+        });
+        unsubs.push(() => {
+          uAudio();
+          player.close();
+          audioPlayerRef.current = null;
+        });
+
+        // 本机窗口重新获焦时自动同步本机最新剪贴板到远端（零感 Ctrl+C / Ctrl+V）
+        const onFocus = () => {
+          if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+          void navigator.clipboard
+            .readText()
+            .then((txt: string) => {
+              if (!alive || !txt || txt === lastSyncedClipRef.current) return;
+              lastSyncedClipRef.current = txt;
+              void sendClipboard(deviceId, txt).catch(() => undefined);
+            })
+            .catch(() => undefined);
+        };
+        window.addEventListener("focus", onFocus);
+        unsubs.push(() => window.removeEventListener("focus", onFocus));
+
+        // 拖拽本地文件到远程桌面直接上传到远端 Downloads\rd接收
+        const u3 = await getCurrentWindow().onDragDropEvent((event) => {
+          if (!alive) return;
+          if (event.payload.type === "over" || event.payload.type === "enter") {
+            setDragHover(true);
+          } else if (event.payload.type === "leave") {
+            setDragHover(false);
+          } else if (event.payload.type === "drop") {
+            setDragHover(false);
+            const paths = event.payload.paths ?? [];
+            if (paths.length === 0) return;
+            showToast(`正在上传 ${paths.length} 个拖拽文件到远端…`, false);
+            void fileSend(deviceId, paths, () => undefined)
+              .then(() => {
+                if (alive) {
+                  showToast(`已自动发送 ${paths.length} 个文件到远端「下载/rd接收」`, false);
+                }
+              })
+              .catch(() => {
+                if (alive) {
+                  showToast("拖拽上传文件失败，请在文件面板重试", true);
+                }
+              });
+          }
+        });
+        unsubs.push(u3);
+      } catch {
+        // 浏览器 demo 环境忽略
+      }
+    })();
+    return () => {
+      alive = false;
+      for (const fn of unsubs) fn();
+    };
+  }, [deviceId, showToast]);
 
   /** 打开窗口组标签（幂等）；store 随标签创建。 */
   const openTab = useCallback((windowId: string) => {
@@ -902,6 +1017,26 @@ function readInitialSidebarOpen(): boolean {
             {routeTag}
           </span>
         )}
+        <button
+          type="button"
+          className={styles.toolBtn}
+          style={{ marginLeft: 8 }}
+          title={audioOn ? "点击关闭远程声音回传" : "点击开启远程系统声音回传（WASAPI 低延迟）"}
+          onClick={() => {
+            const next = !audioOn;
+            void import("../api/devices").then(({ setRemoteAudio }) =>
+              setRemoteAudio(deviceId, next)
+                .then(() => {
+                  setAudioOn(next);
+                  audioPlayerRef.current?.setMuted(!next);
+                  showToast(next ? "已开启远程系统声音" : "已静音远程声音", false);
+                })
+                .catch((e) => showToast(`切换声音失败：${errText(e)}`, true)),
+            );
+          }}
+        >
+          {audioOn ? "🔊 声音开" : "🔇 声音"}
+        </button>
         <span className={styles.spacer} />
         <div
           className={styles.segGroup}
@@ -1271,6 +1406,27 @@ function readInitialSidebarOpen(): boolean {
             </div>
           </div>
         )}
+        {dragHover && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 60,
+              background: "rgba(37, 99, 235, 0.22)",
+              border: "3px dashed rgba(96, 165, 250, 0.95)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "none",
+              color: "#fff",
+              fontSize: 20,
+              fontWeight: 600,
+              backdropFilter: "blur(3px)",
+            }}
+          >
+            松开鼠标，立即将文件传送到远端电脑
+          </div>
+        )}
         {recordingOn && (
           <div className={styles.recBadge} title="正在录制：切换或关闭标签会自动停录并保存；刷新/关闭页面将丢失本段录像">
             <span className={styles.recDot} aria-hidden="true" />
@@ -1393,7 +1549,13 @@ function readInitialSidebarOpen(): boolean {
                         transformOrigin: "0 0",
                         transform: `translate(${mobileViewport.tx}px, ${mobileViewport.ty}px) scale(${mobileViewport.scale})`,
                       }
-                    : { width: "100%", height: "100%", display: "flex", flexDirection: "column" }
+                    : {
+                        width: "100%",
+                        height: "100%",
+                        display: "flex",
+                        flexDirection: "column",
+                        cursor: remoteCursor,
+                      }
                 }
               >
                 <WindowGroupView

@@ -32,7 +32,20 @@ message Envelope { uint32 req_id = 1; oneof msg {
   RequestKeyframe request_keyframe = 56;
   // v0.4(多方案真实连机测速):纯网络 RTT 探针与下行吞吐压测
   SpeedtestPing speedtest_ping = 57;
-  SpeedtestPong speedtest_pong = 58; } }
+  SpeedtestPong speedtest_pong = 58;
+  // v0.5(极速体验升级):光标形态同步 + 远程音频流控制与帧数据
+  CursorShape cursor_shape = 59;
+  AudioControl audio_control = 60;
+  AudioFrame audio_frame = 61; } }
+
+// Agent→控制端(req_id=0):远端鼠标光标形态变化时推送 CSS 标准名称(如 "default"/"text"/"pointer"/"ew-resize")。
+message CursorShape { string css = 1; }
+
+// 控制端→Agent:开启/关闭远程系统音频内录回传(WASAPI Loopback)。成功原样 echo。
+message AudioControl { bool enabled = 1; }
+
+// Agent→控制端(req_id=0):低延迟音频帧(codec=0:PCM16 LE, codec=1:IMA-ADPCM 4:1)。
+message AudioFrame { uint32 sample_rate = 1; uint32 channels = 2; uint32 codec = 3; bytes data = 4; }
 
 // 控制端→Agent(req_id=0):首帧超时/解码器重建/切签恢复时主动请求立即补发 1 帧 IDR。
 // window_id=0 表示刷新本会话全部已打开窗口。
