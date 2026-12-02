@@ -9,6 +9,7 @@ import { getLastDeviceId, probeDecodeCaps, setDecodeCaps } from "./api/devices";
 import { spikeConnect } from "./api/spike";
 import { Hud } from "./hud/Hud";
 import { Devices } from "./pages/Devices";
+import { Waystation } from "./pages/Waystation";
 import { AppleScreen } from "./pages/AppleScreen";
 import { Lab } from "./pages/Lab";
 import { Sandbox } from "./pages/Sandbox";
@@ -23,12 +24,14 @@ import { IconGear } from "./ui/Icon";
 import { MacPermissionBanner } from "./ui/MacPermissionBanner";
 import { UpdateBanner } from "./ui/UpdateBanner";
 import { loadAdvancedMode, saveAdvancedMode, subscribeAdvancedMode } from "./ui/advancedMode";
+import { loadWaystationEnabled, subscribeWaystationEnabled } from "./api/waystation";
 import { useIsMobile } from "./mobile/viewport";
 import styles from "./App.module.css";
 
 type Route =
   | { page: "spike" }
   | { page: "devices" }
+  | { page: "waystation" }
   | { page: "apple" }
   | { page: "lab"; deviceId: string | null }
   | { page: "sandbox" }
@@ -46,6 +49,8 @@ function parseRoute(hash: string): Route {
   switch (parts[0]) {
     case "spike":
       return { page: "spike" };
+    case "waystation":
+      return { page: "waystation" };
     case "apple-screen":
       return { page: "apple" };
     case "lab":
@@ -185,6 +190,7 @@ export default function App() {
       <UpdateBanner />
       {route.page === "spike" && <SpikePage />}
       {route.page === "devices" && <Devices />}
+      {route.page === "waystation" && <Waystation />}
       {route.page === "apple" && <AppleScreen />}
       {route.page === "lab" && <Lab deviceId={route.deviceId} />}
       {route.page === "sandbox" && <Sandbox />}
@@ -199,7 +205,9 @@ export default function App() {
 function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean }) {
   const lastDeviceId = getLastDeviceId();
   const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
+  const [waystationEnabled, setWaystationEnabled] = useState<boolean>(loadWaystationEnabled);
   useEffect(() => subscribeAdvancedMode(setAdvancedMode), []);
+  useEffect(() => subscribeWaystationEnabled(setWaystationEnabled), []);
   const linkClass = (page: Route["page"]): string =>
     active === page
       ? `${styles.navLink} ${styles.navLinkActive}`
@@ -216,6 +224,15 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
         <a className={linkClass("devices")} href="#/devices">
           设备
         </a>
+        {(waystationEnabled || active === "waystation") && (
+          <a
+            className={linkClass("waystation")}
+            href="#/waystation"
+            title="中间站（专属房间 · 9 位短码 · 双击极速直连）"
+          >
+            中间站
+          </a>
+        )}
         {(advancedMode || isMobile || active === "lab") && (
           <a
             className={linkClass("lab")}

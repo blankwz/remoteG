@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rd-waystation",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-02",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "WAYSTATION_ROOM",
+        "class_name": "WaystationRoom"
+      },
+      {
+        "name": "SHORT_CODE_INDEX",
+        "class_name": "ShortCodeIndex"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["WaystationRoom", "ShortCodeIndex"]
+    }
+  ]
+}

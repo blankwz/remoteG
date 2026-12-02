@@ -245,6 +245,12 @@ pub fn run() {
             commands::devices::relay_id_status,
             commands::devices::relay_resolve_id,
             commands::devices::connect_by_relay_id,
+            // 《中间站》（Waystation）：用户专属房间、9 位短码与双击自动极速连接
+            commands::waystation::waystation_local_profile,
+            commands::waystation::waystation_sync,
+            commands::waystation::waystation_leave,
+            commands::waystation::waystation_resolve_code,
+            commands::waystation::waystation_auto_connect,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
