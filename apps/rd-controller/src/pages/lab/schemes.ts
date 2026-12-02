@@ -24,8 +24,8 @@ export const SCHEME_FAMILIES: readonly SchemeFamilyMeta[] = [
   {
     id: "lan",
     title: "局域网直连",
-    subtitle: "LAN QUIC · 4K@144Hz 零中转",
-    modes: ["direct"],
+    subtitle: "LAN QUIC 4K@144Hz / Apple 原生 5900",
+    modes: ["direct", "apple_screen"],
     autoCapable: true,
   },
   {
@@ -76,6 +76,14 @@ export const MODE_META: Record<RemotePlanMode, ModeMeta> = {
     shortLabel: "LAN 直连",
     needsRelayAddr: false,
     placeholder: "目标局域网/公网 IP（如 192.168.1.10，免填端口）",
+  },
+  apple_screen: {
+    mode: "apple_screen",
+    family: "lan",
+    label: "Apple 原生屏幕共享 (RFB 3.889 · 免装 Agent)",
+    shortLabel: "Apple 原生",
+    needsRelayAddr: false,
+    placeholder: "目标 Mac IP（如 192.168.1.20，默认端口 5900）",
   },
   punch: {
     mode: "punch",

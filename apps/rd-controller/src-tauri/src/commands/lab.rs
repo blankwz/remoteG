@@ -1412,6 +1412,112 @@ pub async fn lab_probe_target_plan(
         rounds
     ));
 
+    // 分支 0：Apple 原生屏幕共享（RFB 3.889 / High Performance，免装 rd-agent 直连 Mac 5900 端口）
+    if plan.mode == "apple_screen" {
+        let resolved = crate::commands::apple_screen::normalize_rfb_addr(&plan.target_addr);
+        if resolved.is_empty() {
+            logs.push("✗ 请填写目标 Mac IP（默认端口 5900）".into());
+            return Ok(RealPlanProbeResultDto {
+                plan_id: plan.plan_id,
+                plan_name: plan.plan_name,
+                mode: plan.mode,
+                resolved_addr: String::new(),
+                ok: false,
+                reachable_count: 0,
+                total_probes: rounds,
+                loss_pct: 100.0,
+                min_rtt_ms: None,
+                avg_rtt_ms: None,
+                max_rtt_ms: None,
+                jitter_ms: None,
+                node_rtt_ms: None,
+                target_rtt_ms: None,
+                peer_fingerprint: None,
+                route_detail: "未填写目标 Mac 地址".into(),
+                logs,
+            });
+        }
+        let mut last_detail = String::new();
+        for idx in 1..=rounds {
+            match rd_apple_screen::probe_apple_screen_sharing(
+                &resolved,
+                Duration::from_millis(3000),
+            )
+            .await
+            {
+                Ok(res) => {
+                    let rtt = res.rtt_ms as f64;
+                    rtts.push(rtt);
+                    last_detail = if res.supports_high_performance {
+                        format!(
+                            "Apple High Performance (RFB {}.{:03})",
+                            res.negotiated_version.major, res.negotiated_version.minor
+                        )
+                    } else if res.is_apple_screen_sharing {
+                        format!(
+                            "Apple Screen Sharing 标准模式 (RFB {}.{:03})",
+                            res.negotiated_version.major, res.negotiated_version.minor
+                        )
+                    } else {
+                        format!(
+                            "兼容 RFB/VNC ({}.{:03})",
+                            res.negotiated_version.major, res.negotiated_version.minor
+                        )
+                    };
+                    logs.push(format!(
+                        "✓ 第 {idx}/{rounds} 轮握手成功：{resolved} · {last_detail} · RTT={:.1}ms",
+                        rtt
+                    ));
+                }
+                Err(e) => {
+                    logs.push(format!("✗ 第 {idx}/{rounds} 轮失败：{e}"));
+                }
+            }
+        }
+        let reachable = rtts.len() as u32;
+        let ok = reachable > 0;
+        let loss_pct = ((rounds - reachable) as f64 / rounds as f64) * 100.0;
+        let min_rtt = rtts.iter().copied().reduce(f64::min);
+        let max_rtt = rtts.iter().copied().reduce(f64::max);
+        let avg_rtt = if ok {
+            Some(rtts.iter().sum::<f64>() / rtts.len() as f64)
+        } else {
+            None
+        };
+        let jitter = if rtts.len() >= 2 {
+            let mut sum = 0.0;
+            for w in rtts.windows(2) {
+                sum += (w[1] - w[0]).abs();
+            }
+            Some(sum / (rtts.len() - 1) as f64)
+        } else {
+            avg_rtt.map(|_| 0.0)
+        };
+        return Ok(RealPlanProbeResultDto {
+            plan_id: plan.plan_id,
+            plan_name: plan.plan_name,
+            mode: plan.mode,
+            resolved_addr: resolved,
+            ok,
+            reachable_count: reachable,
+            total_probes: rounds,
+            loss_pct,
+            min_rtt_ms: min_rtt,
+            avg_rtt_ms: avg_rtt,
+            max_rtt_ms: max_rtt,
+            jitter_ms: jitter,
+            node_rtt_ms: None,
+            target_rtt_ms: avg_rtt,
+            peer_fingerprint: None,
+            route_detail: if ok {
+                last_detail
+            } else {
+                "Mac 5900 端口不可达（请确认已开启「系统设置 → 通用 → 共享 → 屏幕共享」）".into()
+            },
+            logs,
+        });
+    }
+
     // 分支 1：中转 / 打洞 / 无服务器穿透 / 隧道模式（relay / punch / cf_worker / frp / derp）
     if matches!(
         plan.mode.as_str(),

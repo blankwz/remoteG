@@ -46,6 +46,7 @@ export function MobileKeyboardBar({
 }: MobileKeyboardBarProps) {
   const [armedMods, setArmedMods] = useState<string[]>([]);
   const [textDraft, setTextDraft] = useState("");
+  const [pressEnterAfterSend, setPressEnterAfterSend] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const toggleMod = (mod: string) => {
@@ -66,6 +67,9 @@ export function MobileKeyboardBar({
     e.preventDefault();
     if (!textDraft) return;
     onSendText(textDraft);
+    if (pressEnterAfterSend) {
+      onSendCombo(["Enter"]);
+    }
     setTextDraft("");
   };
 
@@ -82,6 +86,19 @@ export function MobileKeyboardBar({
             placeholder="点此拉起手机输入法（中/英文直接发往远端）…"
             aria-label="移动端文本输入"
           />
+          <button
+            type="button"
+            className={
+              pressEnterAfterSend
+                ? `${styles.keyBtn} ${styles.keyBtnActive}`
+                : styles.keyBtn
+            }
+            aria-pressed={pressEnterAfterSend}
+            title="发送文本后自动向远端按一次回车"
+            onClick={() => setPressEnterAfterSend((v) => !v)}
+          >
+            ⏎回车
+          </button>
           <button
             type="submit"
             className={styles.sendBtn}

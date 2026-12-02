@@ -114,3 +114,65 @@ export function stageToContentPoint(
     y: (stageY - viewport.ty) / viewport.scale,
   };
 }
+
+/**
+ * 布局 / 分辨率震荡熔断器（借鉴 OpenScreens `FlipFlopGuard.swift`）。
+ *
+ * iOS 安全区、状态栏显隐或软键盘弹起时，可能引发视口尺寸在 A ↔ B 之间高频来回跳变，
+ * 导致远端虚拟屏循环 Resize 或前端死循环重排。在 `windowMs` 内检测到 `tolerance` 次
+ * 刚被替换的旧值立刻折返时，熔断保持当前值 `holdMs` 毫秒。
+ */
+export class FlipFlopGuard<T> {
+  private readonly tolerance: number;
+  private readonly windowMs: number;
+  private readonly holdMs: number;
+  private readonly equals: (a: T, b: T) => boolean;
+  private recent: T[] = [];
+  private returns: number[] = [];
+  private heldUntil = -Infinity;
+
+  constructor(options?: {
+    tolerance?: number;
+    windowMs?: number;
+    holdMs?: number;
+    equals?: (a: T, b: T) => boolean;
+  }) {
+    this.tolerance = options?.tolerance ?? 3;
+    this.windowMs = options?.windowMs ?? 2000;
+    this.holdMs = options?.holdMs ?? 5000;
+    this.equals = options?.equals ?? ((a, b) => a === b);
+  }
+
+  /** 判断在 `nowMs` 时刻是否允许用 `next` 替换 `current`。 */
+  admits(next: T, current: T | null, nowMs: number): boolean {
+    if (current !== null && this.equals(next, current)) {
+      return false;
+    }
+    if (nowMs < this.heldUntil) {
+      return false;
+    }
+    if (
+      this.recent.length >= 2 &&
+      this.equals(this.recent[this.recent.length - 2] as T, next)
+    ) {
+      this.returns = this.returns.filter((t) => nowMs - t <= this.windowMs);
+      this.returns.push(nowMs);
+      if (this.returns.length >= this.tolerance) {
+        this.heldUntil = nowMs + this.holdMs;
+        this.returns = [];
+        return false;
+      }
+    }
+    this.recent.push(next);
+    if (this.recent.length > 4) {
+      this.recent.shift();
+    }
+    return true;
+  }
+
+  reset(): void {
+    this.recent = [];
+    this.returns = [];
+    this.heldUntil = -Infinity;
+  }
+}

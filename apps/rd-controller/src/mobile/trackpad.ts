@@ -41,8 +41,9 @@ export interface TrackpadCursor {
 }
 
 /**
- * 指针速度加速度曲线（类似 macOS / RustDesk 触控板）：
- * 慢速微调 1:1 精准命中 1px 像素，快速甩动自动提速跨屏移动。
+ * 指针速度加速度曲线（融合 macOS / OpenScreens `PointerMotion.swift` 帧率无关算法）：
+ * - 传入真实帧间隔 `dtSec` 时，按物理速度（pt/s）计算增益，保证 60Hz / 120Hz ProMotion / 144Hz 手感完全一致；
+ * - 未传 `dtSec` 时按 60Hz（1/60s）兼容退化，慢速微调 1:1 精准命中 1px，快速甩动平滑提速。
  */
 export function applyPointerDelta(
   cursor: TrackpadCursor,
@@ -51,9 +52,22 @@ export function applyPointerDelta(
   remoteW: number,
   remoteH: number,
   sensitivity = 1.6,
+  dtSec?: number,
 ): TrackpadCursor {
-  const speed = Math.hypot(dxCss, dyCss);
-  const accel = speed > 12 ? Math.min(2.6, 1 + (speed - 12) * 0.045) : 1;
+  const distance = Math.hypot(dxCss, dyCss);
+  if (!Number.isFinite(distance) || distance <= 0) {
+    return cursor;
+  }
+  const interval =
+    dtSec !== undefined && Number.isFinite(dtSec) && dtSec > 0
+      ? Math.max(dtSec, 1 / 240)
+      : 1 / 60;
+  const velocityPtPerSec = distance / interval;
+  const threshold = 120;
+  const accel =
+    velocityPtPerSec > threshold
+      ? 1 + Math.min(2.6, Math.pow((velocityPtPerSec - threshold) / 900, 1.15) * 1.7)
+      : 1;
   const nx = cursor.x + dxCss * sensitivity * accel;
   const ny = cursor.y + dyCss * sensitivity * accel;
   return {
@@ -72,4 +86,51 @@ export function isDoubleTap(
   y: number,
 ): boolean {
   return nowMs - lastTapMs <= 280 && Math.hypot(x - lastX, y - lastY) <= 24;
+}
+
+/**
+ * 触控板双指滚动惯性尾流（移植自 OpenScreens `PointerMotion.swift` 的 `ScrollMomentum`）。
+ *
+ * 抬手后按 iOS 原生滚动视图同款指数衰减（每毫秒保留 0.998）持续产出平滑滚轮增量，
+ * 直到速度低于 `MINIMUM_SPEED` 自动停止。
+ */
+export class ScrollMomentum {
+  static readonly DECELERATION_PER_MS = 0.998;
+  static readonly START_THRESHOLD = 40;
+  static readonly MINIMUM_SPEED = 6;
+  static readonly MAXIMUM_SPEED = 9000;
+
+  private vx: number;
+  private vy: number;
+
+  private constructor(vx: number, vy: number) {
+    this.vx = vx;
+    this.vy = vy;
+  }
+
+  /** 根据抬手瞬时速度（pt/s）构造惯性尾流；速度过慢返回 null（不滑行）。 */
+  static start(vxPtPerSec: number, vyPtPerSec: number): ScrollMomentum | null {
+    if (!Number.isFinite(vxPtPerSec) || !Number.isFinite(vyPtPerSec)) return null;
+    const speed = Math.hypot(vxPtPerSec, vyPtPerSec);
+    if (speed < ScrollMomentum.START_THRESHOLD) return null;
+    const clampScale = Math.min(1, ScrollMomentum.MAXIMUM_SPEED / speed);
+    return new ScrollMomentum(vxPtPerSec * clampScale, vyPtPerSec * clampScale);
+  }
+
+  /** 推进 `dtSec` 秒，返回本帧应发送的滚动位移（pt）；已衰减停止则返回 null。 */
+  step(dtSec: number): { dx: number; dy: number } | null {
+    if (!Number.isFinite(dtSec) || dtSec <= 0) return { dx: 0, dy: 0 };
+    const dtMs = Math.min(dtSec * 1000, 100);
+    const factor = Math.pow(ScrollMomentum.DECELERATION_PER_MS, dtMs);
+    const dx = this.vx * (dtMs / 1000);
+    const dy = this.vy * (dtMs / 1000);
+    this.vx *= factor;
+    this.vy *= factor;
+    if (Math.hypot(this.vx, this.vy) < ScrollMomentum.MINIMUM_SPEED) {
+      this.vx = 0;
+      this.vy = 0;
+      return null;
+    }
+    return { dx, dy };
+  }
 }

@@ -65,6 +65,7 @@ import {
 import { MobileFloatingBall } from "../mobile/MobileFloatingBall";
 import { MobileKeyboardBar } from "../mobile/MobileKeyboardBar";
 import { MobileTouchOverlay } from "../mobile/MobileTouchOverlay";
+import { MobileTrackpadDeck } from "../mobile/MobileTrackpadDeck";
 import styles from "../session/Session.module.css";
 
 /** 终端标签 id 前缀（窗口 id 为十进制字符串，命名空间不重叠）。 */
@@ -129,6 +130,7 @@ export function Session({ deviceId }: { deviceId: string }) {
   const [mobileInputMode, setMobileInputMode] =
     useState<MobileInputMode>(loadMobileInputMode);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false);
+  const [mobileDeckOpen, setMobileDeckOpen] = useState(false);
   const [mobileViewport, setMobileViewport] =
     useState<ViewportTransform>(IDENTITY_VIEWPORT);
   /** 画质档位（受控真实态；localStorage 记忆上次选择）。 */
@@ -1249,8 +1251,22 @@ function readInitialSidebarOpen(): boolean {
                 false,
               );
             }}
+            deckOpen={mobileDeckOpen}
+            onToggleDeck={() => {
+              setMobileDeckOpen((v) => {
+                const next = !v;
+                if (next) setMobileKeyboardOpen(false);
+                return next;
+              });
+            }}
             keyboardOpen={mobileKeyboardOpen}
-            onToggleKeyboard={() => setMobileKeyboardOpen((v) => !v)}
+            onToggleKeyboard={() => {
+              setMobileKeyboardOpen((v) => {
+                const next = !v;
+                if (next) setMobileDeckOpen(false);
+                return next;
+              });
+            }}
             zoomScale={mobileViewport.scale}
             onResetZoom={() => setMobileViewport(IDENTITY_VIEWPORT)}
             quality={quality}
@@ -1274,6 +1290,20 @@ function readInitialSidebarOpen(): boolean {
               window.location.hash = "#/devices";
             }}
           />
+          {mobileDeckOpen && activeId && !activeId.startsWith(TERM_ID_PREFIX) && (
+            <MobileTrackpadDeck
+              deviceId={deviceId}
+              windowId={activeId}
+              remoteWidth={snapshot.ack?.w || 1920}
+              remoteHeight={snapshot.ack?.h || 1080}
+              onSendCombo={(keys) => void doSendCombo(keys)}
+              onToggleKeyboard={() => {
+                setMobileDeckOpen(false);
+                setMobileKeyboardOpen(true);
+              }}
+              onClose={() => setMobileDeckOpen(false)}
+            />
+          )}
           {mobileKeyboardOpen && (
             <MobileKeyboardBar
               onSendCombo={(keys) => void doSendCombo(keys)}

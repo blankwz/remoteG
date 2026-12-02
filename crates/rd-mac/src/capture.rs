@@ -55,27 +55,62 @@ pub struct MonitorInfo {
     pub primary: bool,
 }
 
-/// 枚举当前活动显示器（macOS 主显示器；坐标与 `CGEvent` 逻辑点 1:1 对齐）。
+/// 将分辨率对齐到偶数像素（借鉴 OpenScreens `StandardDesktop.swift`，防止硬编/VNC 拒绝奇数宽高）。
+pub const fn even_dimensions(width: u32, height: u32) -> (u32, u32) {
+    const fn align_even(v: u32) -> u32 {
+        if v <= 2 {
+            2
+        } else {
+            v & !1
+        }
+    }
+    (align_even(width), align_even(height))
+}
+
+/// 枚举当前所有活动显示器（macOS 通过 `CGGetActiveDisplayList` 枚举多屏，主屏排第 0 位；
+/// 坐标与 `CGEvent` 逻辑点 1:1 对齐，宽高自动偶数对齐）。
 pub fn list_monitors() -> Vec<MonitorInfo> {
     #[cfg(target_os = "macos")]
     {
-        use crate::ffi::{CGDisplayBounds, CGMainDisplayID};
-        unsafe {
-            let id = CGMainDisplayID();
-            let b = CGDisplayBounds(id);
-            let w = b.size.width.max(1.0) as u32;
-            let h = b.size.height.max(1.0) as u32;
-            vec![MonitorInfo {
-                index: 0,
-                hmonitor: id as isize,
-                name: format!("完整桌面（主显示器 {w}×{h}）"),
-                x: b.origin.x as i32,
-                y: b.origin.y as i32,
-                width: w,
-                height: h,
-                primary: true,
-            }]
-        }
+        use crate::ffi::{CGDirectDisplayID, CGDisplayBounds, CGGetActiveDisplayList, CGMainDisplayID};
+        const MAX_DISPLAYS: usize = 16;
+        let mut ids: [CGDirectDisplayID; MAX_DISPLAYS] = [0; MAX_DISPLAYS];
+        let mut count: u32 = 0;
+        let main_id = unsafe { CGMainDisplayID() };
+        let rc = unsafe {
+            CGGetActiveDisplayList(MAX_DISPLAYS as u32, ids.as_mut_ptr(), &mut count)
+        };
+        let active_ids: Vec<CGDirectDisplayID> = if rc == 0 && count > 0 {
+            let mut list = ids[..usize::min(count as usize, MAX_DISPLAYS)].to_vec();
+            list.sort_by_key(|id| if *id == main_id { 0 } else { 1 });
+            list
+        } else {
+            vec![main_id]
+        };
+        active_ids
+            .into_iter()
+            .enumerate()
+            .map(|(index, id)| {
+                let b = unsafe { CGDisplayBounds(id) };
+                let (w, h) = even_dimensions(b.size.width.max(2.0) as u32, b.size.height.max(2.0) as u32);
+                let primary = id == main_id;
+                let label = if primary {
+                    format!("完整桌面（主显示器 {w}×{h}）")
+                } else {
+                    format!("完整桌面（显示器 {} · {w}×{h}）", index + 1)
+                };
+                MonitorInfo {
+                    index: index as u32,
+                    hmonitor: id as isize,
+                    name: label,
+                    x: b.origin.x as i32,
+                    y: b.origin.y as i32,
+                    width: w,
+                    height: h,
+                    primary,
+                }
+            })
+            .collect()
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -279,5 +314,17 @@ fn capture_loop(
         if elapsed < interval {
             std::thread::sleep(interval - elapsed);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::even_dimensions;
+
+    #[test]
+    fn even_dimensions_clamps_and_aligns_to_even() {
+        assert_eq!(even_dimensions(1921, 1081), (1920, 1080));
+        assert_eq!(even_dimensions(3840, 2160), (3840, 2160));
+        assert_eq!(even_dimensions(0, 1), (2, 2));
     }
 }

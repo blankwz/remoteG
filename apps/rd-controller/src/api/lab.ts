@@ -182,6 +182,7 @@ export function labListProfiles(): Promise<LabProfile[]> {
 
 export type RemotePlanMode =
   | "direct"
+  | "apple_screen"
   | "punch"
   | "relay"
   | "easytier"
@@ -190,6 +191,25 @@ export type RemotePlanMode =
   | "cf_worker"
   | "frp"
   | "derp";
+
+export interface AppleScreenProbeDto {
+  resolvedAddr: string;
+  serverVersion: string;
+  negotiatedVersion: string;
+  offeredSecurityTypes: string[];
+  selectedSecurity: string | null;
+  isAppleScreenSharing: boolean;
+  supportsHighPerformance: boolean;
+  rttMs: number;
+  summary: string;
+}
+
+export function probeAppleScreen(
+  addr: string,
+  timeoutMs = 3000,
+): Promise<AppleScreenProbeDto> {
+  return call("probe_apple_screen", { addr, timeoutMs });
+}
 
 export interface RealTestPlanDto {
   planId: string;

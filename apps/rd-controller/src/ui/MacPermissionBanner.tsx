@@ -64,7 +64,7 @@ export function MacPermissionBanner() {
         </strong>
         <span>
           屏幕录制：{perms.screenRecording ? "✅ 已授权" : "⚠️ 未授权（共享窗口画面必需）"} · 辅助功能：
-          {perms.accessibility ? "✅ 已授权" : "⚠️ 未授权（远程键鼠操控必需）"}
+          {perms.accessibility ? "✅ 已授权" : "⚠️ 未授权（远程键鼠操控必需）"} · macOS 15+ 若局域网无法连接，请同步确认「本地网络」已开启
         </span>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>

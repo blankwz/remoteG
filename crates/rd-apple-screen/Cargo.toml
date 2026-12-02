@@ -1,0 +1,11 @@
+[package]
+name = "rd-apple-screen"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+description = "Apple Screen Sharing (RFB 3.889 + High Performance) protocol engine for remoteG, derived from OpenScreens/rootshell-vnc (MIT)."
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

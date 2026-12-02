@@ -85,6 +85,7 @@ const DESKTOP_PRIMARY_ID = "18446462598732840960";
 
 const ALL_MODES: readonly RemotePlanMode[] = [
   "direct",
+  "apple_screen",
   "punch",
   "relay",
   "easytier",

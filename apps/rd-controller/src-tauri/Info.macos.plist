@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS 平台权限配置清单（借鉴 OpenScreens Apps/macOS/Info.plist）。
+  macOS 15 (Sequoia)+ 要求声明本地网络用途，否则局域网发现与直连会被静默拒绝。
+-->
+<plist version="1.0">
+<dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>rd-controller 需要访问本地网络以发现并直连局域网内的远控设备。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_rd._udp</string>
+		<string>_device-info._tcp</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

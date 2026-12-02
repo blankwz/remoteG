@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  iOS / iPadOS 平台核心权限与高刷配置清单（借鉴 OpenScreens Apps/iOS/Info.plist）。
+  运行 `pnpm tauri ios init` 后，将以下键值合并进 `src-tauri/gen/apple/rd-controller_iOS/Info.plist`。
+-->
+<plist version="1.0">
+<dict>
+	<!-- 解锁 iPhone ProMotion 120Hz 高刷新率（默认被系统锁 60fps，宪法 #1 必需） -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<!-- 允许 iPad 外接妙控键盘触控板 / 蓝牙鼠标发送间接指针与手势事件 -->
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<!-- iOS 14+ 局域网发现与直连必需，缺失会导致 LAN 连接被系统静默拦截 -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>rd-controller 需要访问本地网络以发现并直连局域网内的远控设备。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_rd._udp</string>
+		<string>_device-info._tcp</string>
+	</array>
+	<!-- 可选 Face ID 应用锁声明（预留） -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>rd-controller 使用面容 ID 保护已保存的远控设备列表。</string>
+	<!-- 免除 App Store / TestFlight 每次发版的出口合规弹窗 -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

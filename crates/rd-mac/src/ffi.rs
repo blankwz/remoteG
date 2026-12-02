@@ -103,6 +103,11 @@ extern "C" {
 extern "C" {
     pub static CGRectNull: CGRect;
     pub fn CGMainDisplayID() -> CGDirectDisplayID;
+    pub fn CGGetActiveDisplayList(
+        max_displays: u32,
+        active_displays: *mut CGDirectDisplayID,
+        display_count: *mut u32,
+    ) -> i32;
     pub fn CGDisplayBounds(display: CGDirectDisplayID) -> CGRect;
     pub fn CGPreflightScreenCaptureAccess() -> bool;
     pub fn CGRequestScreenCaptureAccess() -> bool;

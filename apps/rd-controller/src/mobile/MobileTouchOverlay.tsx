@@ -6,11 +6,12 @@
  * - `direct` 模式：单指事件透传给底层 `WindowGroupView`（走 Rust `rd-touch-translate`
  *   snug 状态机），同时仍支持双指捏合缩放。
  */
-import { useRef, useState, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { mouseButton, mouseMove, mouseWheel } from "../api/input";
 import {
   applyPointerDelta,
   isDoubleTap,
+  ScrollMomentum,
   type MobileInputMode,
   type TrackpadCursor,
 } from "./trackpad";
@@ -52,22 +53,43 @@ export function MobileTouchOverlay({
   const gestureRef = useRef<{
     fingers: number;
     startTime: number;
+    lastMoveTime: number;
     startP1: Point2D;
     lastP1: Point2D;
     lastP2: Point2D | null;
+    twoFingerMode: "undecided" | "scroll" | "zoom";
+    twoFingerStartSpan: number;
+    twoFingerTravel: number;
+    scrollVx: number;
+    scrollVy: number;
     moved: boolean;
     lastTapMs: number;
     lastTapPos: Point2D;
   }>({
     fingers: 0,
     startTime: 0,
+    lastMoveTime: 0,
     startP1: { x: 0, y: 0 },
     lastP1: { x: 0, y: 0 },
     lastP2: null,
+    twoFingerMode: "undecided",
+    twoFingerStartSpan: 0,
+    twoFingerTravel: 0,
+    scrollVx: 0,
+    scrollVy: 0,
     moved: false,
     lastTapMs: 0,
     lastTapPos: { x: 0, y: 0 },
   });
+
+  const momentumRafRef = useRef<number | null>(null);
+  const stopMomentum = () => {
+    if (momentumRafRef.current !== null) {
+      cancelAnimationFrame(momentumRafRef.current);
+      momentumRafRef.current = null;
+    }
+  };
+  useEffect(() => stopMomentum, []);
 
   const toLocal = (t: { clientX: number; clientY: number }): Point2D => {
     const rect = wrapRef.current?.getBoundingClientRect();
@@ -76,10 +98,17 @@ export function MobileTouchOverlay({
   };
 
   const onTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    stopMomentum();
     const g = gestureRef.current;
+    const now = performance.now();
     g.fingers = e.touches.length;
-    g.startTime = performance.now();
+    g.startTime = now;
+    g.lastMoveTime = now;
     g.moved = false;
+    g.twoFingerMode = "undecided";
+    g.twoFingerTravel = 0;
+    g.scrollVx = 0;
+    g.scrollVy = 0;
     const t0 = e.touches[0];
     const t1 = e.touches[1];
     if (t0) {
@@ -87,30 +116,46 @@ export function MobileTouchOverlay({
       g.lastP1 = g.startP1;
     }
     g.lastP2 = t1 ? toLocal(t1) : null;
+    g.twoFingerStartSpan =
+      g.lastP2 ? Math.hypot(g.lastP2.x - g.lastP1.x, g.lastP2.y - g.lastP1.y) : 0;
   };
 
   const onTouchMove = (e: TouchEvent<HTMLDivElement>) => {
     const g = gestureRef.current;
     const rect = wrapRef.current?.getBoundingClientRect();
     if (!rect) return;
+    const now = performance.now();
+    const dtSec = Math.max(1 / 240, (now - g.lastMoveTime) / 1000);
+    g.lastMoveTime = now;
 
     if (e.touches.length >= 2 && e.touches[0] && e.touches[1]) {
       e.preventDefault();
       const p1 = toLocal(e.touches[0]);
       const p2 = toLocal(e.touches[1]);
       if (g.lastP2) {
-        const prevDist = Math.hypot(g.lastP2.x - g.lastP1.x, g.lastP2.y - g.lastP1.y);
-        const nextDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        const distDelta = Math.abs(nextDist - prevDist);
+        const nextSpan = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const spanChangeFromStart = Math.abs(nextSpan - g.twoFingerStartSpan);
         const midDy = (p1.y + p2.y) / 2 - (g.lastP1.y + g.lastP2.y) / 2;
         const midDx = (p1.x + p2.x) / 2 - (g.lastP1.x + g.lastP2.x) / 2;
+        g.twoFingerTravel += Math.hypot(midDx, midDy);
 
-        // 显著捏合变化 → 双指缩放平移；同向平行双指滑动 → 远端滚轮
-        if (distDelta > 2.5 || viewport.scale > 1.02) {
+        // 三态锁定（借鉴 OpenScreens TouchInput+iOS.swift）：
+        // 首次明确区分「双指张合缩放」与「双指平行滚动」后锁定本次手势，避免放大后无法滚动或误跳变。
+        if (g.twoFingerMode === "undecided") {
+          if (spanChangeFromStart > 14) {
+            g.twoFingerMode = "zoom";
+          } else if (g.twoFingerTravel > 12) {
+            g.twoFingerMode = inputMode === "trackpad" ? "scroll" : "zoom";
+          }
+        }
+
+        if (g.twoFingerMode === "zoom") {
           onViewportChange(
             applyPinchStep(viewport, g.lastP1, g.lastP2, p1, p2, rect.width, rect.height),
           );
-        } else if (inputMode === "trackpad" && Math.hypot(midDx, midDy) > 1.5) {
+        } else if (g.twoFingerMode === "scroll" && Math.hypot(midDx, midDy) > 0.5) {
+          g.scrollVx = g.scrollVx * 0.4 + (midDx / dtSec) * 0.6;
+          g.scrollVy = g.scrollVy * 0.4 + (midDy / dtSec) * 0.6;
           void mouseWheel(
             deviceId,
             windowId,
@@ -120,7 +165,7 @@ export function MobileTouchOverlay({
             Math.round(midDy * 3),
           ).catch(() => undefined);
         }
-        if (Math.hypot(midDx, midDy) > 4 || distDelta > 4) {
+        if (g.twoFingerTravel > 4 || spanChangeFromStart > 4) {
           g.moved = true;
         }
       }
@@ -144,6 +189,8 @@ export function MobileTouchOverlay({
         dy,
         remoteWidth,
         remoteHeight,
+        1.6,
+        dtSec,
       );
       setCursor(next);
       void mouseMove(deviceId, windowId, Math.round(next.x), Math.round(next.y)).catch(
@@ -194,7 +241,35 @@ export function MobileTouchOverlay({
       }
     }
     if (e.touches.length < 2) {
+      if (g.twoFingerMode === "scroll" && g.moved) {
+        const momentum = ScrollMomentum.start(g.scrollVx, g.scrollVy);
+        if (momentum) {
+          let lastTs = performance.now();
+          const tick = (ts: number) => {
+            const dt = Math.max(1 / 240, (ts - lastTs) / 1000);
+            lastTs = ts;
+            const step = momentum.step(dt);
+            if (!step) {
+              momentumRafRef.current = null;
+              return;
+            }
+            if (Math.hypot(step.dx, step.dy) > 0.4) {
+              void mouseWheel(
+                deviceId,
+                windowId,
+                Math.round(cursorRef.current.x),
+                Math.round(cursorRef.current.y),
+                Math.round(step.dx * 3),
+                Math.round(step.dy * 3),
+              ).catch(() => undefined);
+            }
+            momentumRafRef.current = requestAnimationFrame(tick);
+          };
+          momentumRafRef.current = requestAnimationFrame(tick);
+        }
+      }
       g.lastP2 = null;
+      g.twoFingerMode = "undecided";
     }
   };
 

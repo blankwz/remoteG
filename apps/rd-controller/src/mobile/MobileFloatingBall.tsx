@@ -14,6 +14,8 @@ import styles from "./MobileFloatingBall.module.css";
 interface MobileFloatingBallProps {
   inputMode: MobileInputMode;
   onToggleInputMode: () => void;
+  deckOpen?: boolean;
+  onToggleDeck?: () => void;
   keyboardOpen: boolean;
   onToggleKeyboard: () => void;
   zoomScale: number;
@@ -89,6 +91,19 @@ export function MobileFloatingBall(props: MobileFloatingBallProps) {
           >
             {props.inputMode === "trackpad" ? "🖱️ 触控板模式 → 切直触" : "👆 直触模式 → 切触控板"}
           </button>
+          {props.onToggleDeck && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuBtn}
+              onClick={() => {
+                props.onToggleDeck?.();
+                setOpen(false);
+              }}
+            >
+              {props.deckOpen ? "📱 收起分屏触控底座" : "📱 打开分屏触控底座"}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
