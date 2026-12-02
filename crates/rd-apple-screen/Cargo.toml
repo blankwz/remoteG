@@ -6,6 +6,7 @@ license = "MIT"
 description = "Apple Screen Sharing (RFB 3.889 + High Performance) protocol engine for remoteG, derived from OpenScreens/rootshell-vnc (MIT)."
 
 [dependencies]
+flate2 = "1"
 serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

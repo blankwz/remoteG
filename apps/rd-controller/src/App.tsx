@@ -9,11 +9,13 @@ import { getLastDeviceId, probeDecodeCaps, setDecodeCaps } from "./api/devices";
 import { spikeConnect } from "./api/spike";
 import { Hud } from "./hud/Hud";
 import { Devices } from "./pages/Devices";
+import { AppleScreen } from "./pages/AppleScreen";
 import { Lab } from "./pages/Lab";
 import { Sandbox } from "./pages/Sandbox";
 import { Session } from "./pages/Session";
 import { Windows } from "./pages/Windows";
 import { Settings } from "./pages/Settings";
+import { deepLinkToHash, parseRdDeepLink } from "./api/deepLink";
 import type { DecodeStats } from "./video/decoder";
 import { H264Decoder } from "./video/decoder";
 import { VideoCanvas } from "./video/VideoCanvas";
@@ -27,6 +29,7 @@ import styles from "./App.module.css";
 type Route =
   | { page: "spike" }
   | { page: "devices" }
+  | { page: "apple" }
   | { page: "lab"; deviceId: string | null }
   | { page: "sandbox" }
   | { page: "windows"; deviceId: string }
@@ -43,6 +46,8 @@ function parseRoute(hash: string): Route {
   switch (parts[0]) {
     case "spike":
       return { page: "spike" };
+    case "apple-screen":
+      return { page: "apple" };
     case "lab":
       return { page: "lab", deviceId: parts[1] ?? null };
     case "sandbox":
@@ -145,6 +150,21 @@ export default function App() {
   useEffect(() => {
     const onHashChange = () => setRoute(parseRoute(window.location.hash));
     window.addEventListener("hashchange", onHashChange);
+    // 支持外部深度链接（?link=rd://... 或 ?link=vnc://...）直达对应设备或 Apple 原生屏幕共享
+    try {
+      const linkParam = new URLSearchParams(window.location.search).get("link");
+      if (linkParam) {
+        const parsed = parseRdDeepLink(linkParam);
+        if (parsed) {
+          const targetHash = deepLinkToHash(parsed);
+          if (window.location.hash !== targetHash) {
+            window.location.hash = targetHash;
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
@@ -165,6 +185,7 @@ export default function App() {
       <UpdateBanner />
       {route.page === "spike" && <SpikePage />}
       {route.page === "devices" && <Devices />}
+      {route.page === "apple" && <AppleScreen />}
       {route.page === "lab" && <Lab deviceId={route.deviceId} />}
       {route.page === "sandbox" && <Sandbox />}
       {route.page === "windows" && <Windows deviceId={route.deviceId} />}
@@ -202,6 +223,15 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
             title="方案实验室（智能寻优与自建中转）"
           >
             实验室
+          </a>
+        )}
+        {(advancedMode || active === "apple") && (
+          <a
+            className={linkClass("apple")}
+            href="#/apple-screen"
+            title="Apple 原生屏幕共享（RFB 3.889 · 免装 Agent 直连 Mac）"
+          >
+            Apple 原生
           </a>
         )}
         {(advancedMode || active === "sandbox") && (

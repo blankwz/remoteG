@@ -8,6 +8,8 @@
 //! - **全平台零系统依赖**：纯 Rust 实现，Windows / macOS / iOS / Android 均可直接编译与握手探测。
 
 pub mod apple;
+pub mod auth;
+pub mod client;
 pub mod probe;
 pub mod protocol;
 pub mod session;
@@ -16,6 +18,8 @@ pub use apple::{
     AppleDisplayInfo, AppleEncryptionInfo, AppleServerCapabilities, AppleVirtualDisplay,
     AppleVirtualDisplayMode,
 };
+pub use auth::{vnc_des_encrypt_challenge, AuthCredentials};
+pub use client::{AppleScreenClient, FrameSnapshot, SessionInfo};
 pub use probe::{probe_apple_screen_sharing, AppleScreenProbeResult};
 pub use protocol::{even_desktop_size, Encoding, ProtocolError, ProtocolVersion, SecurityType};
 pub use session::{AppleSessionState, ClientMessage, PixelFormat, ServerInit};

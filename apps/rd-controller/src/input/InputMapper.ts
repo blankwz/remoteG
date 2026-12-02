@@ -219,29 +219,72 @@ export function isReservedCombo(k: KeyInput): boolean {
 /** Ctrl+Alt+1..9（切标签保留组合）。 */
 const RESERVED_CTRL_ALT_DIGIT = /^(Digit|Numpad)[1-9]$/;
 
+/** 键盘映射模式（借鉴 OpenScreens KeyboardLayout+macOS.swift）：
+ * - `scancode`（默认）：发送物理扫描码，快捷键与游戏/远端布局 100% 一致；
+ * - `character`：非 Ctrl/Meta 快捷键的可打印字符（如 macOS Option 组合符号 `@ # { } [ ] \`）
+ *   直接按文本注入，解决跨键盘布局符号错位。
+ */
+export type KeyboardInputMode = "scancode" | "character";
+
+const KEYBOARD_MODE_KEY = "rd.input.keyboardMode";
+
+export function loadKeyboardInputMode(): KeyboardInputMode {
+  try {
+    const saved = window.localStorage.getItem(KEYBOARD_MODE_KEY);
+    if (saved === "character" || saved === "scancode") return saved;
+  } catch {
+    // ignore
+  }
+  return "scancode";
+}
+
+export function saveKeyboardInputMode(mode: KeyboardInputMode): void {
+  try {
+    window.localStorage.setItem(KEYBOARD_MODE_KEY, mode);
+  } catch {
+    // ignore
+  }
+}
+
 /** 键盘 / IME 映射器：跟踪按下集合，失焦时全部抬起防远端卡键。 */
 export class InputMapper {
   /** IME 组合中：true 时按键转发被抑制（compositionend 恢复）。 */
   composing = false;
   /** Cmd→Ctrl 映射开关（任务卡步骤 7，localStorage 持久化，视图同步）。 */
   cmdToCtrl: boolean;
+  /** 键盘映射模式：物理扫描码 vs 所见即所得字符直输。 */
+  keyboardMode: KeyboardInputMode;
 
   private readonly sink: InputSink;
   /** 已下发按下态的键：event.code → 下发扫描码（keyup 原样抬起）。 */
   private readonly pressed = new Map<string, ScanCode>();
 
-  constructor(sink: InputSink, opts: { cmdToCtrl?: boolean } = {}) {
+  constructor(
+    sink: InputSink,
+    opts: { cmdToCtrl?: boolean; keyboardMode?: KeyboardInputMode } = {},
+  ) {
     this.sink = sink;
     this.cmdToCtrl = opts.cmdToCtrl ?? true;
+    this.keyboardMode = opts.keyboardMode ?? "scancode";
   }
 
-  /** keydown：组合中忽略；保留组合交还页面；否则查表下发并记录按下态。 */
-  handleKeyDown(k: KeyInput): KeyAction {
+  /** keydown：组合中忽略；保留组合交还页面；字符模式下可打印字符直发 text_input；否则查表下发。 */
+  handleKeyDown(k: KeyInput & { key?: string }): KeyAction {
     if (this.composing || k.isComposing) {
       return "ignored";
     }
     if (isReservedCombo(k)) {
       return "reserved";
+    }
+    if (
+      this.keyboardMode === "character" &&
+      !k.ctrlKey &&
+      !k.metaKey &&
+      typeof k.key === "string" &&
+      k.key.length === 1
+    ) {
+      this.sink.text(k.key);
+      return "forwarded";
     }
     const sc = scancodeOf(mapCmdToCtrl(k.code, this.cmdToCtrl));
     if (sc === null) {
