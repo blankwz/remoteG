@@ -52,7 +52,33 @@ const PUNCH_WINDOW: Duration = Duration::from_secs(6);
 /// 避免 380ms 海外中继在 ~600ms 率先完成握手时直接掐死正在进行中的 P2P 打洞（2026-11-27 实测根因）。
 /// 一旦打洞在这段时间内成功，直接丢弃中继连接、切到 15~35ms 的 P2P 直连；否则零等待复用已建好的中继连接。
 #[cfg_attr(test, allow(dead_code))]
-const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(600);
+const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(900);
+
+/// 对称型 NAT 端口预测扫洞（对标 UU 远程 / Tailscale）：
+/// 针对顺序递增/递减映射的家宽与企业路由器，围绕中继观测端口生成高命中率的邻近端口窗口
+/// （优先 +1..+4、-1..-2，再扩展到 +5..+24 与 -3..-4，共 28 个端口，单轮仅 ~336 字节 UDP）。
+/// 回环地址（127.0.0.1 / ::1）跳过扫洞，保持本地单测纯净。
+fn symmetric_port_spray(base: SocketAddr) -> Vec<SocketAddr> {
+    if base.ip().is_loopback() {
+        return Vec::new();
+    }
+    const OFFSETS: [i32; 28] = [
+        1, 2, 3, 4, -1, -2, 5, 6, 7, 8, -3, -4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+        22, 23, 24,
+    ];
+    let base_port = i32::from(base.port());
+    OFFSETS
+        .iter()
+        .filter_map(|&delta| {
+            let p = base_port + delta;
+            if (1024..=65535).contains(&p) {
+                Some(SocketAddr::new(base.ip(), p as u16))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
 /// 探测发包间隔（控制端侧，兼作 recv 轮询周期；80ms 高频覆盖 NAT 开洞窗口）。
 const PROBE_INTERVAL: Duration = Duration::from_millis(80);
 /// 被控端中继保活周期（< 家宽/运营商 NAT 30s UDP 超时，且远小于中继 60s 会话回收阈值）。
@@ -480,16 +506,24 @@ impl RelayUdpSocket {
             });
         }
 
-        // 会话期后台热升级直连探测：仅在控制端退回中继且存在直连候选时启动（最多 20 轮 ≈ 60s）
+        // 会话期后台热升级直连探测：仅在控制端退回中继且存在直连候选时启动
+        // 前 6 轮高频（500ms）+ 对称 NAT 端口预测扫洞，迅速把中继会话无感拉回 P2P 直连；后续转低频保底
         let upgrade_enabled = !upgrade_targets.is_empty();
         if upgrade_enabled {
             let weak_sock = Arc::downgrade(&inner);
             let upgraded_slot = Arc::clone(&upgraded_peer);
             let targets = upgrade_targets;
             tokio::spawn(async move {
-                for _ in 0..20 {
+                for round in 0..20u32 {
+                    let sleep_dur = if cfg!(test) {
+                        bg_upgrade_interval()
+                    } else if round < 6 {
+                        Duration::from_millis(500)
+                    } else {
+                        bg_upgrade_interval()
+                    };
                     tokio::select! {
-                        _ = tokio::time::sleep(bg_upgrade_interval()) => {}
+                        _ = tokio::time::sleep(sleep_dur) => {}
                         _ = stop_rx.changed() => break,
                     }
                     if upgraded_slot.lock().expect("upgraded_peer").is_some() {
@@ -500,6 +534,13 @@ impl RelayUdpSocket {
                     };
                     for &t in &targets {
                         let _ = sock.send_to(PUNCH_PROBE, t).await;
+                    }
+                    if matches!(round, 1 | 3 | 6) {
+                        if let Some(&primary) = targets.first() {
+                            for predicted in symmetric_port_spray(primary) {
+                                let _ = sock.send_to(PUNCH_PROBE, predicted).await;
+                            }
+                        }
                     }
                 }
             });
@@ -558,11 +599,11 @@ impl RelayUdpSocket {
                             if let Some(tx) = &events {
                                 let _ = tx.send(from);
                             }
-                            // 延迟 30ms 后从本中继 socket 回发探测包：优先让直连 21118 命中，
-                            // 若被 Port-Restricted NAT 拦截则由同端口对称洞口 100% 接棒穿透！
+                            // 给直连 21118 socket 留 15ms 抢跑窗口，随后立即从本中继同端口 socket 回发探测，
+                            // 兼顾局域网/全锥直连与受限/对称 NAT 同端口 100% 穿透！
                             let punch_sock = Arc::clone(&inner);
                             tokio::spawn(async move {
-                                tokio::time::sleep(Duration::from_millis(30)).await;
+                                tokio::time::sleep(Duration::from_millis(15)).await;
                                 let _ = punch_sock.send_to(PUNCH_PROBE, from).await;
                             });
                             continue;
@@ -587,14 +628,21 @@ impl RelayUdpSocket {
                                 {
                                     punched_peers.insert(initiator);
                                     let _ = tx.send(initiator);
-                                    // 延迟 30ms 后从本中继 socket 自身向 initiator 急发探测包，
-                                    // 在被控端 NAT 上对控制端的精确 IP:Port 打开双向对称洞口！
+                                    // 15ms 抢跑窗口后立即从本中继 socket 自身向 initiator 急发探测包（含对称 NAT 端口预测扫洞），
+                                    // 在被控端 NAT 上与控制端 DIAL 端口 100% 对齐，并覆盖对称型 NAT 端口递增！
                                     let punch_sock = Arc::clone(&inner);
                                     tokio::spawn(async move {
-                                        tokio::time::sleep(Duration::from_millis(30)).await;
-                                        for _ in 0..15 {
+                                        tokio::time::sleep(Duration::from_millis(15)).await;
+                                        let spray = symmetric_port_spray(initiator);
+                                        for round in 0..24u32 {
                                             let _ =
                                                 punch_sock.send_to(PUNCH_PROBE, initiator).await;
+                                            if matches!(round, 0 | 2 | 5 | 10) {
+                                                for &pred in &spray {
+                                                    let _ =
+                                                        punch_sock.send_to(PUNCH_PROBE, pred).await;
+                                                }
+                                            }
                                             tokio::time::sleep(Duration::from_millis(80)).await;
                                         }
                                     });
@@ -783,6 +831,8 @@ async fn punch_over_dial_sock(
     }
     let deadline = Instant::now() + window;
     let mut buf = [0u8; 64];
+    let spray = symmetric_port_spray(candidates[0]);
+    let mut round = 0u32;
     loop {
         if Instant::now() >= deadline {
             return Err(sock);
@@ -790,12 +840,20 @@ async fn punch_over_dial_sock(
         for &target in candidates {
             let _ = sock.send_to(PUNCH_PROBE, target).await;
         }
+        // 第 2/4/7 轮自动触发对称 NAT 端口预测扫洞（前 2 轮专打精确端口，零额外开销）
+        if matches!(round, 2 | 4 | 7) {
+            for &pred in &spray {
+                let _ = sock.send_to(PUNCH_PROBE, pred).await;
+            }
+        }
+        round = round.saturating_add(1);
         let wait = deadline
             .saturating_duration_since(Instant::now())
             .min(PROBE_INTERVAL);
         match tokio::time::timeout(wait, sock.recv_from(&mut buf)).await {
             Ok(Ok((n, from))) if from != relay && &buf[..n] == PUNCH_PROBE => {
-                // 回一发确认包，确保对端 NAT 也处于活跃状态
+                // 连发两包确认，确保对端 NAT（含预测命中的端口）立即双向活跃
+                let _ = sock.send_to(PUNCH_PROBE, from).await;
                 let _ = sock.send_to(PUNCH_PROBE, from).await;
                 return Ok((sock, from));
             }

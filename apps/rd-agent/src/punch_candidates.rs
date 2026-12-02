@@ -25,24 +25,44 @@ const UPNP_LEASE_SECS: u32 = 1800;
 /// 续租间隔（租期的 1/3，连续两次续租失败映射才可能过期）。
 const UPNP_RENEW_INTERVAL: Duration = Duration::from_secs(600);
 
-/// 采集直连候选（顺序即优先级：v4 局域网 → v6 全局 → EasyTier 虚拟 IP →
-/// UPnP 外部映射），上限 [`MAX_CANDIDATES`]（超出截断）。
-/// `listen_port` 为 QUIC 监听端口；`easytier_ip` 为本机 mesh 虚拟 IP
-/// （TUN 模式；no_tun/未启用传 None）。
-pub async fn collect(listen_port: u16, easytier_ip: Option<IpAddr>) -> Vec<SocketAddr> {
-    let mut out: Vec<SocketAddr> = crate::netinfo::local_ip_addrs()
-        .into_iter()
-        .map(|ip| SocketAddr::new(ip, listen_port))
-        .collect();
+/// 判断是否为公网可路由单播 IPv6（2000::/3，全球单播，无 NAT，可免打洞直连）。
+fn is_global_unicast_v6(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xe000) == 0x2000,
+        IpAddr::V4(_) => false,
+    }
+}
 
-    if let Some(ip) = easytier_ip {
-        tracing::info!(%ip, "EasyTier 虚拟 IP 纳入直连候选");
-        out.push(SocketAddr::new(ip, listen_port));
+/// 采集直连候选（按跨网穿透胜率严格排序，避免多张局域网/虚拟网卡把公网 IPv6 与 UPnP 截断）：
+/// 1. 公网全球单播 IPv6（无 NAT，国内宽带/5G 优先毫秒级免打洞直连）
+/// 2. UPnP 路由器公网 IPv4 映射
+/// 3. EasyTier 虚拟 IP（同 mesh 直连）
+/// 4. 本机主局域网 IPv4 / 其余单播地址
+pub async fn collect(listen_port: u16, easytier_ip: Option<IpAddr>) -> Vec<SocketAddr> {
+    let local_ips = crate::netinfo::local_ip_addrs();
+    let mut global_v6: Vec<SocketAddr> = Vec::new();
+    let mut lan_v4: Vec<SocketAddr> = Vec::new();
+    let mut other: Vec<SocketAddr> = Vec::new();
+
+    for ip in local_ips {
+        let sa = SocketAddr::new(ip, listen_port);
+        if is_global_unicast_v6(&ip) {
+            global_v6.push(sa);
+        } else if ip.is_ipv4() {
+            lan_v4.push(sa);
+        } else {
+            other.push(sa);
+        }
     }
 
+    let mut out: Vec<SocketAddr> = Vec::new();
+    // 1. 最高优先级：公网 IPv6（最多取 2 个，避免临时隐私地址占满名额）
+    out.extend(global_v6.into_iter().take(2));
+
+    // 2. UPnP 公网 IPv4 映射
     if std::env::var("RD_PUNCH_UPNP").as_deref() != Ok("0") {
         if let Some(ext) = upnp_external_addr(listen_port).await {
-            tracing::info!(%ext, "UPnP 端口映射成功，纳入直连候选");
+            tracing::info!(%ext, "UPnP 端口映射成功，纳入高优先级直连候选");
             spawn_upnp_renewal(listen_port);
             out.push(ext);
         } else {
@@ -50,8 +70,18 @@ pub async fn collect(listen_port: u16, easytier_ip: Option<IpAddr>) -> Vec<Socke
         }
     }
 
+    // 3. EasyTier 虚拟 IP
+    if let Some(ip) = easytier_ip {
+        tracing::info!(%ip, "EasyTier 虚拟 IP 纳入直连候选");
+        out.push(SocketAddr::new(ip, listen_port));
+    }
+
+    // 4. 局域网 IPv4 与其余地址
+    out.extend(lan_v4);
+    out.extend(other);
+
     out.truncate(MAX_CANDIDATES);
-    tracing::info!(?out, "直连候选采集完成");
+    tracing::info!(?out, "直连候选采集完成（已按 IPv6/UPnP/Mesh/LAN 优先级排序）");
     out
 }
 

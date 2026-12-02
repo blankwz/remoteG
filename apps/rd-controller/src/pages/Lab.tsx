@@ -3076,7 +3076,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                     ) : (
                       <div className={styles.cleanFormBlock}>
                         <span className={styles.fieldCaption}>
-                          推荐使用 <strong>Iroh 全自动口令</strong>（零服务器、只粘贴一次、无需回执码）；传统 STUN 仅适合极客手工双端换码测试：
+                          零服务器点对点推荐用 <strong>Iroh 全自动口令</strong>（只粘贴一次、免回执码）。若已配自建中转，直连时底层已全自动执行「同端口打洞 + 对称 NAT 端口预测 + 公网 IPv6 直连」，无需手工换码：
                         </span>
                         <div className={styles.planFormRow}>
                           <button
@@ -3086,15 +3086,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                             onClick={() => void handleGenerateIrohTicket()}
                           >
                             {irohHostBusy ? "正在启动 Iroh 全自动节点…" : "生成 Iroh 全自动口令（推荐 · 免回执）"}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.btnGhost}
-                            disabled={p2pHostBusy}
-                            onClick={() => void handleGenerateP2pHostCode()}
-                            title="传统双端换码模式：需要两台电脑互发打洞码与回执码"
-                          >
-                            {p2pHostBusy ? "正在开启公网洞口…" : "生成本机 STUN 打洞连接码（极客双端换码）"}
                           </button>
                         </div>
 
@@ -3119,49 +3110,63 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                           </div>
                         )}
 
-                        {p2pHostInfo && (
-                          <div className={styles.tokenBox}>
+                        <details className={styles.subtleForm}>
+                          <summary className={styles.fieldCaption} style={{ cursor: "pointer" }}>
+                            极客调试：传统手动 STUN 双端换码（需互发打洞码与回执码，日常无需展开）
+                          </summary>
+                          <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
                             <div className={styles.planFormRow}>
-                              <span className={styles.planAddrText}>
-                                公网洞口：{p2pHostInfo.mappedAddr} · 配对码：{p2pHostInfo.pairCode}
-                              </span>
+                              <button
+                                type="button"
+                                className={styles.btnGhost}
+                                disabled={p2pHostBusy}
+                                onClick={() => void handleGenerateP2pHostCode()}
+                              >
+                                {p2pHostBusy ? "正在开启公网洞口…" : "生成本机 STUN 打洞连接码"}
+                              </button>
+                            </div>
+
+                            {p2pHostInfo && (
+                              <div className={styles.tokenBox}>
+                                <div className={styles.planFormRow}>
+                                  <span className={styles.planAddrText}>
+                                    公网洞口：{p2pHostInfo.mappedAddr} · 配对码：{p2pHostInfo.pairCode}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={styles.btn}
+                                    onClick={() => {
+                                      void copyTextSafe(p2pHostInfo.token);
+                                      showToast("打洞码已复制，发给控制端电脑即可");
+                                    }}
+                                  >
+                                    复制连接码
+                                  </button>
+                                </div>
+                                <code className={styles.tokenCode}>{p2pHostInfo.token}</code>
+                              </div>
+                            )}
+
+                            <div className={styles.planFormRow}>
+                              <input
+                                type="text"
+                                className={styles.textInput}
+                                value={p2pReceiptInput}
+                                onChange={(e) => setP2pReceiptInput(e.currentTarget.value)}
+                                placeholder="粘贴对方发来的 rd-punch:// 回执码"
+                                aria-label="粘贴控制端回执码协助双向开洞"
+                              />
                               <button
                                 type="button"
                                 className={styles.btn}
-                                onClick={() => {
-                                  void copyTextSafe(p2pHostInfo.token);
-                                  showToast("打洞码已复制，发给控制端电脑即可");
-                                }}
+                                disabled={p2pPunchingPeer || !p2pReceiptInput.trim()}
+                                onClick={() => void handleHostAssistPunch()}
                               >
-                                复制连接码
+                                {p2pPunchingPeer ? "发送中…" : "协助开洞"}
                               </button>
                             </div>
-                            <code className={styles.tokenCode}>{p2pHostInfo.token}</code>
                           </div>
-                        )}
-
-                        <div className={styles.subDivider} />
-                        <span className={styles.fieldCaption}>
-                          如果对方提示需要双向开洞，把对方发来的 <code>rd-punch://</code> 回执码粘贴到这里：
-                        </span>
-                        <div className={styles.planFormRow}>
-                          <input
-                            type="text"
-                            className={styles.textInput}
-                            value={p2pReceiptInput}
-                            onChange={(e) => setP2pReceiptInput(e.currentTarget.value)}
-                            placeholder="粘贴对方发来的 rd-punch:// 回执码"
-                            aria-label="粘贴控制端回执码协助双向开洞"
-                          />
-                          <button
-                            type="button"
-                            className={styles.btn}
-                            disabled={p2pPunchingPeer || !p2pReceiptInput.trim()}
-                            onClick={() => void handleHostAssistPunch()}
-                          >
-                            {p2pPunchingPeer ? "发送中…" : "协助开洞"}
-                          </button>
-                        </div>
+                        </details>
                       </div>
                     )}
 
