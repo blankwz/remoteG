@@ -9,7 +9,7 @@ export interface SshDeployRequest {
   user: string;
   keyPath: string;
   relayPort: number;
-  mode: "udp" | "docker";
+  mode: "udp" | "docker" | "easytier";
   domain: string;
 }
 

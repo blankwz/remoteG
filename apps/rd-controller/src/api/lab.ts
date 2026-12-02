@@ -395,3 +395,66 @@ export function labExportDiagnosticLog(): Promise<string> {
 export function labScanMeshPeers(): Promise<MeshPeerItemDto[]> {
   return call("lab_scan_mesh_peers", {});
 }
+
+export interface RouteSpeedtestReqDto {
+  deviceId?: string | null;
+  targetAddr?: string | null;
+  relayAddr?: string | null;
+  easytierAddr?: string | null;
+  schemes?: string[];
+  pingCount?: number;
+  burstMb?: number;
+  includeVideoProbe?: boolean;
+}
+
+export interface RouteSpeedtestItemDto {
+  scheme: string;
+  label: string;
+  ok: boolean;
+  skipped: boolean;
+  actualPath: string;
+  error: string | null;
+  hostName: string | null;
+  hostVersion: string | null;
+  quicConnectMs: number | null;
+  helloMs: number | null;
+  rttMinMs: number | null;
+  rttP50Ms: number | null;
+  rttP95Ms: number | null;
+  rttMaxMs: number | null;
+  jitterMs: number | null;
+  throughputMbps: number | null;
+  burstMs: number | null;
+  burstBytes: number;
+  quicRttMs: number | null;
+  cwndKb: number | null;
+  sentPkts: number;
+  lostPkts: number;
+  lossPct: number;
+  currentMtu: number;
+  openWindowMs: number | null;
+  firstIdrMs: number | null;
+  firstIdrKb: number | null;
+  videoFps: number | null;
+  videoKbps: number | null;
+  videoFrames: number;
+  agentSpeedtestSupported: boolean;
+  score: number;
+  steps: string[];
+}
+
+export interface RouteSpeedtestReportDto {
+  timestamp: string;
+  targetSummary: string;
+  bestScheme: string | null;
+  bestLabel: string | null;
+  summaryVerdict: string;
+  items: RouteSpeedtestItemDto[];
+  logText: string;
+}
+
+export function labRunRouteSpeedtest(
+  req: RouteSpeedtestReqDto,
+): Promise<RouteSpeedtestReportDto> {
+  return call("lab_run_route_speedtest", { req });
+}

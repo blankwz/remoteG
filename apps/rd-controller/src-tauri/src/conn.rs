@@ -117,9 +117,13 @@ impl DecodeCaps {
 
 /// 构造 Hello 消息（`decode_caps` 由前端启动探测后上报）。
 pub fn hello_msg(caps: DecodeCaps, device_name: &str) -> envelope::Msg {
-    let (decode_caps, supports_444) = caps.to_codecs();
-    // T-027：fec-shards 视频路径请求开关（默认关，RD_MEDIA_FEC=1 开启）
     let media_fec = std::env::var("RD_MEDIA_FEC").as_deref() == Ok("1");
+    hello_msg_with_fec(caps, device_name, media_fec)
+}
+
+/// 构造 Hello 消息（显式指定 `media_fec`：海外高延迟/中转链路自动启用 RS-FEC 抗丢包）。
+pub fn hello_msg_with_fec(caps: DecodeCaps, device_name: &str, media_fec: bool) -> envelope::Msg {
+    let (decode_caps, supports_444) = caps.to_codecs();
     envelope::Msg::Hello(Hello {
         proto_ver: PROTO_VER,
         device_name: device_name.into(),
@@ -703,65 +707,93 @@ impl DeviceConn {
             active_route = format!("{path:?} ({relay_addr})");
             Arc::new(conn)
         } else {
-            match connect(sock, identity, expected).await {
-                Ok(c) => {
-                    active_route = if sock.ip().is_loopback() {
+            // Happy Eyeballs 错峰并发竞速（对标 Tailscale / RustDesk / Parsec）：
+            // - t = 0ms：立即并发尝试主地址直连（限 2.5s 快速超时，杜绝不可达 IP 干等 20s）+ EasyTier 转发地址；
+            // - t = 350ms：若直连尚未胜出且配置了中继与已知指纹，不等直连超时，直接并发拉起中继+UDP打洞竞速；
+            // - 任意路径率先完成 QUIC 握手即立刻胜出，取消其余慢路径！
+            let mut set: tokio::task::JoinSet<anyhow::Result<(String, Conn)>> =
+                tokio::task::JoinSet::new();
+
+            // 1) 主地址直连（t=0ms，2.5s 超时）
+            {
+                let id = identity.clone();
+                set.spawn(async move {
+                    let c = tokio::time::timeout(
+                        Duration::from_millis(2500),
+                        connect(sock, &id, expected),
+                    )
+                    .await
+                    .map_err(|_| anyhow::anyhow!("直连 {sock} 超时（2.5s）"))??;
+                    let tag = if sock.ip().is_loopback() {
                         format!("loopback ({sock})")
                     } else if sock.ip().to_string().starts_with("100.") {
                         format!("tailscale ({sock})")
                     } else {
                         format!("direct ({sock})")
                     };
+                    Ok((tag, c))
+                });
+            }
+
+            // 2) EasyTier 转发地址并发快试（t=0ms，2.5s 超时）
+            for extra in extra_addrs {
+                let id = identity.clone();
+                set.spawn(async move {
+                    let c = tokio::time::timeout(
+                        Duration::from_millis(2500),
+                        connect(extra, &id, expected),
+                    )
+                    .await
+                    .map_err(|_| anyhow::anyhow!("EasyTier {extra} 超时（2.5s）"))??;
+                    Ok((format!("easytier-mesh ({extra})"), c))
+                });
+            }
+
+            // 3) 错峰 350ms 后并发拉起原生中继 + UDP 打洞竞速（直连若为局域网 <50ms 早已胜出，不会触发中继）
+            if let Some(relay_raw) = relay.as_deref().filter(|s| !s.trim().is_empty())
+                && let Some(target_fp) = expected
+            {
+                let relay_owned = relay_raw.to_string();
+                let id = identity.clone();
+                set.spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(350)).await;
+                    let relay_addr = resolve_relay_socket(&relay_owned)
+                        .await
+                        .context("中继地址无效")?;
+                    tracing::info!(%relay_addr, "直连 350ms 未就绪，并发拉起中继/打洞竞速");
+                    let (path, c) =
+                        rd_transport::connect_via_relay_punch(relay_addr, target_fp, &id, expected)
+                            .await
+                            .context("经中继连接失败（被控端不在线或中继不可达）")?;
+                    Ok((format!("{path:?} ({relay_addr})"), c))
+                });
+            }
+
+            let mut last_err: Option<anyhow::Error> = None;
+            let mut winner: Option<(String, Conn)> = None;
+            while let Some(res) = set.join_next().await {
+                match res {
+                    Ok(Ok(win)) => {
+                        winner = Some(win);
+                        set.abort_all();
+                        break;
+                    }
+                    Ok(Err(e)) => {
+                        tracing::debug!("并发建连候选失败: {e:#}");
+                        last_err = Some(e);
+                    }
+                    Err(e) => {
+                        tracing::debug!("并发建连任务异常: {e}");
+                    }
+                }
+            }
+            match winner {
+                Some((tag, c)) => {
+                    active_route = tag;
                     Arc::new(c)
                 }
-                // 直连失败 → 原生中继回退（T-032）：DIAL 按指纹寻人，
-                // E2E 加密/配对校验与直连完全一致，中继只见密文。
-                // 回退内含打洞竞速（T-034）：中继路径与打洞直连谁先握手完成用谁，
-                // RD_PUNCH=0 关闭打洞只走中继
-                Err(direct_err) => {
-                    // EasyTier 转发候选（T-043，no_tun 组网）：本机回环入口
-                    // （127.0.0.1:转发端口 → mesh → 对端虚拟 IP:rd 端口）。回环
-                    // 连接失败立即返回，逐个快试代价低；任一命中即用。
-                    let mut extra_err = None;
-                    let mut conn_opt: Option<Arc<Conn>> = None;
-                    for extra in &extra_addrs {
-                        match connect(*extra, identity, expected).await {
-                            Ok(c) => {
-                                tracing::info!(%extra, "EasyTier 转发地址连接成功");
-                                active_route = format!("easytier-mesh ({extra})");
-                                conn_opt = Some(Arc::new(c));
-                                break;
-                            }
-                            Err(e) => {
-                                tracing::debug!(addr = %extra, err = %e, "转发地址连接失败");
-                                extra_err = Some(e);
-                            }
-                        }
-                    }
-                    if let Some(conn) = conn_opt {
-                        conn
-                    } else {
-                        let direct_err = extra_err.unwrap_or(direct_err);
-                        let Some(relay_raw) = relay.as_deref().filter(|s| !s.trim().is_empty())
-                        else {
-                            return Err(direct_err);
-                        };
-                        let Some(target_fp) = expected else {
-                            // 首次配对没有已知指纹（DIAL 按指纹寻人），首连必须直连
-                            return Err(direct_err);
-                        };
-                        let relay_addr = resolve_relay_socket(relay_raw)
-                            .await
-                            .context("中继地址无效")?;
-                        tracing::info!(%relay_addr, "直连失败，回退原生中继（含打洞竞速）");
-                        let (path, conn) = rd_transport::connect_via_relay_punch(
-                            relay_addr, target_fp, identity, expected,
-                        )
-                        .await
-                        .context("经中继连接失败（被控端不在线或中继不可达）")?;
-                        active_route = format!("{path:?} ({relay_addr})");
-                        Arc::new(conn)
-                    }
+                None => {
+                    return Err(last_err.unwrap_or_else(|| anyhow::anyhow!("所有连接路径均失败")));
                 }
             }
         };
@@ -794,6 +826,25 @@ impl DeviceConn {
             peer = %peer_fp.short_hex(),
             "device connected"
         );
+        // 海外高丢包抗抖动模式（2026-11-27 跨网实测优化）：
+        // 局域网直连继续走零开销 QUIC Stream（4K@144Hz）；
+        // 当检测到高延迟链路（RTT >= 120ms）或中转路径（Relay / Tailscale DERP），
+        // 且未显式设置 RD_MEDIA_FEC=0 时，自动开启 QUIC Datagram + RS-FEC 抗丢包通道，
+        // 消除 10%+ 跨境丢包导致的 360ms×2 队头阻塞卡顿。
+        let rtt_ms = conn.rtt().as_millis();
+        let route_lc = active_route.to_ascii_lowercase();
+        let is_high_rtt_or_relay =
+            rtt_ms >= 120 || route_lc.contains("relay") || route_lc.contains("tailscale");
+        let fec_disabled_by_env = std::env::var("RD_MEDIA_FEC").as_deref() == Ok("0");
+        let effective_fec = media_fec || (is_high_rtt_or_relay && !fec_disabled_by_env);
+        if effective_fec && !media_fec {
+            tracing::info!(
+                device = device_id,
+                rtt_ms,
+                route = %active_route,
+                "检测到海外/高延迟中转链路，自动启用 RS-FEC 抗丢包抗抖动模式"
+            );
+        }
         let device = Self::build(
             device_id,
             sock,
@@ -801,7 +852,7 @@ impl DeviceConn {
             ctrl_tx,
             ctrl_rx,
             peer_fp,
-            media_fec,
+            effective_fec,
         );
         *device.inner.route_tag.lock().expect("route_tag") = active_route;
         // T-027：已请求 fec-shards → 拉起视频泵（握手后远端才开始发分片）
@@ -849,10 +900,11 @@ impl DeviceConn {
         Arc::new(Self { inner, conn })
     }
 
-    /// Hello 握手：发 Hello（含解码能力）并等待 HelloAck / Error。
+    /// Hello 握手：发 Hello（含解码能力与自动 FEC 协商）并等待 HelloAck / Error。
     pub async fn handshake(&self, caps: DecodeCaps) -> Result<HelloAck, HandshakeError> {
+        let want_fec = self.inner.media_fec.load(Ordering::SeqCst);
         let resp = self
-            .rpc(hello_msg(caps, &host_display_name()))
+            .rpc(hello_msg_with_fec(caps, &host_display_name(), want_fec))
             .await
             .map_err(handshake_error_from_transport)?;
         let ack = classify_hello_reply(resp)?;

@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDismiss } from "../ui/useDismiss";
-import { loadAdvancedMode } from "../ui/advancedMode";
+import { loadAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
 import {
   DEFAULT_PICTURE_SETTINGS,
   loadPictureSettings,
@@ -33,10 +33,12 @@ import {
   IconGauge,
   IconInfo,
   IconKeyboard,
+  IconLab,
   IconLock,
   IconMessage,
   IconMore,
   IconRecord,
+  IconSidebar,
 } from "../ui/Icon";
 import styles from "./FloatingToolbar.module.css";
 import {
@@ -103,6 +105,28 @@ interface Props {
   vdisplayError: string | null;
   /** 虚拟屏换档 request（非法档位 Agent 回 Error{60}，页面层 catch 提示）。 */
   onDisplayWidth: (w: number) => void;
+  /** 是否处于沉浸式全屏悬浮胶囊模式（对标 RustDesk/Parsec 极简顶部胶囊）。 */
+  fullscreen?: boolean;
+  /** 当前显示模式（全屏胶囊一键切换 适应/1:1 用）。 */
+  fitMode?: "FIT" | "SCALE" | "NATIVE";
+  /** 全屏胶囊一键切换 适应 ↔ 1:1 原始像素。 */
+  onToggleFitNative?: () => void;
+  /** 打开/收起窗口与终端侧栏抽屉。 */
+  onToggleSidebar?: () => void;
+  /** 打开方案实验室极客抽屉（仅高级模式下在更多菜单展示）。 */
+  onOpenLab?: () => void;
+  /** 一键断开连接。 */
+  onDisconnect?: () => void;
+  /** 全屏胶囊是否已钉住常显。 */
+  pinned?: boolean;
+  /** 切换全屏胶囊钉住/自动隐藏。 */
+  onTogglePin?: () => void;
+  /** 设备名（全屏胶囊状态区展示）。 */
+  deviceName?: string | null;
+  /** 实时延迟 ms（全屏胶囊状态区展示）。 */
+  rttMs?: number | null;
+  /** 弹出面板显隐通知（全屏胶囊在面板打开期间禁止自动收起）。 */
+  onPanelOpenChange?: (open: boolean) => void;
 }
 
 export function FloatingToolbar(props: Props) {
@@ -110,7 +134,12 @@ export function FloatingToolbar(props: Props) {
   const [expanded, setExpanded] = useState(true);
   const [panel, setPanel] = useState<"none" | "phrases" | "vkeys" | "more" | "picture">("none");
   const [picture, setPicture] = useState<PictureSettings>(() => loadPictureSettings());
+  const [advancedMode, setAdvancedMode] = useState<boolean>(() => loadAdvancedMode());
   useEffect(() => subscribePictureSettings(setPicture), []);
+  useEffect(() => subscribeAdvancedMode(setAdvancedMode), []);
+  useEffect(() => {
+    props.onPanelOpenChange?.(panel !== "none");
+  }, [panel, props.onPanelOpenChange]);
   /** 弹出面板锚点：触发按钮打开瞬间的视口矩形——面板 fixed 定位在按钮
    * 上方（§5.11 手测：absolute 锚 toolbarRow 向下弹出视口被视频层遮、向上
    * 弹被祖先 overflow 裁剪，唯 fixed 视口层无裁剪）。 */
@@ -137,7 +166,7 @@ export function FloatingToolbar(props: Props) {
     { trap: true, extraRefs: [panelRef] },
   );
 
-  if (!expanded) {
+  if (!expanded && !props.fullscreen) {
     return (
       <button
         type="button"
@@ -152,100 +181,213 @@ export function FloatingToolbar(props: Props) {
     );
   }
 
+  const isFs = Boolean(props.fullscreen);
+  const rttLevel =
+    props.rttMs === null || props.rttMs === undefined
+      ? "good"
+      : props.rttMs < 50
+        ? "good"
+        : props.rttMs < 150
+          ? "fair"
+          : "poor";
+
   return (
-    <div className={styles.bar} ref={rootRef}>
-      {/* 画质是视频流专属控制；终端标签无远端画面，随 windowActions 收口
-        （R17：与只看/截屏/录屏同款"不亮假可用性"，漏网自纠） */}
-      {props.windowActions && (
+    <div className={isFs ? `${styles.bar} ${styles.barFs}` : styles.bar} ref={rootRef}>
+      {isFs ? (
         <>
-          <label className={styles.qualityWrap} title="画质：自动=智能自适应；弱网选流畅">
-            <IconGauge size={15} className={styles.qualityIcon} />
-            <select
-              className={styles.select}
-              value={props.quality}
-              onChange={(e) => props.onQualityChange(e.target.value as Quality)}
-            >
-              {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
-                <option key={q} value={q}>
-                  {QUALITY_LABEL[q]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={styles.fsMeta} title="当前远程设备与实时延迟">
+            <span className={styles.fsDevice}>{props.deviceName ?? "远程桌面"}</span>
+            {props.rttMs !== null && props.rttMs !== undefined && (
+              <span className={styles.fsRtt} data-level={rttLevel}>
+                <span className={styles.fsDot} aria-hidden="true" />
+                {props.rttMs}ms
+              </span>
+            )}
+          </div>
+          <Sep />
+          {props.onToggleSidebar && (
+            <ToolBtn
+              icon={<IconSidebar size={15} />}
+              label="窗口"
+              title="切换显示器、单窗口或打开原生终端"
+              onClick={props.onToggleSidebar}
+            />
+          )}
+          {props.windowActions && (
+            <>
+              <label className={styles.qualityWrap} title="画质：自动=智能自适应；弱网选流畅">
+                <IconGauge size={14} className={styles.qualityIcon} />
+                <select
+                  className={styles.select}
+                  value={props.quality}
+                  onChange={(e) => props.onQualityChange(e.target.value as Quality)}
+                >
+                  {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
+                    <option key={q} value={q}>
+                      {QUALITY_LABEL[q]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {props.onToggleFitNative && (
+                <ToolBtn
+                  icon={<IconExpand size={15} />}
+                  label={props.fitMode === "NATIVE" ? "1:1" : "适应"}
+                  title="一键切换等比适应屏 ↔ 1:1 原始像素"
+                  active={props.fitMode === "NATIVE"}
+                  onClick={props.onToggleFitNative}
+                />
+              )}
+              <ToolBtn
+                icon={<IconCamera size={15} />}
+                label="截屏"
+                title="保存当前远程画面到下载文件夹（Ctrl+Shift+S）"
+                onClick={props.onScreenshot}
+              />
+            </>
+          )}
           <ToolBtn
-            icon={<IconGauge size={16} />}
-            label="色彩"
-            title="画面锐化与色彩调节（原色 / 文字锐利 / 鲜艳通透 / 护眼暖色）"
-            active={panel === "picture" || picture.preset !== "natural"}
-            ariaExpanded={panel === "picture"}
+            icon={<IconFolder size={15} />}
+            label="文件"
+            title="文件传输：发送文件到远端或取回远端文件"
+            onClick={props.onFiles}
+          />
+          <ToolBtn
+            icon={<IconMore size={15} />}
+            label="更多"
+            title="色彩、只看、录屏、剪贴板、锁屏、安全键、常用语、虚拟按键、隐私屏、画面信息"
+            active={panel === "more" || panel === "picture"}
+            ariaExpanded={panel === "more"}
             ariaHaspopup="menu"
-            onClick={(e) => openPanel(e, "picture")}
+            onClick={(e) => openPanel(e, "more")}
           />
           <Sep />
+          {props.onTogglePin && (
+            <button
+              type="button"
+              className={props.pinned ? `${styles.fsIconBtn} ${styles.fsIconBtnOn}` : styles.fsIconBtn}
+              title={props.pinned ? "取消固定（移开鼠标自动隐藏）" : "固定工具栏常显"}
+              aria-pressed={props.pinned}
+              onClick={props.onTogglePin}
+            >
+              📌
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.fsExitBtn}
+            title="退出全屏，恢复窗口模式（Ctrl+Shift+F）"
+            onClick={props.onFullscreen}
+          >
+            退出全屏
+          </button>
+          {props.onDisconnect && (
+            <button
+              type="button"
+              className={styles.fsDisconnectBtn}
+              title="断开与该设备的连接"
+              onClick={props.onDisconnect}
+            >
+              断开
+            </button>
+          )}
         </>
-      )}
-      {props.windowActions && (
+      ) : (
         <>
+          {/* 画质是视频流专属控制；终端标签无远端画面，随 windowActions 收口
+            （R17：与只看/截屏/录屏同款"不亮假可用性"，漏网自纠） */}
+          {props.windowActions && (
+            <>
+              <label className={styles.qualityWrap} title="画质：自动=智能自适应；弱网选流畅">
+                <IconGauge size={15} className={styles.qualityIcon} />
+                <select
+                  className={styles.select}
+                  value={props.quality}
+                  onChange={(e) => props.onQualityChange(e.target.value as Quality)}
+                >
+                  {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
+                    <option key={q} value={q}>
+                      {QUALITY_LABEL[q]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <ToolBtn
+                icon={<IconGauge size={16} />}
+                label="色彩"
+                title="画面锐化与色彩调节（原色 / 文字锐利 / 鲜艳通透 / 护眼暖色）"
+                active={panel === "picture" || picture.preset !== "natural"}
+                ariaExpanded={panel === "picture"}
+                ariaHaspopup="menu"
+                onClick={(e) => openPanel(e, "picture")}
+              />
+              <Sep />
+            </>
+          )}
+          {props.windowActions && (
+            <>
+              <ToolBtn
+                icon={<IconEye size={16} />}
+                label="只看"
+                title="只看不控：键鼠不发给远端（Ctrl+Shift+V），即时生效，再点一次恢复"
+                active={props.viewOnly}
+                onClick={props.onToggleViewOnly}
+              />
+              <ToolBtn
+                icon={<IconCamera size={16} />}
+                label="截屏"
+                title="保存当前远程画面到下载文件夹（Ctrl+Shift+S）"
+                onClick={props.onScreenshot}
+              />
+              <ToolBtn
+                icon={<IconRecord size={16} className={props.recordingOn ? styles.recOn : undefined} />}
+                label={props.recordingOn ? "停止" : "录屏"}
+                title={props.recordingOn ? "停止录制（存到下载文件夹）" : "录制远程画面（存到下载文件夹）"}
+                active={props.recordingOn}
+                onClick={props.onRecordToggle}
+              />
+            </>
+          )}
           <ToolBtn
-            icon={<IconEye size={16} />}
-            label="只看"
-            title="只看不控：键鼠不发给远端（Ctrl+Shift+V），即时生效，再点一次恢复"
-            active={props.viewOnly}
-            onClick={props.onToggleViewOnly}
+            icon={<IconFolder size={16} />}
+            label="文件"
+            title="文件传输：发送文件到远端或取回远端文件"
+            onClick={props.onFiles}
           />
           <ToolBtn
-            icon={<IconCamera size={16} />}
-            label="截屏"
-            title="保存当前远程画面到下载文件夹（Ctrl+Shift+S）"
-            onClick={props.onScreenshot}
+            icon={<IconLock size={16} />}
+            label="锁屏"
+            title="远端锁屏（Ctrl+Shift+L，3 秒内再点确认）"
+            disabled={props.inputLocked}
+            onClick={props.onLockScreen}
           />
           <ToolBtn
-            icon={<IconRecord size={16} className={props.recordingOn ? styles.recOn : undefined} />}
-            label={props.recordingOn ? "停止" : "录屏"}
-            title={props.recordingOn ? "停止录制（存到下载文件夹）" : "录制远程画面（存到下载文件夹）"}
-            active={props.recordingOn}
-            onClick={props.onRecordToggle}
+            icon={<IconKeyboard size={16} />}
+            label="安全键"
+            title="向远端发送 Ctrl+Alt+Del（远端卡死时呼出系统安全界面/任务管理器）"
+            disabled={props.inputLocked}
+            onClick={props.onCtrlAltDel}
           />
+          <Sep />
+          <ToolBtn
+            icon={<IconMore size={16} />}
+            label="更多"
+            title="常用语、虚拟按键、剪贴板、隐私屏、全屏"
+            active={panel === "more"}
+            ariaExpanded={panel === "more"}
+            ariaHaspopup="menu"
+            onClick={(e) => openPanel(e, "more")}
+          />
+          <button
+            type="button"
+            className={styles.collapse}
+            title="收起工具栏"
+            onClick={() => setExpanded(false)}
+          >
+            <IconChevronUp size={14} />
+          </button>
         </>
       )}
-      <ToolBtn
-        icon={<IconFolder size={16} />}
-        label="文件"
-        title="文件传输：发送文件到远端或取回远端文件"
-        onClick={props.onFiles}
-      />
-      <ToolBtn
-        icon={<IconLock size={16} />}
-        label="锁屏"
-        title="远端锁屏（Ctrl+Shift+L，3 秒内再点确认）"
-        disabled={props.inputLocked}
-        onClick={props.onLockScreen}
-      />
-      <ToolBtn
-        icon={<IconKeyboard size={16} />}
-        label="安全键"
-        title="向远端发送 Ctrl+Alt+Del（远端卡死时呼出系统安全界面/任务管理器）"
-        disabled={props.inputLocked}
-        onClick={props.onCtrlAltDel}
-      />
-      <Sep />
-      <ToolBtn
-        icon={<IconMore size={16} />}
-        label="更多"
-        title="常用语、虚拟按键、剪贴板、隐私屏、全屏"
-        active={panel === "more"}
-        ariaExpanded={panel === "more"}
-        ariaHaspopup="menu"
-        onClick={(e) => openPanel(e, "more")}
-      />
-      <button
-        type="button"
-        className={styles.collapse}
-        title="收起工具栏"
-        onClick={() => setExpanded(false)}
-      >
-        <IconChevronUp size={14} />
-      </button>
       {panel === "phrases" &&
         createPortal(
           <PhrasesPanel
@@ -289,6 +431,8 @@ export function FloatingToolbar(props: Props) {
             anchor={anchor}
             panelRef={panelRef}
             {...props}
+            advancedMode={advancedMode}
+            onPicture={() => setPanel("picture")}
             onPhrases={() => setPanel("phrases")}
             onVkeys={() => setPanel("vkeys")}
             onClose={() => setPanel("none")}
@@ -342,19 +486,30 @@ function Sep() {
 }
 
 // ── 更多菜单 ──
-/** 面板 fixed 锚定（§5.11 手测修复）：弹在触发按钮**上方**（bottom = 视口高
- * − 按钮顶 + 8px 间距），右缘对齐按钮右缘；上方空间不足时面板内部滚动
- * （maxHeight = 按钮顶 − 24）——fixed 视口层无裁剪、不产生页面滚动条。
- * anchor 缺省（理论不可达）回退 CSS absolute 原位。 */
+/** 面板 fixed 锚定：自动判断工具栏在视口上半区还是下半区——
+ * 位于顶部（anchor.top < 视口一半）时向按钮**下方**展开（彻底修复此前在顶部栏点击「色彩/更多/常用语」
+ * 被挤压到 56px 窄条无法操作的问题）；位于底部时向上方展开，始终视口内可滚动无裁剪。 */
 function panelStyle(anchor: DOMRect | null): React.CSSProperties {
   if (anchor === null) {
     return {};
   }
+  const vh = window.innerHeight || 800;
+  const vw = window.innerWidth || 1280;
+  const right = Math.max(8, vw - anchor.right);
+  if (anchor.top < vh / 2) {
+    return {
+      position: "fixed",
+      top: anchor.bottom + 8,
+      right,
+      maxHeight: Math.max(180, vh - anchor.bottom - 24),
+      overflowY: "auto",
+    };
+  }
   return {
     position: "fixed",
-    bottom: window.innerHeight - anchor.top + 8,
-    right: window.innerWidth - anchor.right,
-    maxHeight: anchor.top - 24,
+    bottom: vh - anchor.top + 8,
+    right,
+    maxHeight: Math.max(180, anchor.top - 24),
     overflowY: "auto",
   };
 }
@@ -363,11 +518,14 @@ function MorePanel(
   props: Props & {
     anchor: DOMRect | null;
     panelRef: React.Ref<HTMLDivElement | null>;
+    advancedMode: boolean;
+    onPicture: () => void;
     onPhrases: () => void;
     onVkeys: () => void;
     onClose: () => void;
   },
 ) {
+  const isFs = Boolean(props.fullscreen);
   const items: Array<{
     key: string;
     icon: React.ReactNode;
@@ -377,6 +535,53 @@ function MorePanel(
     disabled?: boolean;
     on: () => void;
   }> = [
+    ...(isFs && props.windowActions
+      ? [
+          {
+            key: "picture",
+            icon: <IconGauge size={15} />,
+            label: "色彩与锐化",
+            hint: "原色 / 文字锐利 / 鲜艳通透 / 护眼暖色",
+            on: props.onPicture,
+          },
+          {
+            key: "viewOnly",
+            icon: <IconEye size={15} />,
+            label: props.viewOnly ? "恢复控制" : "只看模式",
+            hint: "键鼠停发 · Ctrl+Shift+V",
+            active: props.viewOnly,
+            on: props.onToggleViewOnly,
+          },
+          {
+            key: "record",
+            icon: <IconRecord size={15} className={props.recordingOn ? styles.recOn : undefined} />,
+            label: props.recordingOn ? "停止录屏" : "开始录屏",
+            hint: "保存到下载文件夹",
+            active: props.recordingOn,
+            on: props.onRecordToggle,
+          },
+        ]
+      : []),
+    ...(isFs
+      ? [
+          {
+            key: "lock",
+            icon: <IconLock size={15} />,
+            label: "远端锁屏",
+            hint: props.inputLocked ? "只看中：恢复控制后可用" : "Ctrl+Shift+L（3秒内再点确认）",
+            disabled: props.inputLocked,
+            on: props.onLockScreen,
+          },
+          {
+            key: "cad",
+            icon: <IconKeyboard size={15} />,
+            label: "安全键 / 任务管理器",
+            hint: props.inputLocked ? "只看中：恢复控制后可用" : "Ctrl+Alt+Del / Ctrl+Shift+Esc",
+            disabled: props.inputLocked,
+            on: props.onCtrlAltDel,
+          },
+        ]
+      : []),
     {
       key: "phrases",
       icon: <IconMessage size={15} />,
@@ -428,11 +633,22 @@ function MorePanel(
       active: props.hudVisible,
       on: props.onToggleHud,
     },
+    ...(props.advancedMode && props.onOpenLab
+      ? [
+          {
+            key: "lab",
+            icon: <IconLab size={15} />,
+            label: "极客实验室",
+            hint: "高级模式 · 热调码率/选路/FEC/弱网模拟",
+            on: props.onOpenLab,
+          },
+        ]
+      : []),
     {
       key: "fullscreen",
       icon: <IconExpand size={15} />,
-      label: "全屏",
-      hint: "全屏切换",
+      label: isFs ? "退出全屏" : "全屏",
+      hint: "全屏切换 · Ctrl+Shift+F",
       on: props.onFullscreen,
     },
     {

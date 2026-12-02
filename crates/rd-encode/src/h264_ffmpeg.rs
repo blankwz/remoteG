@@ -650,6 +650,12 @@ pub(crate) fn codec_option_candidates(codec_name: &str) -> Vec<Vec<(&'static str
         "h264_mf" | "hevc_mf" => vec![
             vec![
                 ("rate_control", "cbr"),
+                ("quality", "85"),
+                ("scenario", "display_remoting"),
+                ("hw_encoding", "true"),
+            ],
+            vec![
+                ("rate_control", "cbr"),
                 ("scenario", "display_remoting"),
                 ("hw_encoding", "true"),
             ],

@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RD Geek Lab · 实验室与 P2P 方案全链路架构图</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-alt: #1c2128;
+    --line: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --p2p: #f0883e;
+    --relay: #58a6ff;
+    --mesh: #3fb950;
+    --lab: #bc8cff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    padding: 24px 20px 56px;
+  }
+  .wrap { max-width: 1700px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px;
+  }
+  h1 { font-size: 23px; font-weight: 700; letter-spacing: .4px; }
+  h1 .sub { font-size: 13px; font-weight: 400; color: var(--text-dim); margin-left: 10px; }
+  .meta {
+    font-size: 12.5px; color: var(--text-dim); margin: 8px 0 14px; line-height: 1.8;
+  }
+  .meta b { color: var(--text); font-weight: 600; }
+
+  .toolbar {
+    display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center;
+  }
+  .legend {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); border-radius: 20px;
+    padding: 5px 14px; font-size: 12.5px; cursor: pointer; user-select: none;
+    background: var(--panel); transition: opacity .15s, border-color .15s;
+  }
+  .legend:hover { border-color: #58a6ff88; }
+  .legend .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .legend.off { opacity: .35; }
+  .btn-reset {
+    margin-left: auto;
+    border: 1px solid var(--line); border-radius: 16px;
+    background: var(--panel); color: var(--text);
+    padding: 5px 13px; font-size: 12px; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .btn-reset:hover { border-color: var(--relay); background: var(--panel-alt); }
+  .hint { font-size: 12px; color: var(--text-dim); }
+
+  .diagram-frame {
+    border: 1px solid var(--line); border-radius: 12px;
+    background: linear-gradient(180deg, #10151c, #0d1117);
+    overflow: auto; position: relative;
+  }
+  svg { display: block; width: 100%; height: auto; min-width: 1120px; }
+
+  /* SVG 节点与边 */
+  .node { cursor: pointer; transition: opacity .15s; }
+  .node rect.box {
+    fill: var(--panel); stroke: var(--line); stroke-width: 1.3; rx: 10;
+    transition: stroke .15s, filter .15s;
+  }
+  .node.dim { opacity: .18; }
+  .node.lit rect.box { stroke-width: 2.2; filter: drop-shadow(0 0 8px rgba(88,166,255,.28)); }
+  .node-tag { font-size: 10px; font-weight: 700; letter-spacing: .8px; }
+  .node-title { font-size: 13.5px; font-weight: 600; fill: var(--text); }
+  .node-sub { font-size: 10.5px; fill: var(--text-dim); }
+
+  .edge { fill: none; stroke-width: 2; transition: opacity .15s, stroke-width .15s; }
+  .edge.dim { opacity: .08 !important; }
+  .edge.lit { stroke-width: 3.2; }
+  .edge-label {
+    font-size: 10.5px; fill: var(--text-dim);
+    paint-order: stroke; stroke: #0d1117; stroke-width: 4.5px; stroke-linejoin: round;
+    pointer-events: none; transition: opacity .15s, fill .15s;
+  }
+  .edge-label.lit { fill: var(--text); font-weight: 600; }
+  .edge-label.dim { opacity: .1; }
+
+  .flow-p2p { stroke: var(--p2p); }
+  .flow-relay { stroke: var(--relay); }
+  .flow-mesh { stroke: var(--mesh); stroke-dasharray: 7 5; }
+  .flow-lab { stroke: var(--lab); stroke-dasharray: 2 4; }
+
+  .zone-label { font-size: 12px; font-weight: 700; fill: var(--text-dim); letter-spacing: 3px; }
+  .zone-bg { fill: #ffffff03; stroke: #ffffff12; stroke-dasharray: 4 6; rx: 12; }
+  .track-bg { fill: #ffffff02; stroke: #ffffff0e; stroke-dasharray: 3 5; rx: 10; }
+  .track-title { font-size: 11px; font-weight: 600; fill: var(--text-dim); letter-spacing: 1px; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 60;
+    max-width: 380px; background: #1c2128; border: 1px solid #444c56;
+    border-radius: 9px; padding: 11px 14px; font-size: 12px; line-height: 1.75;
+    color: var(--text); box-shadow: 0 8px 28px rgba(0,0,0,.68); display: none;
+  }
+  #tooltip b { color: #79c0ff; }
+  #tooltip code {
+    background: #0d1117; border: 1px solid var(--line); border-radius: 4px;
+    padding: 0 5px; font-size: 11px; color: #ffa657;
+  }
+
+  .foot {
+    margin-top: 18px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; font-size: 12.5px; line-height: 1.85; color: var(--text-dim);
+  }
+  .card h3 { font-size: 13.5px; color: var(--text); margin-bottom: 6px; }
+  .card code {
+    background: #0d1117; border: 1px solid var(--line); padding: 1px 6px;
+    border-radius: 5px; font-size: 11px; color: #ffa657;
+  }
+  .card ul { padding-left: 16px; }
+  .card li { margin-bottom: 3px; }
+  .badge {
+    display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600;
+    margin-right: 4px;
+  }
+  .b-p2p { background: rgba(240,136,62,.16); color: var(--p2p); }
+  .b-relay { background: rgba(88,166,255,.16); color: var(--relay); }
+  .b-mesh { background: rgba(63,185,80,.16); color: var(--mesh); }
+  .b-lab { background: rgba(188,140,255,.16); color: var(--lab); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🧪 RD Geek Lab · 实验室与 P2P 方案全链路架构图 <span class="sub">Zero-Server STUN P2P / rd-relay Punch / Mesh / Sandbox</span></h1>
+  </header>
+  <div class="meta">
+    基于源码实证绘制：<b>实验室（Lab.tsx + commands/lab.rs）</b>收口五大连接场景与四大极客工具，底层并行驱动 <b>双轨 P2P 穿透</b>（左轨：零服务器公共 STUN + <code>rd-p2p://</code> 双向开洞；中轨：自建 <code>rd-relay</code> REG2/DIAL 协调打洞 + 2s 宽限期零开销中继兜底）与 <b>右轨组网/沙盒</b>（EasyTier Mesh / CF Workers WSS / Switchboard / Netem+RS-FEC 离线沙盒），最终全部汇入 <b>双向指纹钉扎 + SPAKE2 + 4K@144Hz QUIC</b> 统一底座。
+  </div>
+
+  <div class="toolbar">
+    <span class="legend" data-flow="p2p"><span class="dot" style="background:var(--p2p)"></span>P2P 打洞 / 直连流（实线）</span>
+    <span class="legend" data-flow="relay"><span class="dot" style="background:var(--relay)"></span>中继协调 / 信令流（实线）</span>
+    <span class="legend" data-flow="mesh"><span class="dot" style="background:var(--mesh)"></span>组网 / 轻量兜底 / 部署（虚线）</span>
+    <span class="legend" data-flow="lab"><span class="dot" style="background:var(--lab)"></span>实验室测速 / 沙盒 / 遥测（点线）</span>
+    <span class="hint">｜悬停节点 = 高亮全链路 · 点击图例 = 过滤流向 · Ctrl+滚轮 = 缩放</span>
+    <button type="button" class="btn-reset" id="btn-reset-zoom">重置视图</button>
+  </div>
+
+  <div class="diagram-frame">
+    <svg id="graph" viewBox="0 0 1660 1210" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr-p2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--p2p)"/>
+        </marker>
+        <marker id="arr-relay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--relay)"/>
+        </marker>
+        <marker id="arr-mesh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--mesh)"/>
+        </marker>
+        <marker id="arr-lab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--lab)"/>
+        </marker>
+      </defs>
+
+      <!-- ==================== 四层泳道背景 ==================== -->
+      <!-- 泳道 1：实验室前端 UI -->
+      <rect class="zone-bg" x="16" y="16" width="1628" height="192"/>
+      <text class="zone-label" x="38" y="112" text-anchor="middle" transform="rotate(-90 38 112)">① 实验室前端</text>
+
+      <!-- 泳道 2：控制端编排与双轨 P2P 引擎 -->
+      <rect class="zone-bg" x="16" y="232" width="1628" height="388"/>
+      <text class="zone-label" x="38" y="426" text-anchor="middle" transform="rotate(-90 38 426)">② 控制端引擎层</text>
+
+      <!-- 泳道 2 内三轨分区 -->
+      <rect class="track-bg" x="72" y="246" width="482" height="360"/>
+      <text class="track-title" x="86" y="264">轨 A · 零服务器 STUN P2P 打洞</text>
+
+      <rect class="track-bg" x="568" y="246" width="526" height="360"/>
+      <text class="track-title" x="582" y="264">轨 B · 自建 rd-relay 协调打洞 + 兜底</text>
+
+      <rect class="track-bg" x="1108" y="246" width="520" height="360"/>
+      <text class="track-title" x="1122" y="264">轨 C · Mesh / 隧道 / Switchboard 沙盒</text>
+
+      <!-- 泳道 3：外部基础设施 / 协调节点 -->
+      <rect class="zone-bg" x="16" y="646" width="1628" height="202"/>
+      <text class="zone-label" x="38" y="747" text-anchor="middle" transform="rotate(-90 38 747)">③ 公网协调层</text>
+
+      <!-- 泳道 4：被控端 rd-agent & 安全媒体底座 -->
+      <rect class="zone-bg" x="16" y="874" width="1628" height="320"/>
+      <text class="zone-label" x="38" y="1034" text-anchor="middle" transform="rotate(-90 38 1034)">④ 被控端与底座</text>
+
+      <!-- ==================== 连线层（先画边，再画节点压盖） ==================== -->
+      <g id="edges">
+        <!-- 1. Lab 前端 → 轨 A (NAT 体检 / P2P 打洞) -->
+        <path class="edge flow-lab" data-flow="lab" data-from="n-lab-guides" data-to="n-nat-diag"
+              d="M 180 182 L 180 278" marker-end="url(#arr-lab)"/>
+        <text class="edge-label" data-flow="lab" data-from="n-lab-guides" data-to="n-nat-diag" x="190" y="228">NAT 体检</text>
+
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-lab-guides" data-to="n-p2p-fast"
+              d="M 320 182 C 320 226, 412 224, 412 278" marker-end="url(#arr-p2p)"/>
+        <text class="edge-label" data-flow="p2p" data-from="n-lab-guides" data-to="n-p2p-fast" x="384" y="228">粘贴 rd-p2p://</text>
+
+        <!-- 2. Lab 前端 → 轨 B (9位ID / 中继) -->
+        <path class="edge flow-relay" data-flow="relay" data-from="n-lab-guides" data-to="n-relay-dial"
+              d="M 390 182 C 390 222, 678 206, 678 278" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="n-lab-guides" data-to="n-relay-dial" x="502" y="218">9位ID / 指纹拨号</text>
+
+        <!-- 3. 节点池 → 公共 STUN / 自建中继 SSH 部署 -->
+        <path class="edge flow-lab" data-flow="lab" data-from="n-lab-pool" data-to="n-stun-pool"
+              d="M 556 182 L 556 626 C 556 648, 360 638, 360 680" marker-end="url(#arr-lab)"/>
+        <text class="edge-label" data-flow="lab" data-from="n-lab-pool" data-to="n-stun-pool" x="458" y="636">STUN 测速导流</text>
+
+        <path class="edge flow-mesh" data-flow="mesh" data-from="n-lab-pool" data-to="n-rd-relay"
+              d="M 780 182 C 780 220, 1094 208, 1094 252 L 1094 618 C 1094 646, 840 638, 840 680" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="n-lab-pool" data-to="n-rd-relay" x="936" y="636">SSH 一键部署 systemd</text>
+
+        <!-- 4. 线路测速 → Switchboard / Mesh -->
+        <path class="edge flow-lab" data-flow="lab" data-from="n-lab-speed" data-to="n-mesh-ctrl"
+              d="M 1030 182 C 1030 226, 1212 224, 1212 278" marker-end="url(#arr-lab)"/>
+        <text class="edge-label" data-flow="lab" data-from="n-lab-speed" data-to="n-mesh-ctrl" x="1096" y="228">多方案真实探针</text>
+
+        <path class="edge flow-lab" data-flow="lab" data-from="n-lab-speed" data-to="n-switchboard"
+              d="M 1110 182 C 1150 222, 1435 216, 1455 278" marker-end="url(#arr-lab)"/>
+        <text class="edge-label" data-flow="lab" data-from="n-lab-speed" data-to="n-switchboard" x="1312" y="220">Plan 选路编排</text>
+
+        <!-- 5. 画质调优台 → 离线沙盒 -->
+        <path class="edge flow-lab" data-flow="lab" data-from="n-lab-tuning" data-to="n-sandbox"
+              d="M 1584 182 C 1624 210, 1624 416, 1584 458" marker-end="url(#arr-lab)"/>
+        <text class="edge-label" data-flow="lab" data-from="n-lab-tuning" data-to="n-sandbox" x="1528" y="424">Netem / A-B 对决</text>
+
+        <!-- 6. 轨 A 内部：NAT 体检 → STUN 池；Phase1 → Phase2 -->
+        <path class="edge flow-lab" data-flow="lab" data-from="n-nat-diag" data-to="n-stun-pool"
+              d="M 122 396 C 102 470, 102 606, 148 680" marker-end="url(#arr-lab)"/>
+        <text class="edge-label" data-flow="lab" data-from="n-nat-diag" data-to="n-stun-pool" x="114" y="636">双服映射比对</text>
+
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-p2p-fast" data-to="n-p2p-pump"
+              d="M 426 396 L 426 458" marker-end="url(#arr-p2p)"/>
+        <text class="edge-label" data-flow="p2p" data-from="n-p2p-fast" data-to="n-p2p-pump" x="438" y="432">2.2s 未通进 Phase2</text>
+
+        <!-- 轨 A：裸 UDP 脉冲泵 ↔ 公共 STUN 池 -->
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-p2p-pump" data-to="n-stun-pool"
+              d="M 248 590 L 248 680" marker-end="url(#arr-p2p)"/>
+        <text class="edge-label" data-flow="p2p" data-from="n-p2p-pump" data-to="n-stun-pool" x="260" y="636">取控制端映射 + 保活</text>
+
+        <!-- 轨 A：裸 UDP 脉冲泵 → 被控端 STUN 洞口 (双向 RDPUNCH1 + 同端口 QUIC) -->
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-p2p-pump" data-to="n-agent-p2p"
+              d="M 464 590 L 464 832 C 464 870, 360 868, 360 906" marker-end="url(#arr-p2p)"/>
+        <text class="edge-label" data-flow="p2p" data-from="n-p2p-pump" data-to="n-agent-p2p" x="342" y="856">RDPUNCH1 + 同端口 QUIC</text>
+
+        <!-- 7. 轨 B 内部：DIAL & TUN 绕行 → 竞速模块 -->
+        <path class="edge flow-relay" data-flow="relay" data-from="n-relay-dial" data-to="n-relay-race"
+              d="M 690 396 L 690 458" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="n-relay-dial" data-to="n-relay-race" x="702" y="432">DIAL_ACK 候选列表</text>
+
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-tun-bypass" data-to="n-relay-race"
+              d="M 956 396 L 956 458" marker-end="url(#arr-p2p)"/>
+        <text class="edge-label" data-flow="p2p" data-from="n-tun-bypass" data-to="n-relay-race" x="968" y="432">物理网卡直绑</text>
+
+        <!-- 轨 B：竞速模块 ↔ 自建 rd-relay -->
+        <path class="edge flow-relay" data-flow="relay" data-from="n-relay-race" data-to="n-rd-relay"
+              d="M 656 590 L 656 680" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="n-relay-race" data-to="n-rd-relay" x="606" y="636">兜底 [tag][QUIC]</text>
+
+        <!-- 轨 B：同端口打洞 / 候选直连 → 被控端 -->
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-relay-race" data-to="n-agent-cand"
+              d="M 910 590 C 920 726, 916 838, 790 906" marker-end="url(#arr-p2p)"/>
+        <text class="edge-label" data-flow="p2p" data-from="n-relay-race" data-to="n-agent-cand" x="854" y="858">同端口 P2P / 候选直连</text>
+
+        <!-- 8. 轨 C：Mesh & 隧道 → 公网 Mesh / CF Workers -->
+        <path class="edge flow-mesh" data-flow="mesh" data-from="n-mesh-ctrl" data-to="n-mesh-net"
+              d="M 1180 396 C 1106 474, 1106 596, 1106 680" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="n-mesh-ctrl" data-to="n-mesh-net" x="1120" y="636">EasyTier 10.126.x</text>
+
+        <path class="edge flow-mesh" data-flow="mesh" data-from="n-mesh-ctrl" data-to="n-ws-tunnel"
+              d="M 1314 396 C 1344 432, 1622 424, 1622 574 C 1622 642, 1528 656, 1480 680" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="n-mesh-ctrl" data-to="n-ws-tunnel" x="1508" y="636">WSS / frp / DERP</text>
+
+        <path class="edge flow-lab" data-flow="lab" data-from="n-switchboard" data-to="n-sandbox"
+              d="M 1482 396 L 1482 458" marker-end="url(#arr-lab)"/>
+        <text class="edge-label" data-flow="lab" data-from="n-switchboard" data-to="n-sandbox" x="1492" y="432">caps 协商</text>
+
+        <!-- 9. 公网协调层 ↔ 被控端 rd-agent -->
+        <!-- STUN 池 ↔ 被控端 STUN 洞口 -->
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-agent-p2p" data-to="n-stun-pool"
+              d="M 216 906 L 216 824" marker-end="url(#arr-p2p)"/>
+        <text class="edge-label" data-flow="p2p" data-from="n-agent-p2p" data-to="n-stun-pool" x="226" y="866">10s STUN 保活</text>
+
+        <!-- 被控端候选采集 → 自建 rd-relay (REG2) -->
+        <path class="edge flow-relay" data-flow="relay" data-from="n-agent-cand" data-to="n-rd-relay"
+              d="M 618 906 L 618 824" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="n-agent-cand" data-to="n-rd-relay" x="556" y="866">REG2 签名注册 15s</text>
+
+        <!-- 自建 rd-relay → 被控端 (PUNCH_NOTIFY) -->
+        <path class="edge flow-relay" data-flow="relay" data-from="n-rd-relay" data-to="n-agent-cand"
+              d="M 718 824 L 718 906" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="n-rd-relay" data-to="n-agent-cand" x="728" y="866">PUNCH_NOTIFY</text>
+
+        <!-- Mesh 网 → Agent EasyTier -->
+        <path class="edge flow-mesh" data-flow="mesh" data-from="n-mesh-net" data-to="n-agent-et"
+              d="M 1080 824 L 1080 906" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="n-mesh-net" data-to="n-agent-et" x="1090" y="866">Mesh 虚拟 IP 互通</text>
+
+        <!-- Agent EasyTier 虚拟 IP 注入候选采集 -->
+        <path class="edge flow-mesh" data-flow="mesh" data-from="n-agent-et" data-to="n-agent-cand"
+              d="M 902 974 L 858 974" marker-end="url(#arr-mesh)"/>
+
+        <!-- CF Workers WSS / frp → Agent -->
+        <path class="edge flow-mesh" data-flow="mesh" data-from="n-ws-tunnel" data-to="n-agent-et"
+              d="M 1396 824 C 1396 868, 1218 866, 1184 906" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="n-ws-tunnel" data-to="n-agent-et" x="1312" y="866">/agent WSS 隧道</text>
+
+        <!-- 10. 所有被控端入口汇入统一安全媒体底座 -->
+        <path class="edge flow-p2p" data-flow="p2p" data-from="n-agent-p2p" data-to="n-sec-base"
+              d="M 266 1040 L 266 1084" marker-end="url(#arr-p2p)"/>
+        <path class="edge flow-relay" data-flow="relay" data-from="n-agent-cand" data-to="n-sec-base"
+              d="M 670 1040 L 670 1084" marker-end="url(#arr-relay)"/>
+        <path class="edge flow-mesh" data-flow="mesh" data-from="n-agent-et" data-to="n-sec-base"
+              d="M 1072 1040 L 1072 1084" marker-end="url(#arr-mesh)"/>
+        <path class="edge flow-lab" data-flow="lab" data-from="n-agent-codec" data-to="n-sec-base"
+              d="M 1446 1040 L 1446 1084" marker-end="url(#arr-lab)"/>
+      </g>
+
+      <!-- ==================== 节点层 ==================== -->
+      <g id="nodes">
+        <!-- 泳道 1：实验室前端 -->
+        <g class="node" id="n-lab-guides" data-tip="<b>五大连接方式实战向导</b><br>源码：<code>apps/rd-controller/src/pages/Lab.tsx</code>、<code>lab/schemes.ts</code><br>收口 5 大方案家族（10 种模式）：① 局域网直连（QUIC / Apple 原生 5900）② 零服务器 STUN P2P 打洞 ③ 自建中转 9 位 ID ④ EasyTier / Tailscale / ZeroTier 虚拟组网 ⑤ CF Workers / frp / DERP 轻量穿透。首次连接未信任设备自动弹出内联 6 位配对码。">
+          <rect class="box" x="86" y="42" width="340" height="140"/>
+          <text class="node-tag" x="104" y="66" fill="var(--p2p)">LAB UI · 5 SCHEME FAMILIES</text>
+          <text class="node-title" x="104" y="92">五大连接方式分步向导</text>
+          <text class="node-sub" x="104" y="118">LAN直连 · STUN P2P · 自建中转9位ID</text>
+          <text class="node-sub" x="104" y="140">EasyTier虚拟组网 · CF Workers/frp/DERP</text>
+          <text class="node-sub" x="104" y="162">Lab.tsx · schemes.ts · 内联6位配对闭环</text>
+        </g>
+
+        <g class="node" id="n-lab-pool" data-tip="<b>共用节点池 &amp; SSH 一键部署</b><br>源码：<code>Lab.tsx</code>、<code>commands/relay_deploy.rs</code><br>支持拉取/测速公共 STUN 与 EasyTier 节点并智能导流到对应向导；内置图形化 SSH 一键部署自建 <code>rd-relay</code>（流式原子上传 Linux 二进制或源码编译 + systemd 守护 + 防火墙放行 + 自动回填中继地址）。">
+          <rect class="box" x="468" y="42" width="340" height="140"/>
+          <text class="node-tag" x="486" y="66" fill="var(--mesh)">LAB UI · SERVERS &amp; DEPLOY</text>
+          <text class="node-title" x="486" y="92">共用节点池 &amp; SSH 一键部署</text>
+          <text class="node-sub" x="486" y="118">lab_fetch_public_nodes · lab_probe_node</text>
+          <text class="node-sub" x="486" y="140">deploy_relay_ssh（原子上传 + systemd）</text>
+          <text class="node-sub" x="486" y="162">STUN/EasyTier 节点按类型智能导流</text>
+        </g>
+
+        <g class="node" id="n-lab-speed" data-tip="<b>线路测速 &amp; 智能寻优</b><br>源码：<code>RouteSpeedtestPanel.tsx</code>、<code>lab_probe_target_plan</code><br>按目标设备特征自动推导多方案集合（直连 / Tailscale / ZeroTier / 自建中转 / CF Workers），逐方案真实探测 RTT、抖动、丢包与对端指纹，自动推荐最优路径并保存常用站点。">
+          <rect class="box" x="850" y="42" width="340" height="140"/>
+          <text class="node-tag" x="868" y="66" fill="var(--lab)">LAB UI · SPEEDTEST</text>
+          <text class="node-title" x="868" y="92">线路测速 &amp; 智能寻优</text>
+          <text class="node-sub" x="868" y="118">lab_probe_target_plan 多轮真实探测</text>
+          <text class="node-sub" x="868" y="140">实测 min/avg/max RTT · 抖动 · 丢包率</text>
+          <text class="node-sub" x="868" y="162">buildSmartStarterPlans · 常用站点收藏</text>
+        </g>
+
+        <g class="node" id="n-lab-tuning" data-tip="<b>画质调优台 &amp; A/B 基准对决</b><br>源码：<code>GeekTuningDeck.tsx</code>、<code>lab_apply_tuning</code>、<code>lab_run_ab_bench</code><br>实时热调码率（最高 ≥200Mbps）、帧率（上限 144fps）、硬编/4:4:4、QOI 静止精修时间与预算、拥塞控制（BBR/Cubic）、RS-FEC 冗余比例，并可触发 A/B 方案对比与全路由跑分。">
+          <rect class="box" x="1232" y="42" width="368" height="140"/>
+          <text class="node-tag" x="1250" y="66" fill="var(--lab)">LAB UI · GEEK TUNING DECK</text>
+          <text class="node-title" x="1250" y="92">画质调优 &amp; A/B 基准对决</text>
+          <text class="node-sub" x="1250" y="118">lab_apply_tuning · lab_apply_transport</text>
+          <text class="node-sub" x="1250" y="140">BBR/Cubic · RS-FEC 5~100% · 4K@144Hz</text>
+          <text class="node-sub" x="1250" y="162">lab_run_ab_bench · lab_benchmark_all_routes</text>
+        </g>
+
+        <!-- 泳道 2：轨 A（零服务器 STUN P2P） -->
+        <g class="node" id="n-nat-diag" data-tip="<b>双 STUN NAT 体检</b><br>源码：<code>commands/lab.rs :: lab_diagnose_nat</code><br>绑定同一本地 UDP 端口依次向两个公共 STUN 发送 Binding 请求，对比 <code>mappedA == mappedB</code>：一致判 <code>cone</code>（圆锥型，易打洞）；不同判 <code>symmetric</code>（对称型，推荐 EasyTier/中转）；全无响应判 <code>blocked</code>。">
+          <rect class="box" x="86" y="278" width="214" height="118"/>
+          <text class="node-tag" x="102" y="300" fill="var(--lab)">STUN DIAGNOSIS</text>
+          <text class="node-title" x="102" y="324">双 STUN NAT 体检</text>
+          <text class="node-sub" x="102" y="348">同端口测双服 mappedA/B</text>
+          <text class="node-sub" x="102" y="370">判定 Cone / Symmetric</text>
+        </g>
+
+        <g class="node" id="n-p2p-fast" data-tip="<b>Phase 1：免开洞候选快拨</b><br>源码：<code>commands/lab.rs :: lab_p2p_connect_token</code><br>解码 <code>rd-p2p://</code> Base64 口令（含被控端公网映射、LAN/v6/UPnP 候选、6 位配对码、32B 指纹），使用临时端口并发快拨（超时 2.2s），同局域网/公网 IPv6/UPnP/全圆锥 NAT 直接秒连，不污染专用打洞 socket。">
+          <rect class="box" x="314" y="278" width="226" height="118"/>
+          <text class="node-tag" x="330" y="300" fill="var(--p2p)">P2P · PHASE 1</text>
+          <text class="node-title" x="330" y="324">候选并发快拨 (2.2s)</text>
+          <text class="node-sub" x="330" y="348">解码 rd-p2p:// 口令载荷</text>
+          <text class="node-sub" x="330" y="370">LAN / IPv6 / UPnP / 全圆锥</text>
+        </g>
+
+        <g class="node" id="n-p2p-pump" data-tip="<b>Phase 2：裸 UDP 脉冲泵 &amp; 同端口单次 QUIC</b><br>源码：<code>commands/lab.rs :: P2pCtrlPunchSlot</code>、<code>spawn_ctrl_raw_punch_pump</code><br>创建纯净裸 UDP socket，双 STUN 获取控制端映射并生成 <code>rd-punch://IP:Port</code> 回执码；后台持续发射 <code>RDPUNCH1</code> 保活并守候对端脉冲；一旦收到被控端开洞包，干净停泵并移交<b>同一 socket</b> 调用 <code>rd_transport::connect_socket</code> 完成 QUIC 握手（6s 超时）。">
+          <rect class="box" x="86" y="458" width="454" height="132"/>
+          <text class="node-tag" x="104" y="482" fill="var(--p2p)">P2P · PHASE 2 · SAME-PORT QUIC</text>
+          <text class="node-title" x="104" y="508">纯净裸 UDP 脉冲泵 &amp; 同端口单次 QUIC 握手</text>
+          <text class="node-sub" x="104" y="534">生成 rd-punch:// 回执码 · 后台持续发 RDPUNCH1 守候对端回包</text>
+          <text class="node-sub" x="104" y="556">收到被控端脉冲 → 停泵移交同一 socket → connect_socket (6s)</text>
+          <text class="node-sub" x="104" y="576">双端对称 NAT 自动告警并引导切 EasyTier 虚拟组网</text>
+        </g>
+
+        <!-- 泳道 2：轨 B（自建中转协调打洞） -->
+        <g class="node" id="n-relay-dial" data-tip="<b>9 位 ID 查址 &amp; DIAL 握手</b><br>源码：<code>crates/rd-relay/src/lib.rs</code>、<code>crates/rd-transport/src/relay.rs</code><br>控制端支持输入 RustDesk 风格 9 位数字 ID（<code>TYPE_LOOKUP_ID=7</code>）解析出 32B 指纹；随后发送 <code>TYPE_DIAL=3</code>（每 500ms 重试，15s 超时），中继返回 <code>DIAL_ACK</code>（含 8B 会话 tag + 被控端公网映射 + 候选列表）。">
+          <rect class="box" x="582" y="278" width="234" height="118"/>
+          <text class="node-tag" x="598" y="300" fill="var(--relay)">RELAY SIGNALING</text>
+          <text class="node-title" x="598" y="324">9位ID 查址 &amp; DIAL</text>
+          <text class="node-sub" x="598" y="348">LOOKUP_ID(7) → 32B 指纹</text>
+          <text class="node-sub" x="598" y="370">DIAL(3) · 500ms重试/15s超时</text>
+        </g>
+
+        <g class="node" id="n-tun-bypass" data-tip="<b>代理虚拟 TUN 绕行绑定</b><br>源码：<code>crates/rd-transport/src/relay.rs :: bind_udp_bypassing_tun</code><br>检测本机是否存在 Clash / Mihomo / sing-box 等代理 TUN 网卡（<code>198.18.0.0/15</code> 或 tun/meta/clash 关键字）；若目标为公网 IPv4，优先绑定物理网卡 IPv4 直出，防止 UDP 被代理劫持导致 REG_ACK 丢包或映射成机场出口 IP。">
+          <rect class="box" x="832" y="278" width="248" height="118"/>
+          <text class="node-tag" x="848" y="300" fill="var(--p2p)">ANTI-HIJACK SOCKET</text>
+          <text class="node-title" x="848" y="324">代理 TUN 绕行直绑</text>
+          <text class="node-sub" x="848" y="348">识别 198.18.0.0/15 / Clash</text>
+          <text class="node-sub" x="848" y="370">优先绑定物理网卡 IPv4 出包</text>
+        </g>
+
+        <g class="node" id="n-relay-race" data-tip="<b>同端口对称打洞竞速 + 零开销中继兜底</b><br>源码：<code>crates/rd-transport/src/relay.rs :: connect_via_relay_punch</code><br>1) 用完成 DIAL 的同一 UDP socket 每 80ms 向被控端公网映射发 <code>RDPUNCH1</code>（2s 黄金宽限期）；<br>2) 并发 <code>race_extra_candidates</code> 竞速 LAN/IPv6/EasyTier/UPnP 候选；<br>3) 任一直连命中即返回 <code>ConnPath::Direct</code>；均未命中则零额外 DIAL 开销，直接复用同一 <code>sock + tag</code> 切 <code>RelayUdpSocket</code> 中继 QUIC！">
+          <rect class="box" x="582" y="458" width="498" height="132"/>
+          <text class="node-tag" x="600" y="482" fill="var(--relay)">T-034 / T-035 · RACE &amp; FALLBACK</text>
+          <text class="node-title" x="600" y="508">同端口打洞竞速 (2s 宽限) + 零开销中继兜底</text>
+          <text class="node-sub" x="600" y="534">punch_over_dial_sock (80ms 脉冲) ∥ race_extra_candidates 竞速</text>
+          <text class="node-sub" x="600" y="556">命中 → DirectUdpSocket P2P 直连（15~35ms）</text>
+          <text class="node-sub" x="600" y="576">未命中 → 零开销复用 DIAL sock + tag 切 RelayUdpSocket</text>
+        </g>
+
+        <!-- 泳道 2：轨 C（Mesh / Switchboard / 离线沙盒） -->
+        <g class="node" id="n-mesh-ctrl" data-tip="<b>Mesh 组网 &amp; 轻量隧道适配</b><br>源码：<code>apps/rd-controller/src/api/devices.ts</code>、<code>crates/rd-transport/src/relay_ws.rs</code><br>支持 EasyTier 一键安装、免重启热启动组网口令房间与在线成员扫描（<code>lab_scan_mesh_peers</code>）；WS 中继通过 <code>parse_relay_endpoint</code> 将 <code>https://</code> 转为 WSS 虚拟 UDP socket，适配 Cloudflare Workers 与反向代理。">
+          <rect class="box" x="1122" y="278" width="230" height="118"/>
+          <text class="node-tag" x="1138" y="300" fill="var(--mesh)">MESH &amp; WS ADAPTER</text>
+          <text class="node-title" x="1138" y="324">组网与 WSS 适配</text>
+          <text class="node-sub" x="1138" y="348">EasyTier 热组网 / 成员扫描</text>
+          <text class="node-sub" x="1138" y="370">relay_ws.rs QUIC-over-WSS</text>
+        </g>
+
+        <g class="node" id="n-switchboard" data-tip="<b>Switchboard 6 阶段契约与 Plan 执行器</b><br>源码：<code>crates/rd-switch/src/lib.rs</code>、<code>switchboard/spec/00-总览与设计原则.md</code><br>定义 S1 Discovery → S2 Punch → S3 Relay → S4 Transport → S5 MediaAdapt → S6 Codec 六阶段端口契约；<code>plan_dial</code> 解析 TOML 连接计划并做 caps 能力交集协商与统一 <code>StageStats</code> 遥测。">
+          <rect class="box" x="1368" y="278" width="246" height="118"/>
+          <text class="node-tag" x="1384" y="300" fill="var(--lab)">SWITCHBOARD SPEC</text>
+          <text class="node-title" x="1384" y="324">Plan 执行器 &amp; 6阶段契约</text>
+          <text class="node-sub" x="1384" y="348">rd-switch :: plan_dial (TOML)</text>
+          <text class="node-sub" x="1384" y="370">S1发现→S2打洞→S3中继→S6编码</text>
+        </g>
+
+        <g class="node" id="n-sandbox" data-tip="<b>离线真协议栈沙盒（无需第二台电脑）</b><br>源码：<code>commands/lab.rs :: lab_start_sandbox</code>、<code>crates/rd-transport/src/netem.rs</code><br>生成动态标尺测试帧 → 真实 H.264 编码 + <code>TileRefiner</code> QOI 静止精修 → 真实 Netem 弱网模拟（延迟/抖动/突发丢包/限速）→ RS-FEC 恢复判定 → 输出 PSNR、文字保真度与 A/B 评分。">
+          <rect class="box" x="1122" y="458" width="492" height="132"/>
+          <text class="node-tag" x="1140" y="482" fill="var(--lab)">OFFLINE REAL-STACK SANDBOX</text>
+          <text class="node-title" x="1140" y="508">离线真协议栈沙盒（编码 · Netem · RS-FEC）</text>
+          <text class="node-sub" x="1140" y="534">Ruler 测试帧 → H.264 硬/软编 + TileRefiner QOI 静止无损</text>
+          <text class="node-sub" x="1140" y="556">Netem 弱网注入（延迟/抖动/突发丢包）→ RS-FEC 恢复统计</text>
+          <text class="node-sub" x="1140" y="576">实测 PSNR(dB) / 文字保真度 / P99 帧时延 → 驱动 A/B 胜负判定</text>
+        </g>
+
+        <!-- 泳道 3：公网协调层 -->
+        <g class="node" id="n-stun-pool" data-tip="<b>公共 STUN 节点池（零服务器）</b><br>源码：<code>commands/lab.rs :: lab_diagnose_nat / lab_p2p_host_open</code><br>内置国内低延迟公共 STUN：<code>stun.miwifi.com:3478</code>、<code>stun.chat.bilibili.com:3478</code>、<code>stun.hitv.com:3478</code>、<code>stun.cloudflare.com:3478</code>。仅用于反射公网 IP:Port 与维持 NAT 洞口，不转发任何业务流量。">
+          <rect class="box" x="86" y="680" width="350" height="144"/>
+          <text class="node-tag" x="104" y="704" fill="var(--p2p)">PUBLIC STUN · ZERO SERVER</text>
+          <text class="node-title" x="104" y="730">公共 STUN 节点池</text>
+          <text class="node-sub" x="104" y="756">stun.miwifi.com:3478 · bilibili:3478</text>
+          <text class="node-sub" x="104" y="778">stun.hitv.com:3478 · cloudflare:3478</text>
+          <text class="node-sub" x="104" y="800">仅反射公网 IP:Port · 零流量中转成本</text>
+        </g>
+
+        <g class="node" id="n-rd-relay" data-tip="<b>自建 rd-relay 原生中继服务器</b><br>源码：<code>crates/rd-relay/src/lib.rs</code><br>默认 UDP <code>:21118</code>；最大 512 并发会话（单 IP 上限 16 防塞满），空闲 60s 回收；支持 <code>REG2</code> Ed25519 指纹持有证明（防抢注）、9 位 ID 查询、<code>PUNCH_NOTIFY</code> 协调打洞；数据面只按 8B tag 转发密文，永不解密。">
+          <rect class="box" x="492" y="680" width="406" height="144"/>
+          <text class="node-tag" x="510" y="704" fill="var(--relay)">SELF-HOSTED · UDP :21118</text>
+          <text class="node-title" x="510" y="730">自建 rd-relay 中继协调器</text>
+          <text class="node-sub" x="510" y="756">控制面：REG2(Ed25519验签) · LOOKUP_ID · DIAL</text>
+          <text class="node-sub" x="510" y="778">协调面：回发候选地址 + 下发 PUNCH_NOTIFY</text>
+          <text class="node-sub" x="510" y="800">数据面：[u64 tag][QUIC密文] 零解密转发 · 60s回收</text>
+        </g>
+
+        <g class="node" id="n-mesh-net" data-tip="<b>虚拟组网 Mesh 节点</b><br>源码：<code>switchboard/sdk/rust/switchboard-mod-easytier</code>、<code>schemes.ts</code><br>EasyTier（默认 <code>:11010</code>，网段 <code>10.126.x.x</code>）、Tailscale（<code>100.x</code>）、ZeroTier（<code>10.147.x.x</code>）。内置多跳/中继/打洞，是对称型 NAT 场景下的 100% 稳定穿透方案。">
+          <rect class="box" x="946" y="680" width="316" height="144"/>
+          <text class="node-tag" x="964" y="704" fill="var(--mesh)">VIRTUAL MESH NETWORK</text>
+          <text class="node-title" x="964" y="730">EasyTier / Tailscale / ZeroTier</text>
+          <text class="node-sub" x="964" y="756">EasyTier :11010 · 虚拟网段 10.126.x.x</text>
+          <text class="node-sub" x="964" y="778">Tailscale 100.x · ZeroTier 10.147.x</text>
+          <text class="node-sub" x="964" y="800">对称 NAT 场景 100% 稳定穿透</text>
+        </g>
+
+        <g class="node" id="n-ws-tunnel" data-tip="<b>无服务器 / 轻量穿透节点</b><br>源码：<code>crates/rd-transport/src/relay_ws.rs</code>、<code>switchboard/deploy/</code><br>Cloudflare Workers WSS（<code>/agent?th=</code> 与 <code>/c/&lt;tag16hex&gt;</code>，纯 HTTPS 免费兜底）、frp 端口映射（<code>:7000</code>）、Tailscale DERP 中继节点。">
+          <rect class="box" x="1302" y="680" width="312" height="144"/>
+          <text class="node-tag" x="1320" y="704" fill="var(--mesh)">SERVERLESS / TUNNEL</text>
+          <text class="node-title" x="1320" y="730">CF Workers / frp / DERP</text>
+          <text class="node-sub" x="1320" y="756">CF Workers WSS (/agent &amp; /c/tag)</text>
+          <text class="node-sub" x="1320" y="778">frp 端口映射 (:7000) · DERP HTTPS</text>
+          <text class="node-sub" x="1320" y="800">无 VPS 免费兜底 · 穿透 UDP 封锁</text>
+        </g>
+
+        <!-- 泳道 4：被控端 rd-agent -->
+        <g class="node" id="n-agent-p2p" data-tip="<b>被控端 STUN 洞口 &amp; 协助开洞</b><br>源码：<code>commands/lab.rs :: lab_p2p_host_open / lab_p2p_host_punch_peer</code><br>绑定真实 UDP socket → 双 STUN 取映射 → 同 socket 启 QUIC Server（<code>Server::bind_socket</code>）+ 10s STUN 保活 10 分钟 → 签发 <code>rd-p2p://</code>；收到控制端 <code>rd-punch://</code> 回执后，从同一端口连发 60s（170×350ms）<code>RDPUNCH1</code> 脉冲开洞！">
+          <rect class="box" x="86" y="906" width="366" height="134"/>
+          <text class="node-tag" x="104" y="930" fill="var(--p2p)">AGENT · STUN P2P HOST</text>
+          <text class="node-title" x="104" y="956">被控端 STUN 洞口 &amp; 协助开洞</text>
+          <text class="node-sub" x="104" y="982">同 UDP 端口启 QUIC Server + 签发 rd-p2p://</text>
+          <text class="node-sub" x="104" y="1004">每 10s STUN 保活（维持 NAT 映射 10 分钟）</text>
+          <text class="node-sub" x="104" y="1024">协助开洞：同端口连发 60s (170×350ms) 脉冲</text>
+        </g>
+
+        <g class="node" id="n-agent-cand" data-tip="<b>直连候选采集 &amp; 中继签名注册</b><br>源码：<code>apps/rd-agent/src/punch_candidates.rs</code>、<code>crates/rd-transport/src/relay.rs</code><br>按优先级采集最多 4 个直连候选：LAN IPv4 → 公网 IPv6 → EasyTier 虚拟 IP → UPnP IGD 映射（1800s 有限租期 + 600s 续租）；每 15s 发 <code>REG + REG2</code> 保活；收到 <code>PUNCH_NOTIFY</code> 延迟 30ms 后同端口连发 15×80ms <code>RDPUNCH1</code>。">
+          <rect class="box" x="488" y="906" width="370" height="134"/>
+          <text class="node-tag" x="506" y="930" fill="var(--relay)">AGENT · CANDIDATES &amp; REG2</text>
+          <text class="node-title" x="506" y="956">直连候选采集 &amp; REG2 托管</text>
+          <text class="node-sub" x="506" y="982">采集：LAN v4 · 公网 v6 · EasyTier · UPnP(1800s)</text>
+          <text class="node-sub" x="506" y="1004">发 REG + Ed25519 REG2（15s 心跳防 NAT 超时）</text>
+          <text class="node-sub" x="506" y="1024">收 PUNCH_NOTIFY → 30ms 后发 15×80ms 脉冲</text>
+        </g>
+
+        <g class="node" id="n-agent-et" data-tip="<b>Agent EasyTier 托管 &amp; 多路监听</b><br>源码：<code>apps/rd-agent/src/easytier.rs</code>、<code>server.rs</code><br>后台守护线程托管 <code>EasyTierNode</code>（失败仅降级告警，不阻塞直连与中继）；TUN 模式暴露虚拟 IP 给候选采集，<code>no_tun</code> 模式支持本机回环 UDP 转发；同时监听 LAN 默认 QUIC <code>:21118</code> 与 WSS 中继。">
+          <rect class="box" x="902" y="906" width="340" height="134"/>
+          <text class="node-tag" x="920" y="930" fill="var(--mesh)">AGENT · MESH &amp; LISTENERS</text>
+          <text class="node-title" x="920" y="956">EasyTier 托管 &amp; 端口监听</text>
+          <text class="node-sub" x="920" y="982">easytier.rs 独立线程守护（10s 巡检降级）</text>
+          <text class="node-sub" x="920" y="1004">TUN 虚拟 IP 注入候选 / no_tun UDP 转发</text>
+          <text class="node-sub" x="920" y="1024">原生监听 LAN QUIC :21118 + WSS 接入</text>
+        </g>
+
+        <g class="node" id="n-agent-codec" data-tip="<b>高刷编码与文字精修管线</b><br>源码：<code>crates/rd-encode</code>、<code>apps/rd-controller/src-tauri/src/conn.rs</code><br>支持 4K@144Hz（≥200Mbps LAN 码率上限）、H.264/HEVC/AV1 协商、<code>TileRefiner</code> QOI/zstd 无损静止文字瓦片、以及弱网/跨网自动启用 QUIC Datagram + RS-FEC 抗丢包。">
+          <rect class="box" x="1276" y="906" width="338" height="134"/>
+          <text class="node-tag" x="1294" y="930" fill="var(--lab)">AGENT · MEDIA PIPELINE</text>
+          <text class="node-title" x="1294" y="956">4K@144Hz 编码与 QOI 精修</text>
+          <text class="node-sub" x="1294" y="982">WGC/D3D11 捕获 · 144fps · ≥200Mbps</text>
+          <text class="node-sub" x="1294" y="1004">TileRefiner QOI/zstd 无损文字瓦片</text>
+          <text class="node-sub" x="1294" y="1024">海外/弱网自动协商 RS-FEC Datagram</text>
+        </g>
+
+        <!-- 泳道 4 底部：统一安全与传输底座 -->
+        <g class="node" id="n-sec-base" data-tip="<b>统一端到端安全与传输基线（全路径 100% 一致）</b><br>源码：<code>crates/rd-security</code>、<code>crates/rd-transport/src/conn.rs</code><br>无论走 LAN 直连、STUN P2P 打洞、rd-relay 中继、EasyTier 还是 CF Workers WSS，业务数据均跑在同一套原生 QUIC（MTU 钳 1200 防分片，5s keep-alive，30s RPC 超时）之上：双向 32B 证书指纹钉扎 + 6 位 SPAKE2 一次性配对（5 分钟有效），中继节点永不可见明文。">
+          <rect class="box" x="86" y="1084" width="1528" height="92"/>
+          <text class="node-tag" x="108" y="1108" fill="var(--relay)">UNIFIED E2E SECURITY &amp; QUIC FOUNDATION（全路径 100% 一致）</text>
+          <text class="node-title" x="108" y="1134">双向 32B 证书指纹钉扎 · 6 位 SPAKE2 一次性配对（5分钟有效）· 原生 QUIC 端到端加密（MTU=1200 · 中继永不解密）</text>
+          <text class="node-sub" x="108" y="1158">统一承载：[1] 4K@144Hz 视频流 · [2/3] QOI/zstd 无损瓦片 · RS-FEC Datagram · 双向原生 PTY 终端 · 键鼠直注 · 文件传输</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="foot">
+    <div class="card">
+      <h3><span class="badge b-p2p">轨 A vs 轨 B</span>双轨 P2P 打洞核心差异</h3>
+      <ul>
+        <li><b>轨 A（零服务器 STUN P2P）</b>：无需 VPS，靠公共 STUN 取映射 + 人工交换 <code>rd-p2p://</code> 与 <code>rd-punch://</code>；同端口连发 60s 脉冲，收到对端包后停泵移交同一裸 socket 做单次 QUIC 握手。</li>
+        <li><b>轨 B（自建 rd-relay 协调打洞）</b>：自动信令交换（<code>REG2</code> + <code>DIAL</code> + <code>PUNCH_NOTIFY</code>）；控制端同端口打洞 + 候选直连享 <b>2s 黄金宽限期</b>，未命中零开销复用同一 socket 切中继，彻底消除手工回执。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="badge b-mesh">穿透决策</span>NAT 类型与方案选型矩阵</h3>
+      <ul>
+        <li><b>同局域网 / 公网 IPv6 / UPnP</b>：Phase 1 或 <code>race_extra_candidates</code> 毫秒级直连，满血 4K@144Hz（≥200Mbps）。</li>
+        <li><b>双端圆锥型 NAT（Cone）</b>：轨 A（零服务器 STUN）与轨 B（rd-relay 协调）均可打出 15~35ms P2P 直连，零中转流量。</li>
+        <li><b>单端/双端对称 NAT（Symmetric）</b>：纯 STUN 无法互猜随机端口 → 优先切 <b>EasyTier 虚拟组网</b> 或 <b>rd-relay / CF Workers WSS</b> 100% 兜底。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="badge b-relay">协议与时序</span>关键常量与防坑机制（源码实证）</h3>
+      <ul>
+        <li><b>防代理劫持</b>：<code>bind_udp_bypassing_tun</code> 自动绕过 Clash/Mihomo <code>198.18.0.0/15</code> TUN 网卡，避免 NAT 映射变成机场出口 IP。</li>
+        <li><b>防抢注与防残留</b>：<code>REG2</code> 带 Ed25519 指纹持有证明；UPnP 映射限定 <code>1800s</code> 租期 + <code>600s</code> 续租；Windows 忽略 UDP <code>10054</code> ICMP 重置。</li>
+        <li><b>关键窗口</b>：STUN 保活 <code>10s</code> · Agent 中继心跳 <code>15s</code> · 中继会话回收 <code>60s</code> · 打洞脉冲 <code>80ms</code> / <code>350ms</code> · 宽限期 <code>2000ms</code>。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="badge b-lab">源码索引</span>核心模块位置</h3>
+      <ul>
+        <li><b>实验室 UI</b>：<code>apps/rd-controller/src/pages/Lab.tsx</code>、<code>lab/schemes.ts</code></li>
+        <li><b>实验室 &amp; STUN P2P 后端</b>：<code>apps/rd-controller/src-tauri/src/commands/lab.rs</code></li>
+        <li><b>中继协调打洞 &amp; WSS</b>：<code>crates/rd-transport/src/relay.rs</code>、<code>relay_ws.rs</code>、<code>crates/rd-relay/src/lib.rs</code></li>
+        <li><b>候选采集 &amp; EasyTier &amp; Switchboard</b>：<code>apps/rd-agent/src/punch_candidates.rs</code>、<code>easytier.rs</code>、<code>crates/rd-switch/src/lib.rs</code></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+(function () {
+  const svg = document.getElementById("graph");
+  const tooltip = document.getElementById("tooltip");
+  const nodes = Array.from(svg.querySelectorAll(".node"));
+  const edges = Array.from(svg.querySelectorAll(".edge"));
+  const edgeLabels = Array.from(svg.querySelectorAll(".edge-label"));
+  const legends = Array.from(document.querySelectorAll(".legend"));
+  const btnReset = document.getElementById("btn-reset-zoom");
+
+  const flowVisible = { p2p: true, relay: true, mesh: true, lab: true };
+
+  // 1. 节点 hover 高亮全链路 + Tooltip
+  function clearHighlight() {
+    nodes.forEach((n) => n.classList.remove("dim", "lit"));
+    edges.forEach((e) => e.classList.remove("dim", "lit"));
+    edgeLabels.forEach((l) => l.classList.remove("dim", "lit"));
+  }
+
+  nodes.forEach((node) => {
+    node.addEventListener("mouseenter", () => {
+      const id = node.id;
+      const connectedNodes = new Set([id]);
+      const connectedEdges = new Set();
+
+      edges.forEach((e, idx) => {
+        const from = e.getAttribute("data-from");
+        const to = e.getAttribute("data-to");
+        if (from === id || to === id) {
+          connectedEdges.add(idx);
+          if (from) connectedNodes.add(from);
+          if (to) connectedNodes.add(to);
+        }
+      });
+
+      nodes.forEach((n) => {
+        if (connectedNodes.has(n.id)) {
+          n.classList.add("lit");
+          n.classList.remove("dim");
+        } else {
+          n.classList.add("dim");
+          n.classList.remove("lit");
+        }
+      });
+
+      edges.forEach((e, idx) => {
+        if (connectedEdges.has(idx)) {
+          e.classList.add("lit");
+          e.classList.remove("dim");
+        } else {
+          e.classList.add("dim");
+          e.classList.remove("lit");
+        }
+      });
+
+      edgeLabels.forEach((l) => {
+        const from = l.getAttribute("data-from");
+        const to = l.getAttribute("data-to");
+        if (from === id || to === id) {
+          l.classList.add("lit");
+          l.classList.remove("dim");
+        } else {
+          l.classList.add("dim");
+          l.classList.remove("lit");
+        }
+      });
+
+      const tipHtml = node.getAttribute("data-tip");
+      if (tipHtml) {
+        tooltip.innerHTML = tipHtml;
+        tooltip.style.display = "block";
+      }
+    });
+
+    node.addEventListener("mousemove", (ev) => {
+      if (tooltip.style.display !== "block") return;
+      const pad = 16;
+      const tw = tooltip.offsetWidth || 340;
+      const th = tooltip.offsetHeight || 120;
+      let left = ev.clientX + pad;
+      let top = ev.clientY + pad;
+      if (left + tw > window.innerWidth - 12) left = ev.clientX - tw - pad;
+      if (top + th > window.innerHeight - 12) top = ev.clientY - th - pad;
+      tooltip.style.left = Math.max(8, left) + "px";
+      tooltip.style.top = Math.max(8, top) + "px";
+    });
+
+    node.addEventListener("mouseleave", () => {
+      clearHighlight();
+      tooltip.style.display = "none";
+    });
+  });
+
+  // 2. 图例点击按流向类型过滤（使用 inline style.opacity，避免与 .dim !important 冲突）
+  legends.forEach((leg) => {
+    leg.addEventListener("click", () => {
+      const flow = leg.getAttribute("data-flow");
+      if (!flow || !(flow in flowVisible)) return;
+      flowVisible[flow] = !flowVisible[flow];
+      leg.classList.toggle("off", !flowVisible[flow]);
+      const targetOpacity = flowVisible[flow] ? "1" : "0.06";
+      edges.forEach((e) => {
+        if (e.getAttribute("data-flow") === flow) {
+          e.style.opacity = targetOpacity;
+        }
+      });
+      edgeLabels.forEach((l) => {
+        if (l.getAttribute("data-flow") === flow) {
+          l.style.opacity = targetOpacity;
+        }
+      });
+    });
+  });
+
+  // 3. Ctrl + 滚轮缩放（锚定鼠标点改 viewBox）
+  const INITIAL_VB = { x: 0, y: 0, w: 1660, h: 1210 };
+  let vb = { ...INITIAL_VB };
+
+  function applyViewBox() {
+    svg.setAttribute("viewBox", `${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`);
+  }
+
+  svg.addEventListener("wheel", (ev) => {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const mx = (ev.clientX - rect.left) / rect.width;
+    const my = (ev.clientY - rect.top) / rect.height;
+    const factor = ev.deltaY > 0 ? 1.12 : 0.89;
+    const newW = Math.min(INITIAL_VB.w * 1.6, Math.max(520, vb.w * factor));
+    const newH = (newW / INITIAL_VB.w) * INITIAL_VB.h;
+    vb.x += (vb.w - newW) * mx;
+    vb.y += (vb.h - newH) * my;
+    vb.w = newW;
+    vb.h = newH;
+    applyViewBox();
+  }, { passive: false });
+
+  btnReset.addEventListener("click", () => {
+    vb = { ...INITIAL_VB };
+    applyViewBox();
+  });
+})();
+</script>
+</body>
+</html>

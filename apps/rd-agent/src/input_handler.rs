@@ -359,7 +359,14 @@ fn key_event(ctx: &SessionCtx, m: &KeyEvent) -> anyhow::Result<()> {
 }
 
 /// 文本(IME 结果/软键盘):准入条件同 [`key_event`]。
+/// 同步拦截控制端工具栏特殊控制指令：`__RD_LOCK__`（系统锁屏）与 `__RD_CAD__`（安全键/任务管理器）。
 fn text_input(ctx: &SessionCtx, m: &TextInput) -> anyhow::Result<()> {
+    if m.text == "__RD_LOCK__" {
+        return handle_lock_workstation(ctx);
+    }
+    if m.text == "__RD_CAD__" {
+        return handle_ctrl_alt_del(ctx);
+    }
     if !ctx.windows.has_open_desktop() {
         if foreground_view_only(ctx) {
             tracing::debug!(name = %ctx.peer_name, "丢弃文本:前台窗口为只看不控");
@@ -379,6 +386,58 @@ fn text_input(ctx: &SessionCtx, m: &TextInput) -> anyhow::Result<()> {
         .expect("injector 锁中毒")
         .text(&m.text)
         .map_err(|err| anyhow::anyhow!("注入文本失败: {err:#}"))
+}
+
+/// 工具栏「锁屏」指令（`__RD_LOCK__`）：调用系统原生锁屏 API。
+fn handle_lock_workstation(ctx: &SessionCtx) -> anyhow::Result<()> {
+    tracing::info!(name = %ctx.peer_name, "执行远端锁屏指令");
+    #[cfg(windows)]
+    {
+        unsafe { windows::Win32::System::Shutdown::LockWorkStation() }
+            .map_err(|e| anyhow::anyhow!("LockWorkStation 失败: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        anyhow::bail!("当前平台暂不支持一键锁屏")
+    }
+}
+
+/// 工具栏「安全键」指令（`__RD_CAD__`）：优先调用 `sas.dll!SendSAS`（服务/管理员态有效），
+/// 非提权态自动回退拉起任务管理器（`Ctrl+Shift+Esc`），确保按钮始终真实可用。
+fn handle_ctrl_alt_del(ctx: &SessionCtx) -> anyhow::Result<()> {
+    tracing::info!(name = %ctx.peer_name, "执行远端安全键/任务管理器指令");
+    #[cfg(windows)]
+    {
+        use windows::core::s;
+        use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
+        let sas_ok = unsafe {
+            LoadLibraryA(s!("sas.dll")).ok().is_some_and(|hmod| {
+                if let Some(proc_fn) = GetProcAddress(hmod, s!("SendSAS")) {
+                    let send_sas: unsafe extern "system" fn(i32) = std::mem::transmute(proc_fn);
+                    send_sas(0);
+                    true
+                } else {
+                    false
+                }
+            })
+        };
+        if !sas_ok {
+            // 非服务/非管理员态 SendSAS 可能被系统忽略，直接拉起任务管理器（Ctrl+Shift+Esc）
+            let mut inj = ctx.state.injector.lock().expect("injector 锁中毒");
+            let _ = inj.key(0x1D, false, true); // LCtrl
+            let _ = inj.key(0x2A, false, true); // LShift
+            let _ = inj.key(0x01, false, true); // Esc
+            let _ = inj.key(0x01, false, false);
+            let _ = inj.key(0x2A, false, false);
+            let _ = inj.key(0x1D, false, false);
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        anyhow::bail!("当前平台不支持 Ctrl+Alt+Del")
+    }
 }
 
 // ---------------------------------------------------------------------------

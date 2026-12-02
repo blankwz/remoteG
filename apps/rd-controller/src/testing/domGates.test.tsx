@@ -317,7 +317,7 @@ describe("axe DOM 门禁扩展（R14：会话组件与窗口页）", () => {
 
   it("Lab 方案实验室极客台：aria-hidden-focus / nested-interactive 零违规", async () => {
     const { container } = render(<Lab deviceId="dev-a" />);
-    await screen.findByText(/方案实验室 · 真栈操控台/);
+    await screen.findByRole("heading", { name: "方案实验室" });
     const results = await axeScan(container);
     const bad = results.violations.filter(
       (v) => v.id === "aria-hidden-focus" || v.id === "nested-interactive",

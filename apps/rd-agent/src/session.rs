@@ -616,6 +616,10 @@ async fn dispatch_loop(ctx: &Arc<SessionCtx>, rx: &mut ControlRx) -> anyhow::Res
             envelope::Msg::RequestKeyframe(m) => {
                 window_session::request_keyframe(ctx, m.window_id);
             }
+            // 多方案真实连机测速（v0.4）：纯 RTT echo 或分片下行吞吐压测
+            envelope::Msg::SpeedtestPing(m) => {
+                handle_speedtest_ping(ctx, env.req_id, m).await?;
+            }
             // 隐私屏（T-028 F9，Pro）：机器级黑罩；断开自动解除
             envelope::Msg::SetPrivacy(m) => {
                 handle_soft(&ctx.peer_name, handle_privacy(ctx, env.req_id, m).await)
@@ -721,6 +725,71 @@ fn handle_soft(peer: &str, result: anyhow::Result<()>) {
     if let Err(err) = result {
         tracing::warn!(name = peer, "消息处理失败: {err:#}");
     }
+}
+
+/// 多方案真实连机测速（v0.4）：
+/// - `request_bytes == 0`：纯 RTT 探针，零拷贝立刻回 1 条空 `SpeedtestPong{eof:true}`；
+/// - `request_bytes > 0`：下行吞吐压测（上限 16 MiB），按 64 KiB 分片连续发完后置 `eof=true`。
+async fn handle_speedtest_ping(
+    ctx: &SessionCtx,
+    req_id: u32,
+    m: rd_proto::v0::SpeedtestPing,
+) -> anyhow::Result<()> {
+    const MAX_BURST_BYTES: usize = 16 * 1024 * 1024;
+    const CHUNK_BYTES: usize = 64 * 1024;
+
+    let now_us = || -> u64 {
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|d| d.as_micros() as u64)
+            .unwrap_or(0)
+    };
+
+    let total = (m.request_bytes as usize).min(MAX_BURST_BYTES);
+    if total == 0 {
+        return ctx
+            .send(
+                envelope::Msg::SpeedtestPong(rd_proto::v0::SpeedtestPong {
+                    seq: m.seq,
+                    server_ts_us: now_us(),
+                    data: Vec::new(),
+                    eof: true,
+                }),
+                req_id,
+            )
+            .await;
+    }
+
+    // 复用固定不可压缩伪随机模式块（防底层链路压缩失真），连续写完 total 字节
+    let mut pattern = vec![0u8; CHUNK_BYTES];
+    let mut x: u32 = 0x9E37_79B9 ^ m.seq;
+    for b in &mut pattern {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        *b = (x & 0xFF) as u8;
+    }
+
+    let mut sent = 0usize;
+    let mut seq = m.seq;
+    let mut ctl = ctx.ctl.lock().await;
+    while sent < total {
+        let take = (total - sent).min(CHUNK_BYTES);
+        sent += take;
+        let eof = sent >= total;
+        let env = Envelope {
+            req_id,
+            msg: Some(envelope::Msg::SpeedtestPong(rd_proto::v0::SpeedtestPong {
+                seq,
+                server_ts_us: now_us(),
+                data: pattern[..take].to_vec(),
+                eof,
+            })),
+        };
+        ctl.send(&env).await?;
+        seq = seq.wrapping_add(1);
+    }
+    Ok(())
 }
 
 /// 隐私屏开关（T-028 F9，Pro 功能）：黑罩盖住被控机全屏幕（点击穿透、

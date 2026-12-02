@@ -29,11 +29,20 @@ message Envelope { uint32 req_id = 1; oneof msg {
   // v0.4(方案实验室 RD Geek Lab):在线毫秒级热调与扩展遥测
   LabTuning lab_tuning = 54; LabTelemetry lab_telemetry = 55;
   // v0.4(Phase 1 黑屏自愈):控制端主动请求立即补发 IDR 关键帧
-  RequestKeyframe request_keyframe = 56; } }
+  RequestKeyframe request_keyframe = 56;
+  // v0.4(多方案真实连机测速):纯网络 RTT 探针与下行吞吐压测
+  SpeedtestPing speedtest_ping = 57;
+  SpeedtestPong speedtest_pong = 58; } }
 
 // 控制端→Agent(req_id=0):首帧超时/解码器重建/切签恢复时主动请求立即补发 1 帧 IDR。
 // window_id=0 表示刷新本会话全部已打开窗口。
 message RequestKeyframe { uint64 window_id = 1; }
+
+// 多方案真实测速(v0.4):
+// - request_bytes == 0:纯 RTT 探针，Agent 立即回 1 条空 data 且 eof=true 的 SpeedtestPong；
+// - request_bytes > 0 :下行吞吐压测（上限 16MiB），Agent 按 64KiB 分片连续回 SpeedtestPong，最后一片 eof=true。
+message SpeedtestPing { uint32 seq = 1; uint32 request_bytes = 2; }
+message SpeedtestPong { uint32 seq = 1; uint64 server_ts_us = 2; bytes data = 3; bool eof = 4; }
 
 // 画质档位(T-028 F5):控制端手动选择,覆盖码率自适应。
 // window_id=0 表示会话内全部窗口;成功时 Agent 原样回 SetQuality(echo),

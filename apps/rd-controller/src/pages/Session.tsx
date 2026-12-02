@@ -39,6 +39,7 @@ import { disconnectDevice } from "../api/devices";
 import { FloatingToolbar, QUALITY_LABEL, type Quality } from "../session/FloatingToolbar";
 import { FilesPanel } from "../session/FilesPanel";
 import { useDismiss } from "../ui/useDismiss";
+import { loadAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
 import { DEFAULT_TERM_SHELL, TERM_SHELLS, parseShell } from "../api/term";
 import type { TermStatus } from "../term/TermView";
 import { ShellMenu } from "../ui/ShellMenu";
@@ -125,8 +126,70 @@ export function Session({ deviceId }: { deviceId: string }) {
   const [showFiles, setShowFiles] = useState(false);
   // 方案实验室极客抽屉显隐（v0.4，顶栏按钮打开）
   const [showLabDrawer, setShowLabDrawer] = useState(false);
+  /** 全局高级模式（宪法 #2：小白模式隐藏极客实验室，高级模式解锁）。 */
+  const [advancedMode, setAdvancedMode] = useState<boolean>(() => loadAdvancedMode());
+  useEffect(() => subscribeAdvancedMode(setAdvancedMode), []);
+  /** 沉浸式全屏状态（桌面端连接后默认自动进入全屏，顶部自动隐身悬浮胶囊）。 */
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [capsulePinned, setCapsulePinned] = useState(false);
+  const [capsuleOpen, setCapsuleOpen] = useState(false);
+  const [capsulePanelOpen, setCapsulePanelOpen] = useState(false);
+  const capsuleHideTimerRef = useRef<number | undefined>(undefined);
   /** 移动端专属态（iOS / Android：双模触控 + 视口捏合缩放 + 悬浮球 + 快捷键盘条）。 */
   const isMobile = useIsMobile();
+
+  // 桌面端连接进入会话后默认自动进入原生全屏；离开会话页自动退出全屏防卡死
+  useEffect(() => {
+    if (isMobile) {
+      return undefined;
+    }
+    let mounted = true;
+    void (async () => {
+      try {
+        const { isTauriRuntime } = await import("../api/bridge");
+        if (!isTauriRuntime()) {
+          return;
+        }
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        await getCurrentWindow().setFullscreen(true);
+        if (mounted) {
+          setIsFullscreen(true);
+        }
+      } catch {
+        // 忽略受限环境全屏失败，降级普通窗口
+      }
+    })();
+    return () => {
+      mounted = false;
+      window.clearTimeout(capsuleHideTimerRef.current);
+      void (async () => {
+        try {
+          const { isTauriRuntime } = await import("../api/bridge");
+          if (isTauriRuntime()) {
+            const { getCurrentWindow } = await import("@tauri-apps/api/window");
+            await getCurrentWindow().setFullscreen(false);
+          }
+        } catch {
+          // 忽略
+        }
+      })();
+    };
+  }, [isMobile]);
+
+  const showCapsuleNow = useCallback(() => {
+    window.clearTimeout(capsuleHideTimerRef.current);
+    setCapsuleOpen(true);
+  }, []);
+
+  const scheduleHideCapsule = useCallback(() => {
+    window.clearTimeout(capsuleHideTimerRef.current);
+    if (capsulePinned || capsulePanelOpen) {
+      return;
+    }
+    capsuleHideTimerRef.current = window.setTimeout(() => {
+      setCapsuleOpen(false);
+    }, 1200);
+  }, [capsulePinned, capsulePanelOpen]);
   const [mobileInputMode, setMobileInputMode] =
     useState<MobileInputMode>(loadMobileInputMode);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false);
@@ -500,6 +563,9 @@ function readInitialSidebarOpen(): boolean {
       } else if (e.code === "KeyX") {
         e.preventDefault();
         void doCopy("to");
+      } else if (e.code === "KeyF") {
+        e.preventDefault();
+        void doFullscreen();
       }
     };
     const onHelpKey = (e: KeyboardEvent) => {
@@ -598,8 +664,27 @@ function readInitialSidebarOpen(): boolean {
     }
   }
   async function doFullscreen() {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
+    try {
+      const { isTauriRuntime } = await import("../api/bridge");
+      if (isTauriRuntime()) {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const win = getCurrentWindow();
+        const cur = await win.isFullscreen();
+        const next = !cur;
+        await win.setFullscreen(next);
+        setIsFullscreen(next);
+        return;
+      }
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      } else {
+        await document.documentElement.requestFullscreen();
+        setIsFullscreen(true);
+      }
+    } catch (e) {
+      showToast(`全屏切换失败：${errText(e)}`, true);
+    }
   }
   async function doLockScreen() {
     if (viewOnlyNow()) {
@@ -669,9 +754,12 @@ function readInitialSidebarOpen(): boolean {
     const prev = quality;
     setQuality(preset); // 控件即时回声（受控）
     try {
-      const { setQuality } = await import("../api/session");
+      const { setQuality, requestKeyframe } = await import("../api/session");
       await setQuality(deviceId, preset);
       window.localStorage.setItem("rd.quality", preset);
+      if (activeWindow !== null) {
+        void requestKeyframe(deviceId, activeWindow.id).catch(() => undefined);
+      }
       showToast(`已切换为${QUALITY_LABEL[preset]}`, false);
     } catch (e) {
       setQuality(prev); // 下发失败：控件回滚到切换前档位（存储未写无需回滚）
@@ -762,9 +850,13 @@ function readInitialSidebarOpen(): boolean {
     return () => window.clearInterval(iv);
   }, [recordingOn, recordingSince]);
 
+  const immersiveFs = isFullscreen && !isMobile && activeTab !== null;
+  const showFsCapsule = capsulePinned || capsuleOpen || capsulePanelOpen;
+
   return (
     <main className={styles.page}>
-      <div className={styles.toolbar}>
+      {!immersiveFs && (
+        <div className={styles.toolbar}>
         <button
           type="button"
           className={styles.backBtn}
@@ -828,7 +920,9 @@ function readInitialSidebarOpen(): boolean {
           <span className={styles.notice}>{snapshot.notice}</span>
         )}
       </div>
+      )}
 
+      {!immersiveFs && (
       <nav
         className={styles.tabs}
         role="tablist"
@@ -899,6 +993,7 @@ function readInitialSidebarOpen(): boolean {
           {sidebarOpen ? "收起列表" : "窗口列表"}
         </button>
       </nav>
+      )}
 
       {loopback && (
         <div className={styles.loopbackBar} title="本机控制本机：点击会穿透到真实窗口（该窗口弹到前台），鼠标移动不完全跟随；控制其他电脑时无此限制">
@@ -906,7 +1001,83 @@ function readInitialSidebarOpen(): boolean {
         </div>
       )}
 
-      {activeTab !== null && (
+      {activeTab !== null && immersiveFs && (
+        <div
+          className={styles.fsDock}
+          onMouseEnter={showCapsuleNow}
+          onMouseLeave={scheduleHideCapsule}
+        >
+          {!showFsCapsule ? (
+            <button
+              type="button"
+              className={styles.fsHandle}
+              aria-label="展开全屏悬浮工具栏"
+              title="移入或点击展开控制条（Ctrl+Shift+F 退出全屏）"
+              onClick={showCapsuleNow}
+            />
+          ) : (
+            <div className={styles.fsCapsuleWrap}>
+              <FloatingToolbar
+                fullscreen
+                deviceName={deviceName}
+                rttMs={snapshot.stats?.rttMs ?? null}
+                fitMode={snapshot.fit}
+                onToggleFitNative={() =>
+                  setFit(snapshot.fit === "NATIVE" ? "SCALE" : "NATIVE")
+                }
+                onToggleSidebar={() => setSidebarOpen((v) => !v)}
+                onOpenLab={() => setShowLabDrawer((v) => !v)}
+                onDisconnect={() => void doDisconnect()}
+                pinned={capsulePinned}
+                onTogglePin={() => setCapsulePinned((v) => !v)}
+                onPanelOpenChange={setCapsulePanelOpen}
+                windowActions={activeWindow !== null}
+                vdisplay={vdisplay !== null && vdisplay.kind !== 3 ? { width: vdisplay.width, height: vdisplay.height } : null}
+                vdisplayError={vdisplay !== null && vdisplay.kind === 3 ? vdisplay.message : null}
+                onDisplayWidth={(w) => {
+                  void setDisplayWidth(deviceId, w).catch((e) =>
+                    showToast(`虚拟屏换档没有成功：${errText(e)}`, true),
+                  );
+                }}
+                onScreenshot={() => void doScreenshot()}
+                onFullscreen={() => void doFullscreen()}
+                onLockScreen={() => void doLockScreen()}
+                onCtrlAltDel={() => void doCtrlAltDel()}
+                onQualityChange={(q) => void doQuality(q)}
+                quality={quality}
+                onPrivacyToggle={(on) => void doPrivacy(on)}
+                privacyOn={privacyOn}
+                onRecordToggle={() => void doRecordToggle()}
+                recordingOn={recordingOn}
+                onToggleViewOnly={doToggleViewOnly}
+                viewOnly={snapshot.viewOnly}
+                inputLocked={snapshot.viewOnly}
+                onCopyToRemote={() => void doCopy("to")}
+                onCopyFromRemote={() => void doCopy("from")}
+                onFiles={() => setShowFiles(true)}
+                onToggleHud={() => setHudVisible((v) => !v)}
+                hudVisible={hudVisible}
+                onShortcuts={() => setHelpOpen(true)}
+                onSendText={(text) => void doSendText(text)}
+                onSendCombo={(keys) => void doSendCombo(keys)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {showFiles && (
+        <FilesPanel deviceId={deviceId} onClose={() => setShowFiles(false)} />
+      )}
+      {showLabDrawer && (
+        <Lab
+          deviceId={deviceId}
+          drawer
+          onClose={() => setShowLabDrawer(false)}
+        />
+      )}
+
+      {activeTab !== null && !immersiveFs && (
         <div
           className={
             sidebarOpen
@@ -944,28 +1115,21 @@ function readInitialSidebarOpen(): boolean {
             onShortcuts={() => setHelpOpen(true)}
             onSendText={(text) => void doSendText(text)}
             onSendCombo={(keys) => void doSendCombo(keys)}
+            onOpenLab={() => setShowLabDrawer((v) => !v)}
           />
-          {showFiles && (
-            <FilesPanel deviceId={deviceId} onClose={() => setShowFiles(false)} />
-          )}
-          {showLabDrawer && (
-            <Lab
-              deviceId={deviceId}
-              drawer
-              onClose={() => setShowLabDrawer(false)}
-            />
-          )}
           {/* chip 簇右置（R11 D11：曾与 bar 同行挤偏工具栏中心 ~80px） */}
           <div className={styles.chipCluster}>
-            <button
-              type="button"
-              className={styles.toolBtn}
-              title="呼出方案实验室极客抽屉（边控远程窗口边热调编码/选路/FEC/Netem 并用 400% 微距镜检视文字清晰度）"
-              onClick={() => setShowLabDrawer((v) => !v)}
-            >
-              <IconLab size={12} />
-              极客实验室
-            </button>
+            {advancedMode && (
+              <button
+                type="button"
+                className={styles.toolBtn}
+                title="呼出方案实验室极客抽屉（边控远程窗口边热调编码/选路/FEC/Netem 并用 400% 微距镜检视文字清晰度）"
+                onClick={() => setShowLabDrawer((v) => !v)}
+              >
+                <IconLab size={12} />
+                极客实验室
+              </button>
+            )}
             <button
               type="button"
               className={styles.disconnectBtn}
@@ -1173,7 +1337,7 @@ function readInitialSidebarOpen(): boolean {
           .map((t) => (
             <div
               key={t.id}
-              className={styles.stage}
+              className={immersiveFs ? `${styles.stage} ${styles.stageFullscreen}` : styles.stage}
               style={
                 t.id === activeId
                   ? isMobile

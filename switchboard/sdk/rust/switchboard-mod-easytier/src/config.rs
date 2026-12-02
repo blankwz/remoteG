@@ -106,6 +106,7 @@ impl EasyTierNetConfig {
         struct Root {
             #[serde(skip_serializing_if = "Option::is_none")]
             ipv4: Option<String>,
+            dhcp: bool,
             #[serde(skip_serializing_if = "Vec::is_empty")]
             listeners: Vec<String>,
             network_identity: NetworkIdentity,
@@ -118,6 +119,7 @@ impl EasyTierNetConfig {
 
         let root = Root {
             ipv4: self.virtual_ip.clone(),
+            dhcp: self.virtual_ip.is_none(),
             listeners: self.listeners.clone(),
             network_identity: NetworkIdentity {
                 network_name: self.network_name.clone(),
@@ -219,6 +221,7 @@ mod tests {
         assert!(!s.contains("[[peer]]"));
         assert!(!s.contains("[[port_forward]]"));
         assert!(!s.contains("listeners"));
+        assert!(s.contains("dhcp = true"));
         assert!(s.contains("no_tun = true"));
     }
 

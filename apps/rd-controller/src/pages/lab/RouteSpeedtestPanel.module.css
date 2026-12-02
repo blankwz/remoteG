@@ -1,0 +1,244 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.card {
+  background: var(--rd-panel);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius);
+  padding: 16px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--rd-fs-title);
+  font-weight: 600;
+  color: var(--rd-text);
+}
+
+.cardSub {
+  margin: 4px 0 0;
+  font-size: var(--rd-fs-dim);
+  color: var(--rd-text-dim);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fieldLabel {
+  font-size: var(--rd-fs-dim);
+  color: var(--rd-text-dim);
+}
+
+.input,
+.select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--rd-radius-sm);
+  border: 1px solid var(--rd-border-strong);
+  background: var(--rd-bg-deep);
+  color: var(--rd-text);
+  font-size: var(--rd-fs-dim);
+}
+
+.optionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rd-border);
+}
+
+.checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: var(--rd-fs-dim);
+  color: var(--rd-text);
+}
+
+.checkItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--rd-radius-sm);
+  border: 1px solid var(--rd-border-strong);
+  background: var(--rd-card);
+  color: var(--rd-text);
+  font-size: var(--rd-fs-dim);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--rd-dur-fast) var(--rd-ease), border-color var(--rd-dur-fast) var(--rd-ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--rd-card-hover);
+  border-color: var(--rd-accent);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnPrimary {
+  background: var(--rd-accent);
+  border-color: var(--rd-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--rd-accent-strong);
+  border-color: var(--rd-accent-strong);
+}
+
+.verdictBanner {
+  padding: 12px 14px;
+  border-radius: var(--rd-radius);
+  border: 1px solid rgb(70 209 126 / 45%);
+  background: rgb(70 209 126 / 10%);
+  color: var(--rd-text);
+  font-size: var(--rd-fs-dim);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.verdictWarn {
+  border-color: rgb(229 181 103 / 45%);
+  background: rgb(229 181 103 / 10%);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--rd-fs-dim);
+  font-family: var(--rd-font-mono);
+}
+
+.table th,
+.table td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--rd-border);
+  white-space: nowrap;
+}
+
+.table th {
+  font-size: var(--rd-fs-micro);
+  font-weight: 600;
+  color: var(--rd-text-dim);
+  background: var(--rd-bg-deep);
+}
+
+.rowBest {
+  background: rgb(70 209 126 / 8%);
+}
+
+.badgeOk,
+.badgeSkip,
+.badgeFail {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--rd-fs-micro);
+  font-weight: 600;
+}
+
+.badgeOk {
+  background: rgb(70 209 126 / 15%);
+  color: var(--rd-ok);
+}
+
+.badgeSkip {
+  background: var(--rd-bg-deep);
+  color: var(--rd-text-dim);
+}
+
+.badgeFail {
+  background: rgb(239 111 111 / 15%);
+  color: var(--rd-err);
+}
+
+.bestTag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--rd-accent-soft);
+  color: var(--rd-accent-text);
+  font-size: var(--rd-fs-micro);
+}
+
+.errNote {
+  font-size: var(--rd-fs-micro);
+  color: var(--rd-err);
+  white-space: normal;
+  max-width: 320px;
+}
+
+.logPre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-bg-deep);
+  border: 1px solid var(--rd-border);
+  color: var(--rd-text);
+  font-family: var(--rd-font-mono);
+  font-size: var(--rd-fs-micro);
+  line-height: 1.5;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre;
+  user-select: text;
+}

@@ -47,13 +47,18 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 const HANDSHAKE_RETRY: Duration = Duration::from_millis(500);
 /// 打洞窗口：等被控端探测包的最长时间（内含控制端侧持续探测保活）。
 #[cfg_attr(test, allow(dead_code))] // 测试用 punch_window() 缩短，常量仅生产构建引用
-const PUNCH_WINDOW: Duration = Duration::from_secs(10);
-/// 探测发包间隔（控制端侧，兼作 recv 轮询周期）。
-const PROBE_INTERVAL: Duration = Duration::from_millis(300);
+const PUNCH_WINDOW: Duration = Duration::from_secs(6);
+/// 中继率先建连后，额外等待直连/打洞的黄金宽限期：
+/// 避免 380ms 海外中继在 ~600ms 率先完成握手时直接掐死正在进行中的 P2P 打洞（2026-11-27 实测根因）。
+/// 一旦打洞在这段时间内成功，直接丢弃中继连接、切到 15~35ms 的 P2P 直连；否则零等待复用已建好的中继连接。
+#[cfg_attr(test, allow(dead_code))]
+const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(2000);
+/// 探测发包间隔（控制端侧，兼作 recv 轮询周期；80ms 高频覆盖 NAT 开洞窗口）。
+const PROBE_INTERVAL: Duration = Duration::from_millis(80);
 /// 被控端中继保活周期（< 家宽/运营商 NAT 30s UDP 超时，且远小于中继 60s 会话回收阈值）。
 const AGENT_REG_KEEPALIVE: Duration = Duration::from_secs(15);
 
-/// 打洞窗口（测试缩短到 800ms，免得回退路径用例等 10s）。
+/// 打洞窗口（测试缩短到 800ms，免得回退路径用例等 6s）。
 #[cfg(test)]
 fn punch_window() -> Duration {
     Duration::from_millis(800)
@@ -61,6 +66,15 @@ fn punch_window() -> Duration {
 #[cfg(not(test))]
 fn punch_window() -> Duration {
     PUNCH_WINDOW
+}
+
+#[cfg(test)]
+fn punch_grace_after_relay() -> Duration {
+    Duration::from_millis(250)
+}
+#[cfg(not(test))]
+fn punch_grace_after_relay() -> Duration {
+    PUNCH_GRACE_AFTER_RELAY
 }
 
 /// 中继地址便捷补端口（`1.2.3.4` → `1.2.3.4:21118`）。
@@ -386,15 +400,19 @@ struct RelayUdpSocket {
     inner: Arc<tokio::net::UdpSocket>,
     tag: u64,
     relay: SocketAddr,
-    /// 泵路由出的本会话数据报（含 8 字节 tag 头，poll_recv 就地剥头）。
-    data_rx: Mutex<mpsc::UnboundedReceiver<Vec<u8>>>,
+    /// 泵路由出的本会话数据报：`(逻辑对端地址, 纯 QUIC 载荷)`。
+    /// - 来自中继的包：`(self.relay, 剥 8B tag 后的载荷)`；
+    /// - 同端口打洞直连包：`(对端公网地址, 裸 QUIC 载荷)`。
+    data_rx: Mutex<mpsc::UnboundedReceiver<(SocketAddr, Vec<u8>)>>,
     /// 持有保活停止信号：socket 随 Server/Conn 释放时自动停止后台 15s REG 保活任务。
     _keepalive_stop: tokio::sync::watch::Sender<bool>,
 }
 
 impl RelayUdpSocket {
     /// 组装 socket 并启动收包泵（及可选的被控端周期 REG 保活）。
-    /// `punch_tx` 为 Some 时（agent 侧），来自中继的 PUNCH_NOTIFY 携带的控制端地址被路由到该通道。
+    /// `punch_tx` 为 Some 时（agent 侧），来自中继的 PUNCH_NOTIFY 既通知直连端口响应者，
+    /// 又立刻从本中继 socket（同一公网 NAT 映射）向控制端回发 `PUNCH_PROBE` 开洞并放行
+    /// 该对端的直连 QUIC 包，使 Port-Restricted NAT 下两端同一对端口 100% 对称穿透。
     fn new(
         inner: Arc<tokio::net::UdpSocket>,
         tag: u64,
@@ -428,6 +446,8 @@ impl RelayUdpSocket {
             let events = punch_tx;
             tokio::spawn(async move {
                 let mut buf = vec![0u8; rd_relay::MAX_DATAGRAM + 64];
+                let mut punched_peers: std::collections::HashSet<SocketAddr> =
+                    std::collections::HashSet::new();
                 loop {
                     let (n, from) = match inner.recv_from(&mut buf).await {
                         Ok(x) => x,
@@ -436,26 +456,58 @@ impl RelayUdpSocket {
                         Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => continue,
                         Err(_) => break, // socket 关闭 → 泵退出
                     };
+                    if from != relay {
+                        // 非中继来源：仅当被控端确实启用了打洞响应（punch_tx 未关闭）时才处理
+                        let punch_active = events.as_ref().is_some_and(|tx| !tx.is_closed());
+                        if !punch_active {
+                            continue;
+                        }
+                        if &buf[..n] == PUNCH_PROBE {
+                            punched_peers.insert(from);
+                            if let Some(tx) = &events {
+                                let _ = tx.send(from);
+                            }
+                            // 延迟 30ms 后从本中继 socket 回发探测包：优先让直连 21118 命中，
+                            // 若被 Port-Restricted NAT 拦截则由同端口对称洞口 100% 接棒穿透！
+                            let punch_sock = Arc::clone(&inner);
+                            tokio::spawn(async move {
+                                tokio::time::sleep(Duration::from_millis(30)).await;
+                                let _ = punch_sock.send_to(PUNCH_PROBE, from).await;
+                            });
+                            continue;
+                        }
+                        if punched_peers.contains(&from)
+                            && data_tx.send((from, buf[..n].to_vec())).is_err()
+                        {
+                            break;
+                        }
+                        continue;
+                    }
                     if n < 8 {
                         continue;
                     }
                     let pkt_tag = u64::from_le_bytes(buf[..8].try_into().expect("8 字节"));
-                    if from != relay {
-                        // 非中继来源：只可能是对端打洞探测包（T-034）——源地址
-                        // 就是对端探测 socket 的公网映射，交给打洞响应者回探测。
-                        // 其余非中继包一律丢弃（防伪造）。
-                        if &buf[..n] == PUNCH_PROBE {
-                            if let Some(tx) = &events {
-                                let _ = tx.send(from);
-                            }
-                        }
-                        continue;
-                    }
                     if pkt_tag == rd_relay::TAG_CONTROL {
-                        // 控制报：只关心 PUNCH_NOTIFY（打洞协调），其余丢弃
+                        // 控制报：PUNCH_NOTIFY（打洞协调）
                         if let Some(tx) = &events {
-                            if let Some((_, initiator)) = rd_relay::decode_punch_notify(&buf[..n]) {
-                                let _ = tx.send(initiator);
+                            if !tx.is_closed() {
+                                if let Some((_, initiator)) =
+                                    rd_relay::decode_punch_notify(&buf[..n])
+                                {
+                                    punched_peers.insert(initiator);
+                                    let _ = tx.send(initiator);
+                                    // 延迟 30ms 后从本中继 socket 自身向 initiator 急发探测包，
+                                    // 在被控端 NAT 上对控制端的精确 IP:Port 打开双向对称洞口！
+                                    let punch_sock = Arc::clone(&inner);
+                                    tokio::spawn(async move {
+                                        tokio::time::sleep(Duration::from_millis(30)).await;
+                                        for _ in 0..15 {
+                                            let _ =
+                                                punch_sock.send_to(PUNCH_PROBE, initiator).await;
+                                            tokio::time::sleep(Duration::from_millis(80)).await;
+                                        }
+                                    });
+                                }
                             }
                         }
                         continue;
@@ -463,8 +515,11 @@ impl RelayUdpSocket {
                     if pkt_tag != tag {
                         continue; // 中继转发的其他会话：不归本端点
                     }
+                    if n <= 8 {
+                        continue;
+                    }
                     // 数据通道关闭（接收端 drop）→ 泵退出、释放 socket Arc
-                    if data_tx.send(buf[..n].to_vec()).is_err() {
+                    if data_tx.send((relay, buf[8..n].to_vec())).is_err() {
                         break;
                     }
                 }
@@ -508,11 +563,19 @@ impl AsyncUdpSocket for RelayUdpSocket {
     }
 
     fn try_send(&self, transmit: &Transmit) -> std::io::Result<()> {
-        // 目的地址被忽略：恒发中继（见模块注释）
-        let pkt = self.frame(transmit.contents);
-        self.inner.try_io(Interest::WRITABLE, || {
-            self.inner.try_send_to(&pkt, self.relay).map(|_| ())
-        })
+        if transmit.destination == self.relay {
+            let pkt = self.frame(transmit.contents);
+            self.inner.try_io(Interest::WRITABLE, || {
+                self.inner.try_send_to(&pkt, self.relay).map(|_| ())
+            })
+        } else {
+            // 同端口打洞直连对端：直接裸发 QUIC 包，不经中继、不加 8B tag
+            self.inner.try_io(Interest::WRITABLE, || {
+                self.inner
+                    .try_send_to(transmit.contents, transmit.destination)
+                    .map(|_| ())
+            })
+        }
     }
 
     fn poll_recv(
@@ -524,7 +587,7 @@ impl AsyncUdpSocket for RelayUdpSocket {
         let mut got = 0usize;
         let mut rx = self.data_rx.lock().expect("data_rx 锁中毒");
         while got < bufs.len() {
-            let Some(pkt) = (match rx.poll_recv(cx) {
+            let Some((from, payload)) = (match rx.poll_recv(cx) {
                 Poll::Ready(Some(pkt)) => Some(pkt),
                 Poll::Ready(None) => {
                     return Poll::Ready(Err(std::io::Error::new(
@@ -536,15 +599,13 @@ impl AsyncUdpSocket for RelayUdpSocket {
             }) else {
                 break;
             };
-            let n = pkt.len();
-            if n <= 8 {
+            let payload_len = payload.len();
+            if payload_len == 0 || payload_len > bufs[got].len() {
                 continue;
             }
-            let payload_len = n - 8;
-            bufs[got][..payload_len].copy_from_slice(&pkt[8..]);
+            bufs[got][..payload_len].copy_from_slice(&payload);
             meta[got] = RecvMeta {
-                // quinn 眼中的对端地址恒为中继——连接身份稳定，NAT 换口无感
-                addr: self.relay,
+                addr: from,
                 dst_ip: None,
                 ecn: None,
                 len: payload_len,
@@ -577,7 +638,7 @@ pub enum ConnPath {
     Direct,
 }
 
-/// 控制端拨号：经中继连接指纹为 `target_fp` 的被控端（E2E 加密与直连一致）。
+/// 控制端拨号：经中继连接指纹为 `target_fp` 的被控端（含打洞优先，E2E 加密与直连一致）。
 pub async fn connect_via_relay(
     relay: SocketAddr,
     target_fp: Fingerprint,
@@ -589,9 +650,163 @@ pub async fn connect_via_relay(
         .map(|(_, conn)| conn)
 }
 
-/// 控制端拨号（打洞竞速版，T-034/T-035）：DIAL 拿到被控端地址列表后，
-/// 中继 QUIC 与全部直连路（反射打洞 + 各候选直连）**竞速**，谁先完成握手
-/// 用谁；输者直接丢弃。列表为空（旧版 relay）时自动退化为纯中继。
+/// 控制端拨号（强制纯中继，不触发打洞）：用于测速基线对比与排障。
+pub async fn connect_via_relay_only(
+    relay: SocketAddr,
+    target_fp: Fingerprint,
+    id: &Identity,
+    expected: Option<Fingerprint>,
+) -> anyhow::Result<Conn> {
+    let (sock, tag, _, _) = bind_and_relay_handshake(
+        relay,
+        &target_fp,
+        id,
+        Role::Controller,
+        &[],
+        HANDSHAKE_TIMEOUT,
+    )
+    .await?;
+    connect_relay_session(sock, tag, relay, id, expected).await
+}
+
+/// 用完成 `DIAL` 的同一 UDP socket（与中继通知给被控端的 `initiator` 端口 100% 一致）
+/// 向被控端公网映射地址高频发 `PUNCH_PROBE`，在 `window` 内收到被控端探测包即返回
+/// `Ok((sock, peer_addr))`，否则完好归还 `Err(sock)` 供中继零开销复用。
+async fn punch_over_dial_sock(
+    sock: UdpSocket,
+    relay: SocketAddr,
+    candidates: &[SocketAddr],
+    window: Duration,
+) -> Result<(UdpSocket, SocketAddr), UdpSocket> {
+    if candidates.is_empty() {
+        return Err(sock);
+    }
+    let deadline = Instant::now() + window;
+    let mut buf = [0u8; 64];
+    loop {
+        if Instant::now() >= deadline {
+            return Err(sock);
+        }
+        for &target in candidates {
+            let _ = sock.send_to(PUNCH_PROBE, target).await;
+        }
+        let wait = deadline
+            .saturating_duration_since(Instant::now())
+            .min(PROBE_INTERVAL);
+        match tokio::time::timeout(wait, sock.recv_from(&mut buf)).await {
+            Ok(Ok((n, from))) if from != relay && &buf[..n] == PUNCH_PROBE => {
+                // 回一发确认包，确保对端 NAT 也处于活跃状态
+                let _ = sock.send_to(PUNCH_PROBE, from).await;
+                return Ok((sock, from));
+            }
+            _ => continue,
+        }
+    }
+}
+
+/// 并发尝试 `candidates[1..]`（已可达直连候选：局域网 IP / IPv6 / UPnP 映射）。
+async fn race_extra_candidates(
+    extra: &[SocketAddr],
+    id: &Identity,
+    expected: Option<Fingerprint>,
+) -> anyhow::Result<Conn> {
+    if extra.is_empty() {
+        anyhow::bail!("无额外直连候选");
+    }
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut pending = 0usize;
+    for &cand in extra {
+        let tx = tx.clone();
+        let id = id.clone();
+        pending += 1;
+        tokio::spawn(async move {
+            let _ = tx.send(connect_candidate(cand, &id, expected).await);
+        });
+    }
+    drop(tx);
+    let mut last_err = None;
+    while pending > 0 {
+        match rx.recv().await {
+            Some(Ok(c)) => return Ok(c),
+            Some(Err(e)) => {
+                last_err = Some(e);
+                pending -= 1;
+            }
+            None => break,
+        }
+    }
+    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("额外候选均未通")))
+}
+
+/// 控制端拨号（纯 P2P 打洞 / 候选直连，不回退中继）：
+/// 复用 `DIAL` 的同一 UDP socket（端口与 `PUNCH_NOTIFY` 100% 对齐），并与额外候选并发竞速。
+pub async fn connect_via_punch_only(
+    relay: SocketAddr,
+    target_fp: Fingerprint,
+    id: &Identity,
+    expected: Option<Fingerprint>,
+) -> anyhow::Result<(Conn, Vec<SocketAddr>)> {
+    let (sock, _tag, agent_addrs, _) = bind_and_relay_handshake(
+        relay,
+        &target_fp,
+        id,
+        Role::Controller,
+        &[],
+        HANDSHAKE_TIMEOUT,
+    )
+    .await?;
+    if agent_addrs.is_empty() {
+        anyhow::bail!("中继未下发任何被控端候选地址（旧版 rd-relay 或未开启打洞协调）");
+    }
+    let extra = &agent_addrs[1..];
+    let punch_fut = async {
+        match punch_over_dial_sock(sock, relay, &agent_addrs[..1], punch_window()).await {
+            Ok((punched_sock, peer)) => {
+                tracing::info!(%peer, candidates = ?agent_addrs, "同端口对称打洞成功，发起直连 QUIC");
+                conn::connect_over(
+                    DirectUdpSocket::new(Arc::new(punched_sock)),
+                    peer,
+                    id,
+                    expected,
+                )
+                .await
+                .map_err(|e| anyhow::anyhow!("P2P 探测已通({peer})，但 QUIC 握手失败：{e:#}"))
+            }
+            Err(_) => anyhow::bail!(
+                "P2P 同端口打洞失败（候选={agent_addrs:?}）：{:?} 内未收到被控端探测包（疑似对称 NAT 或运营商拦截 UDP）",
+                punch_window()
+            ),
+        }
+    };
+    let cand_fut = race_extra_candidates(extra, id, expected);
+    tokio::pin!(punch_fut, cand_fut);
+    let mut punch_err = None;
+    let mut cand_err = if extra.is_empty() {
+        Some(anyhow::anyhow!("no extra"))
+    } else {
+        None
+    };
+    loop {
+        tokio::select! {
+            r = &mut punch_fut, if punch_err.is_none() => match r {
+                Ok(c) => return Ok((c, agent_addrs.clone())),
+                Err(e) => punch_err = Some(e),
+            },
+            r = &mut cand_fut, if cand_err.is_none() => match r {
+                Ok(c) => return Ok((c, agent_addrs.clone())),
+                Err(e) => cand_err = Some(e),
+            },
+            else => {
+                return Err(punch_err.or(cand_err).expect("at least one err"));
+            }
+        }
+    }
+}
+
+/// 控制端拨号（同端口打洞优先 + 候选直连 + 零开销中继兜底，T-034/T-035）：
+/// 1. 用 `sock` 完成 `DIAL`，拿到被控端候选地址列表；
+/// 2. 并发执行：`sock` 同端口对称打洞（宽限期 2s） + `candidates[1..]` 直连候选竞速；
+/// 3. 任一直连路命中即返回 `ConnPath::Direct`；若均未命中，零额外 DIAL 开销直接复用该 `sock + tag` 走中继 QUIC。
 pub async fn connect_via_relay_punch(
     relay: SocketAddr,
     target_fp: Fingerprint,
@@ -616,45 +831,76 @@ pub async fn connect_via_relay_punch(
         %relay,
         tag,
         candidates = direct_addrs.len(),
-        "中继握手完成（DIAL），开始多路竞速"
+        "中继握手完成（DIAL），开始同端口对称打洞优先建连"
     );
 
-    // 路 A：中继打标转发（sock 已完成握手，直接交给虚拟 socket）
-    let relay_fut = connect_relay_session(sock, tag, relay, id, expected);
-    // 路 B：全部直连路竞速（反射打洞 + 候选直连；空列表或 RD_PUNCH=0 → 立即走纯中继）
-    let direct_fut = connect_direct_racing(relay, direct_addrs, id, expected);
+    let sock = if !direct_addrs.is_empty() {
+        let extra = &direct_addrs[1..];
+        let punch_fut =
+            punch_over_dial_sock(sock, relay, &direct_addrs[..1], punch_grace_after_relay());
+        let cand_fut = race_extra_candidates(extra, id, expected);
+        tokio::pin!(punch_fut, cand_fut);
+        let mut cand_done = extra.is_empty();
+        let mut returned_sock: Option<UdpSocket> = None;
 
-    tokio::pin!(relay_fut, direct_fut);
-    let mut relay_err = None;
-    let mut direct_err = None;
-    let conn = loop {
-        tokio::select! {
-            r = &mut relay_fut, if relay_err.is_none() => match r {
-                Ok(conn) => break (ConnPath::Relay, conn),
-                Err(e) => relay_err = Some(e),
-            },
-            p = &mut direct_fut, if direct_err.is_none() => match p {
-                Ok(conn) => break (ConnPath::Direct, conn),
-                Err(e) => {
-                    tracing::info!(err = %e, "直连各路未成，等待中继路径");
-                    direct_err = Some(e);
-                }
-            },
-            else => {
-                // 两条路都失败：中继错误优先返回（诊断价值更高）
-                let e = relay_err
-                    .take()
-                    .or(direct_err.take())
-                    .expect("loop 退出必有错误");
-                return Err(e);
+        loop {
+            tokio::select! {
+                res = &mut punch_fut, if returned_sock.is_none() => match res {
+                    Ok((punched_sock, peer)) => {
+                        tracing::info!(%peer, "同端口对称打洞命中，建立 P2P 直连 QUIC");
+                        match tokio::time::timeout(
+                            Duration::from_secs(3),
+                            conn::connect_over(
+                                DirectUdpSocket::new(Arc::new(punched_sock)),
+                                peer,
+                                id,
+                                expected,
+                            ),
+                        )
+                        .await
+                        {
+                            Ok(Ok(conn)) => return Ok((ConnPath::Direct, conn)),
+                            Ok(Err(e)) => {
+                                tracing::warn!(%peer, err = %e, "打洞后直连 QUIC 失败，重新走中继兜底");
+                                let c = connect_via_relay_only(relay, target_fp, id, expected).await?;
+                                return Ok((ConnPath::Relay, c));
+                            }
+                            Err(_) => {
+                                tracing::warn!(%peer, "打洞后直连 QUIC 超时，重新走中继兜底");
+                                let c = connect_via_relay_only(relay, target_fp, id, expected).await?;
+                                return Ok((ConnPath::Relay, c));
+                            }
+                        }
+                    }
+                    Err(s) => {
+                        returned_sock = Some(s);
+                        if cand_done {
+                            break;
+                        }
+                    }
+                },
+                res = &mut cand_fut, if !cand_done => match res {
+                    Ok(conn) => {
+                        tracing::info!("额外直连候选率先命中");
+                        return Ok((ConnPath::Direct, conn));
+                    }
+                    Err(_) => {
+                        cand_done = true;
+                        if returned_sock.is_some() {
+                            break;
+                        }
+                    }
+                },
             }
         }
+        tracing::info!("同端口打洞与候选宽限期未命中，零开销复用 DIAL socket 切中继");
+        returned_sock.expect("punch_fut returned sock")
+    } else {
+        sock
     };
-    match conn.0 {
-        ConnPath::Relay => tracing::info!("竞速结果：走中继"),
-        ConnPath::Direct => tracing::info!("竞速结果：直连命中"),
-    }
-    Ok(conn)
+
+    let conn = connect_relay_session(sock, tag, relay, id, expected).await?;
+    Ok((ConnPath::Relay, conn))
 }
 
 /// 中继会话 QUIC：已握手的 sock 包成虚拟 socket 后连接（路 A）。
@@ -673,6 +919,7 @@ async fn connect_relay_session(
 /// 全部直连路竞速（路 B，T-035）：`candidates[0]`（中继处映射地址）走反射
 /// 打洞（互发探测学映射），其余候选直接对它发起 QUIC（候选 = 本机网卡
 /// 地址/UPnP 外部映射等已可达入口，无需探测）。任一路先完成即胜出。
+#[allow(dead_code)]
 async fn connect_direct_racing(
     relay: SocketAddr,
     candidates: Vec<SocketAddr>,
@@ -720,6 +967,7 @@ async fn connect_direct_racing(
 
 /// 候选地址直连：对「已可达入口」（IPv6 全局地址、UPnP 映射、同网段地址等）
 /// 直接发起 QUIC，窗口 [`PUNCH_WINDOW`] 内握手不成即放弃。
+#[allow(dead_code)]
 async fn connect_candidate(
     cand: SocketAddr,
     id: &Identity,
@@ -740,6 +988,7 @@ async fn connect_candidate(
 /// 反射打洞：与被控端互发探测包开洞 → 从被控端探测包源地址学到其
 /// 直连 socket 的公网映射 → 用同一个 socket（同端口=同 NAT 映射，兼容端口
 /// 受限型 NAT）对它发起 QUIC。窗口 [`PUNCH_WINDOW`] 内学不到映射即失败。
+#[allow(dead_code)]
 async fn punch_direct_connect(
     relay: SocketAddr,
     agent_relay_addr: SocketAddr,
@@ -837,11 +1086,11 @@ pub async fn punch_respond(
         let socks = socks.clone();
         tokio::spawn(async move {
             let burst = async {
-                for _ in 0..6 {
+                for _ in 0..12 {
                     for s in &socks {
                         let _ = s.send_to(PUNCH_PROBE, ctrl_addr).await;
                     }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
                 }
             };
             let slow = async {

@@ -61,6 +61,8 @@ import {
   type SshDeployResult,
 } from "../api/relayDeploy";
 import { GeekTuningDeck } from "./lab/GeekTuningDeck";
+import { EasyTierInstallModal } from "./lab/EasyTierInstallModal";
+import { RouteSpeedtestPanel } from "./lab/RouteSpeedtestPanel";
 import {
   buildSmartStarterPlans,
   familyOfMode,
@@ -70,6 +72,15 @@ import {
   type RelayNodeItem,
   type SchemeFamilyId,
 } from "./lab/schemes";
+import {
+  formatRelativeTime,
+  loadConnHistory,
+  loadSavedSites,
+  persistConnHistory,
+  persistSavedSites,
+  type ConnHistoryItem,
+  type SavedSite,
+} from "./lab/storage";
 import styles from "./Lab.module.css";
 
 interface LabProps {
@@ -96,7 +107,18 @@ const ALL_MODES: readonly RemotePlanMode[] = [
   "derp",
 ];
 
-type ToolDrawerId = "none" | "pool" | "ssh" | "logs";
+/** 实验室左侧导航分区：概览 + 五大连接方式 + 工具。 */
+type LabSection = SchemeFamilyId | "overview" | "speedtest" | "servers" | "tuning" | "logs";
+
+const FAMILY_IDS: ReadonlySet<string> = new Set(SCHEME_FAMILIES.map((f) => f.id));
+
+/** 工具类分区（导航第三组）。 */
+const TOOL_SECTIONS: readonly { id: LabSection; title: string }[] = [
+  { id: "speedtest", title: "线路测速" },
+  { id: "servers", title: "节点与部署" },
+  { id: "tuning", title: "画质调优" },
+  { id: "logs", title: "运行日志" },
+];
 
 /** 待补填 6 位配对码的挂起连接上下文（任意通道首次连接未信任设备时触发）。 */
 type PendingPairContext =
@@ -136,10 +158,15 @@ async function copyTextSafe(text: string): Promise<void> {
 }
 
 export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
-  /** 顶层视图分层：独立页默认「智能连接中心」，会话抽屉默认「画质与传输调优」。 */
-  const [activeLayer, setActiveLayer] = useState<"connectivity" | "tuning">(
-    drawer ? "tuning" : "connectivity",
-  );
+  /**
+   * 单一导航状态（左侧栏）：独立页默认「智能寻优」，会话抽屉默认「画质调优」。
+   * 五大连接方式各自是一个分区，选中即进入其分步向导。
+   */
+  const [section, setSection] = useState<LabSection>(drawer ? "tuning" : "overview");
+  const activeGuide: SchemeFamilyId | null = FAMILY_IDS.has(section)
+    ? (section as SchemeFamilyId)
+    : null;
+  const setActiveGuide = useCallback((g: SchemeFamilyId) => setSection(g), []);
   const [toast, setToast] = useState<string | null>(null);
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -155,14 +182,96 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
   const [defaultRelayAddr, setDefaultRelayAddr] = useState<string>("");
   const [connectingBusy, setConnectingBusy] = useState(false);
 
-  // ── 当前展开的五大实战向导场景 & 方案过滤 & 底部工具抽屉 ──
-  const [activeGuide, setActiveGuide] = useState<SchemeFamilyId>("p2p");
-  const [onlyFilterFamily, setOnlyFilterFamily] = useState(false);
-  const [openDrawer, setOpenDrawer] = useState<ToolDrawerId>("none");
 
   // ── 统一内联 6 位配对码补填状态 ──
   const [pendingPair, setPendingPair] = useState<PendingPairContext | null>(null);
   const [pairCodeInput, setPairCodeInput] = useState("");
+
+  // ── 常用站点（收藏）与最近连接历史 ──
+  const [savedSites, setSavedSites] = useState<SavedSite[]>(loadSavedSites);
+  const [connHistory, setConnHistory] = useState<ConnHistoryItem[]>(loadConnHistory);
+  const [showAddSite, setShowAddSite] = useState(false);
+  const [editingSiteId, setEditingSiteId] = useState<string | null>(null);
+  const [siteNameInput, setSiteNameInput] = useState("");
+  const [siteModeInput, setSiteModeInput] = useState<RemotePlanMode>("direct");
+  const [siteAddrInput, setSiteAddrInput] = useState("");
+  const [siteRelayInput, setSiteRelayInput] = useState("");
+  const [siteNoteInput, setSiteNoteInput] = useState("");
+
+  // ── 各连接方式内局部切换（降低单屏信息密度，小白零干扰） ──
+  const [p2pRole, setP2pRole] = useState<"ctrl" | "host">("ctrl");
+  const [showStunConfig, setShowStunConfig] = useState(false);
+  const [meshTab, setMeshTab] = useState<"connect" | "room">("connect");
+  const [meshRoomRole, setMeshRoomRole] = useState<"join" | "create">("create");
+  const [showMeshBootstrap, setShowMeshBootstrap] = useState(false);
+  const [relayRole, setRelayRole] = useState<"ctrl" | "host">("ctrl");
+
+  const saveSites = useCallback((next: SavedSite[]) => {
+    setSavedSites(next);
+    persistSavedSites(next);
+  }, []);
+
+  const recordHistory = useCallback(
+    (item: Omit<ConnHistoryItem, "id" | "timestamp">) => {
+      setConnHistory((prev) => {
+        const entry: ConnHistoryItem = {
+          ...item,
+          id: `hist-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: Date.now(),
+        };
+        // 去重相邻相同目标的旧记录，最新排最前
+        const filtered = prev.filter(
+          (h) => !(h.mode === entry.mode && h.targetAddr === entry.targetAddr && (h.relayAddr ?? "") === (entry.relayAddr ?? "")),
+        );
+        const next = [entry, ...filtered].slice(0, 20);
+        persistConnHistory(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const upsertSavedSite = useCallback(
+    (draft: {
+      name: string;
+      mode: RemotePlanMode;
+      targetAddr: string;
+      relayAddr?: string;
+      note?: string;
+    }) => {
+      const addr = draft.targetAddr.trim();
+      if (!addr) {
+        showToast("请先填写目标地址或 9 位 ID");
+        return;
+      }
+      const cleanName = draft.name.trim() || `${MODE_META[draft.mode].shortLabel} · ${addr}`;
+      const existing = savedSites.find(
+        (s) => s.mode === draft.mode && s.targetAddr === addr && (s.relayAddr ?? "") === (draft.relayAddr?.trim() ?? ""),
+      );
+      if (existing) {
+        const next = savedSites.map((s) =>
+          s.id === existing.id
+            ? { ...s, name: cleanName, note: draft.note?.trim() || s.note, lastUsedAt: Date.now() }
+            : s,
+        );
+        saveSites(next);
+        showToast(`已更新常用站点「${cleanName}」`);
+        return;
+      }
+      const site: SavedSite = {
+        id: `site-${Date.now().toString(36)}`,
+        name: cleanName,
+        mode: draft.mode,
+        targetAddr: addr,
+        relayAddr: draft.relayAddr?.trim() || undefined,
+        note: draft.note?.trim() || undefined,
+        createdAt: Date.now(),
+      };
+      saveSites([site, ...savedSites]);
+      showToast(`已收藏到常用站点「${cleanName}」`);
+    },
+    [saveSites, savedSites, showToast],
+  );
 
   // ── 按目标持久化的多绑定方案 ──
   const [plansByTarget, setPlansByTarget] = useState<Record<string, RealTestPlanDto[]>>(() => {
@@ -269,6 +378,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
   // ── 场景 3：虚拟组网（EasyTier + Tailscale + ZeroTier）状态 ──
   const [etStatus, setEtStatus] = useState<EasyTierStatusDto | null>(null);
   const [etBusy, setEtBusy] = useState(false);
+  const [etInstallModalOpen, setEtInstallModalOpen] = useState(false);
   const [etInviteCode, setEtInviteCode] = useState("");
   const [etJoinInput, setEtJoinInput] = useState("");
   const [selectedEtBootstrap, setSelectedEtBootstrap] = useState<string>("");
@@ -289,7 +399,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
   const [sshPort, setSshPort] = useState("22");
   const [sshUser, setSshUser] = useState("root");
   const [sshKeyPath, setSshKeyPath] = useState("");
-  const [sshMode, setSshMode] = useState<"udp" | "docker">("udp");
+  const [sshMode, setSshMode] = useState<"udp" | "docker" | "easytier">("udp");
   const [sshDomain, setSshDomain] = useState("");
   const [sshBusy, setSshBusy] = useState(false);
   const [sshResult, setSshResult] = useState<SshDeployResult | null>(null);
@@ -433,12 +543,22 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       relayAddr?: string;
       code?: string;
       name?: string;
+      mode?: RemotePlanMode;
     }) => {
       const addr = params.targetAddr.trim();
       if (!addr) {
         showToast("请先填写或选择目标设备地址");
         return;
       }
+      const mode: RemotePlanMode =
+        params.mode ??
+        (addr.startsWith("100.")
+          ? "tailscale"
+          : addr.startsWith("10.126.")
+            ? "easytier"
+            : params.relayAddr
+              ? "relay"
+              : "direct");
       setConnectingBusy(true);
       try {
         const res = await labConnectDirectOrMesh(params);
@@ -452,24 +572,40 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
           });
           setPairCodeInput("");
           pushLog("info", res.detail);
-          showToast("已连通对方电脑！请在下方输入 6 位配对码");
+          showToast("已连通对方电脑，请在上方输入 6 位配对码");
           return;
         }
         if (res.ok && res.device) {
           setPendingPair(null);
           pushLog("ok", res.detail);
+          recordHistory({
+            name: params.name || res.device.name || addr,
+            mode,
+            targetAddr: addr,
+            relayAddr: params.relayAddr,
+            ok: true,
+            detail: res.detail,
+          });
           await refreshDevicesAndStatus();
           enterRemoteDesktop(res.device.id);
         }
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
+        recordHistory({
+          name: params.name || addr,
+          mode,
+          targetAddr: addr,
+          relayAddr: params.relayAddr,
+          ok: false,
+          detail: msg,
+        });
         pushLog("warn", `连接失败：${msg}`);
         showToast(`连接失败：${msg}`);
       } finally {
         setConnectingBusy(false);
       }
     },
-    [enterRemoteDesktop, pushLog, refreshDevicesAndStatus, showToast],
+    [enterRemoteDesktop, pushLog, recordHistory, refreshDevicesAndStatus, showToast],
   );
 
   // ── 确认并启用某个方案（安全过滤 STUN，仅把真正中继写回设备 relay） ──
@@ -797,22 +933,20 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         bestPlan,
       });
     } else if (currentNat?.natType === "cone") {
-      setActiveGuide("p2p");
       setSmartHint({
         level: "suggest",
         title: `本机为「圆锥型 NAT」（STUN ${currentNat.rttAMs ?? 20}ms），非常适合免费 P2P 打洞！`,
         detail:
-          "已自动为您切开下方「P2P 打洞三步向导」：被控端点『生成打洞码』→ 控制端粘贴，无需买服务器即可跨网直连！",
-        guideTarget: "mesh",
+          "推荐使用「P2P 打洞」：被控端点『生成打洞码』→ 控制端粘贴，无需买服务器即可跨网直连。",
+        guideTarget: "p2p",
       });
     } else {
-      setActiveGuide("mesh");
       setSmartHint({
         level: "warn",
         title: "当前网络适合使用「虚拟组网」或「自建中转 9位ID」跨网连接",
         detail:
-          "已为您展开「虚拟组网向导」：点『创建组网房间』把口令发给对方，免重启自动组进同一局域网即可直连！",
-        guideTarget: "relay",
+          "推荐使用「虚拟组网」：点『创建组网房间』把口令发给对方，免重启自动组进同一局域网即可直连。",
+        guideTarget: "mesh",
       });
     }
     setSmartRacing(false);
@@ -825,7 +959,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       if (kind === "stun") {
         setSelectedStunAddr(node.addr);
         setActiveGuide("p2p");
-        setOpenDrawer("none");
         pushLog(
           "ok",
           `已选用公共 STUN「${node.name} (${node.addr})」作为打洞服务器，请按向导第 2 步生成/粘贴打洞码！`,
@@ -836,7 +969,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       if (kind === "easytier") {
         setSelectedEtBootstrap(node.addr);
         setActiveGuide("mesh");
-        setOpenDrawer("none");
         pushLog("ok", `已选用 EasyTier 引导节点「${node.addr}」，点第 2 步生成组网口令即可！`);
         showToast(`已选用引导节点 ${node.name}！点第 2 步创建组网房间即可`);
         return;
@@ -859,10 +991,10 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       };
       savePlansForTarget([...activePlans, plan]);
       await handleConfirmPlan(plan);
-      setOpenDrawer("none");
+      setSection("overview");
       showToast(`已绑定方案「${node.name}」，可在方案列表直接点「连接桌面」`);
     },
-    [activePlans, baseTargetIp, handleConfirmPlan, pushLog, savePlansForTarget, showToast],
+    [activePlans, baseTargetIp, handleConfirmPlan, pushLog, savePlansForTarget, setActiveGuide, showToast],
   );
 
   // ── 保存新增 / 编辑自定义方案 ──
@@ -1331,11 +1463,27 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       if (res.ok && res.device) {
         setPendingPair(null);
         pushLog("ok", res.detail);
+        recordHistory({
+          name: res.device.name || `9位ID ${id}`,
+          mode: "relay",
+          targetAddr: id,
+          relayAddr: relay,
+          ok: true,
+          detail: res.detail,
+        });
         await refreshDevicesAndStatus();
         enterRemoteDesktop(res.device.id);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      recordHistory({
+        name: `9位ID ${id}`,
+        mode: "relay",
+        targetAddr: id,
+        relayAddr: relay,
+        ok: false,
+        detail: msg,
+      });
       pushLog("warn", `9位ID 连接失败：${msg}`);
       showToast(msg);
     } finally {
@@ -1373,31 +1521,49 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         port: normalized.port,
         user: normalized.user,
         keyPath: normalized.keyPath,
-        relayPort: 21118,
+        relayPort: sshMode === "easytier" ? 11010 : 21118,
         mode: sshMode,
         domain: sshDomain.trim(),
       });
       setSshResult(res);
       if (res.ok && res.relayAddr) {
-        await setRelayAddr(res.relayAddr);
-        setDefaultRelayAddr(res.relayAddr);
-        setRelayInputAddr(res.relayAddr);
-        const info = await relayIdStatus().catch(() => null);
-        if (info) setRelayIdInfo(info);
-        saveServerPool([
-          ...serverPool,
-          {
-            id: `ssh-${Date.now().toString(36)}`,
-            name: sshName.trim() || `自建中转 (${normalized.host})`,
-            addr: res.relayAddr,
-            kind: "relay",
-            lastRttMs: null,
-            status: "ok",
-          },
-        ]);
-        setShowInlineSsh(false);
-        pushLog("ok", `SSH 一键部署成功：${res.relayAddr}（${res.summary}）`);
-        showToast(res.summary || `部署成功并已生效：${res.relayAddr}`);
+        if (sshMode === "easytier") {
+          setSelectedEtBootstrap(res.relayAddr);
+          saveServerPool([
+            ...serverPool.filter((n) => n.addr !== res.relayAddr),
+            {
+              id: `et-ssh-${Date.now().toString(36)}`,
+              name: sshName.trim() || `自建 EasyTier (${normalized.host})`,
+              addr: res.relayAddr,
+              kind: "easytier",
+              lastRttMs: null,
+              status: "ok",
+            },
+          ]);
+          setActiveGuide("mesh");
+          pushLog("ok", `EasyTier 引导节点 SSH 部署成功：${res.relayAddr}（${res.summary}）`);
+          showToast(res.summary || `EasyTier 引导节点已就绪：${res.relayAddr}`);
+        } else {
+          await setRelayAddr(res.relayAddr);
+          setDefaultRelayAddr(res.relayAddr);
+          setRelayInputAddr(res.relayAddr);
+          const info = await relayIdStatus().catch(() => null);
+          if (info) setRelayIdInfo(info);
+          saveServerPool([
+            ...serverPool,
+            {
+              id: `ssh-${Date.now().toString(36)}`,
+              name: sshName.trim() || `自建中转 (${normalized.host})`,
+              addr: res.relayAddr,
+              kind: "relay",
+              lastRttMs: null,
+              status: "ok",
+            },
+          ]);
+          setShowInlineSsh(false);
+          pushLog("ok", `SSH 一键部署成功：${res.relayAddr}（${res.summary}）`);
+          showToast(res.summary || `部署成功并已生效：${res.relayAddr}`);
+        }
       } else {
         const detail = res.log.trim() ? ` | 详情：${res.log.trim()}` : "";
         pushLog("warn", `${res.summary || "SSH 部署未完成"}${detail}`);
@@ -1566,285 +1732,1071 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       const best = Math.min(...okResults.map((r) => r.avgRttMs ?? 999));
       return { tone: "ok" as const, text: `可达 ${best.toFixed(0)}ms` };
     }
-    return { tone: "idle" as const, text: "点此按步向导" };
+    const idleCue: Record<SchemeFamilyId, string> = {
+      lan: "同 WiFi · 4K@144Hz",
+      p2p: "免服务器 · 交换码",
+      relay: "9位ID · 稳连跨网",
+      mesh: "复杂网络 · 口令组网",
+      tunnel: "frp / CF / DERP",
+    };
+    return { tone: "idle" as const, text: idleCue[famId] };
   };
 
   const stunPoolNodes = serverPool.filter((n) => inferNodeKind(n) === "stun");
-  const visiblePlans = onlyFilterFamily
-    ? activePlans.filter((p) => familyOfMode(p.mode) === activeGuide)
-    : activePlans;
   const visiblePool = serverPool.filter(
     (n) => poolFilter === "all" || inferNodeKind(n) === poolFilter,
   );
+  const busyAny = smartRacing || runningBatch || testingPlanId !== null;
+  const targetLabel = customIp.trim() || selectedDevice?.name || "";
+  const familyPlans = activeGuide
+    ? activePlans.filter((p) => familyOfMode(p.mode) === activeGuide)
+    : [];
+
+  /** 常用站点排序：置顶优先，其次按最近使用/创建时间倒序。 */
+  const orderedSites = [...savedSites].sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    return (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt);
+  });
+
+  /** 一键连接某个常用站点或历史记录。 */
+  const handleConnectSavedEntry = useCallback(
+    async (entry: { name: string; mode: RemotePlanMode; targetAddr: string; relayAddr?: string; siteId?: string }) => {
+      if (entry.siteId) {
+        saveSites(
+          savedSites.map((s) => (s.id === entry.siteId ? { ...s, lastUsedAt: Date.now() } : s)),
+        );
+      }
+      if (entry.mode === "punch") {
+        setP2pRole("ctrl");
+        setP2pTokenInput(entry.targetAddr);
+        setSection("p2p");
+        showToast("已填入打洞码，点击「连接桌面」开始穿透");
+        return;
+      }
+      const digitsOnly = entry.targetAddr.replace(/\s+/g, "");
+      if (entry.mode === "relay" && /^\d{9}$/.test(digitsOnly)) {
+        const relay = entry.relayAddr?.trim() || defaultRelayAddr || relayInputAddr.trim();
+        if (!relay) {
+          setPeerNumericId(entry.targetAddr);
+          setRelayRole("ctrl");
+          setSection("relay");
+          showToast("请先配置自建中转服务器地址");
+          return;
+        }
+        setConnectingBusy(true);
+        try {
+          const res = await connectByRelayId({ relayAddr: relay, numericId: digitsOnly });
+          if (res.needPairCode) {
+            setPendingPair({
+              kind: "relay_id",
+              relayAddr: relay,
+              numericId: digitsOnly,
+              name: entry.name,
+              prompt: res.detail,
+            });
+            setPairCodeInput("");
+            showToast("已连通对方，请输入 6 位配对码");
+            return;
+          }
+          if (res.ok && res.device) {
+            recordHistory({
+              name: entry.name,
+              mode: "relay",
+              targetAddr: digitsOnly,
+              relayAddr: relay,
+              ok: true,
+              detail: res.detail,
+            });
+            await refreshDevicesAndStatus();
+            enterRemoteDesktop(res.device.id);
+          }
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          recordHistory({
+            name: entry.name,
+            mode: "relay",
+            targetAddr: digitsOnly,
+            relayAddr: relay,
+            ok: false,
+            detail: msg,
+          });
+          showToast(`连接失败：${msg}`);
+        } finally {
+          setConnectingBusy(false);
+        }
+        return;
+      }
+      await executeDirectOrMeshConnect({
+        targetAddr: entry.targetAddr,
+        relayAddr: entry.relayAddr,
+        name: entry.name,
+        mode: entry.mode,
+      });
+    },
+    [
+      defaultRelayAddr,
+      enterRemoteDesktop,
+      executeDirectOrMeshConnect,
+      recordHistory,
+      refreshDevicesAndStatus,
+      relayInputAddr,
+      saveSites,
+      savedSites,
+      showToast,
+    ],
+  );
+
+  const handleSaveNewSite = () => {
+    const addr = siteAddrInput.trim();
+    if (!addr) {
+      showToast("请先填写目标地址或 9 位 ID");
+      return;
+    }
+    if (editingSiteId) {
+      const cleanName = siteNameInput.trim() || `${MODE_META[siteModeInput].shortLabel} · ${addr}`;
+      saveSites(
+        savedSites.map((s) =>
+          s.id === editingSiteId
+            ? {
+                ...s,
+                name: cleanName,
+                mode: siteModeInput,
+                targetAddr: addr,
+                relayAddr: siteRelayInput.trim() || undefined,
+                note: siteNoteInput.trim() || undefined,
+              }
+            : s,
+        ),
+      );
+      showToast(`已保存站点「${cleanName}」`);
+    } else {
+      upsertSavedSite({
+        name: siteNameInput,
+        mode: siteModeInput,
+        targetAddr: addr,
+        relayAddr: siteRelayInput,
+        note: siteNoteInput,
+      });
+    }
+    setEditingSiteId(null);
+    setSiteNameInput("");
+    setSiteAddrInput("");
+    setSiteRelayInput("");
+    setSiteNoteInput("");
+    setShowAddSite(false);
+  };
+
+  const startEditSite = (site: SavedSite) => {
+    setEditingSiteId(site.id);
+    setSiteNameInput(site.name);
+    setSiteModeInput(site.mode);
+    setSiteAddrInput(site.targetAddr);
+    setSiteRelayInput(site.relayAddr ?? "");
+    setSiteNoteInput(site.note ?? "");
+    setShowAddSite(true);
+  };
+
+  /** 左侧导航每项下方的一行状态说明。 */
+  const sectionSub = (id: LabSection): { tone: "ok" | "idle"; text: string } => {
+    switch (id) {
+      case "overview":
+        return savedSites.length > 0
+          ? { tone: "ok", text: `${savedSites.length} 个常用站点` }
+          : { tone: "idle", text: "站点 · 历史 · 寻优" };
+      case "speedtest":
+        return { tone: "idle", text: "多线路真机对比" };
+      case "servers":
+        return defaultRelayAddr
+          ? { tone: "ok", text: `中转在线 · ${serverPool.length} 节点` }
+          : { tone: "idle", text: "SSH 部署与节点池" };
+      case "tuning":
+        return { tone: "idle", text: "4K@144Hz · 弱网" };
+      case "logs":
+        return { tone: "idle", text: `${eventLogs.length} 条记录` };
+      default:
+        return familyStatus(id);
+    }
+  };
+
+  const renderNavItem = (id: LabSection, title: string) => {
+    const sub = sectionSub(id);
+    const active = section === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        aria-current={active ? "page" : undefined}
+        className={active ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem}
+        onClick={() => setSection(id)}
+      >
+        <span className={styles.navItemTitle}>{title}</span>
+        <span className={styles.navItemSub} data-tone={sub.tone}>
+          {sub.text}
+        </span>
+      </button>
+    );
+  };
+
+  const startEditPlan = (plan: RealTestPlanDto) => {
+    setEditingPlanId(plan.planId);
+    setNewPlanName(plan.planName);
+    setNewPlanMode(plan.mode);
+    setNewPlanAddr(plan.targetAddr);
+    setNewPlanRelay(plan.relayAddr);
+    setShowAddPlan(true);
+    setSection("overview");
+  };
+
+  /** 方案列表：概览页展示全部，连接方式分区只展示本方式的方案。 */
+  const renderPlanList = (plans: RealTestPlanDto[]) => (
+    <ul className={styles.planList}>
+      {plans.map((plan) => {
+        const res = realResults[plan.planId];
+        const isConfirmed = confirmedPlanId === plan.planId;
+        const meta = MODE_META[plan.mode];
+        return (
+          <li
+            key={plan.planId}
+            className={isConfirmed ? `${styles.planRow} ${styles.planRowConfirmed}` : styles.planRow}
+          >
+            <div className={styles.planInfo}>
+              <div className={styles.planTitleLine}>
+                <span className={styles.modeTag}>{meta.shortLabel}</span>
+                <strong>{plan.planName}</strong>
+                {isConfirmed && <span className={styles.defaultTag}>默认</span>}
+              </div>
+              <span className={styles.planAddrText}>
+                {meta.needsRelayAddr
+                  ? `节点：${plan.relayAddr || "未填写"}`
+                  : `目标：${plan.targetAddr || baseTargetIp || "未填写"}`}
+                {res ? ` · ${res.routeDetail}` : ""}
+              </span>
+            </div>
+            <div className={styles.planMetrics}>
+              {res ? (
+                <span className={res.ok ? styles.rttBadgeOk : styles.rttBadgeFail}>
+                  {res.ok && res.avgRttMs !== null
+                    ? `${res.avgRttMs.toFixed(1)} ms · 丢包 ${res.lossPct}%`
+                    : "不可达"}
+                </span>
+              ) : (
+                <span className={styles.rttBadgeIdle}>未测速</span>
+              )}
+            </div>
+            <div className={styles.planActions}>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                disabled={testingPlanId === plan.planId}
+                onClick={() => void probeSinglePlan(plan)}
+              >
+                {testingPlanId === plan.planId ? "测速中…" : "实测"}
+              </button>
+              {!isConfirmed && plan.mode !== "punch" && (
+                <button
+                  type="button"
+                  className={styles.btnGhost}
+                  onClick={() => void handleConfirmPlan(plan)}
+                >
+                  设为默认
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={() =>
+                  upsertSavedSite({
+                    name: plan.planName,
+                    mode: plan.mode,
+                    targetAddr: plan.targetAddr || baseTargetIp || plan.relayAddr,
+                    relayAddr: plan.relayAddr || undefined,
+                  })
+                }
+              >
+                存为站点
+              </button>
+              <button type="button" className={styles.btnGhost} onClick={() => startEditPlan(plan)}>
+                编辑
+              </button>
+              {activePlans.length > 1 && (
+                <button
+                  type="button"
+                  className={`${styles.btnGhost} ${styles.btnGhostDanger}`}
+                  onClick={() => handleDeletePlan(plan.planId)}
+                >
+                  删除
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnPrimary}`}
+                disabled={connectingBusy}
+                onClick={() => void handleConnectPlan(plan)}
+              >
+                {plan.mode === "punch" ? "去打洞连接" : "连接桌面"}
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  /** SSH 一键部署表单（「节点与部署」完整版 / 「自建中转」内联版共用）。 */
+  const renderSshForm = (withMode: boolean) => (
+    <div className={styles.sshForm}>
+      <div className={styles.planFormRow}>
+        <input
+          type="text"
+          className={styles.textInput}
+          value={sshHost}
+          onChange={(e) => setSshHost(e.currentTarget.value)}
+          placeholder="服务器公网 IP 或域名（如 47.x.x.x）"
+          aria-label="SSH 服务器主机"
+        />
+        <input
+          type="text"
+          className={styles.smallInput}
+          value={sshPort}
+          onChange={(e) => setSshPort(e.currentTarget.value)}
+          placeholder="22"
+          aria-label="SSH 端口"
+        />
+        <input
+          type="text"
+          className={styles.smallInput}
+          value={sshUser}
+          onChange={(e) => setSshUser(e.currentTarget.value)}
+          placeholder="root"
+          aria-label="SSH 用户名"
+        />
+        {withMode && (
+          <select
+            className={styles.select}
+            aria-label="部署模式"
+            value={sshMode}
+            onChange={(e) => setSshMode(e.target.value as "udp" | "docker" | "easytier")}
+          >
+            <option value="udp">原生 rd-relay UDP (21118 · 免Docker)</option>
+            <option value="easytier">EasyTier 引导节点 (11010 · 免Docker)</option>
+            <option value="docker">Docker HTTPS/WSS (443)</option>
+          </select>
+        )}
+      </div>
+      <div className={styles.planFormRow}>
+        <input
+          type="text"
+          className={styles.textInput}
+          value={sshKeyPath}
+          onChange={(e) => setSshKeyPath(e.currentTarget.value)}
+          placeholder="私钥路径（留空自动使用 ~/.ssh/id_ed25519 或 id_rsa）"
+          aria-label="SSH 私钥路径"
+        />
+        <input
+          type="text"
+          className={styles.textInput}
+          value={sshName}
+          onChange={(e) => setSshName(e.currentTarget.value)}
+          placeholder="备注名（可选，如：阿里云上海中转）"
+          aria-label="自建节点备注名"
+        />
+        {withMode && sshMode === "docker" && (
+          <input
+            type="text"
+            className={styles.textInput}
+            value={sshDomain}
+            onChange={(e) => setSshDomain(e.currentTarget.value)}
+            placeholder="已解析域名（如 relay.example.com）"
+            aria-label="Docker HTTPS 域名"
+          />
+        )}
+        <button
+          type="button"
+          className={`${styles.btn} ${styles.btnPrimary}`}
+          disabled={sshBusy || !sshHost.trim()}
+          onClick={() => void handleSshDeploy()}
+        >
+          {sshBusy ? "正在上传并部署…" : "一键上传部署并自动回填"}
+        </button>
+      </div>
+      {sshResult && (
+        <div className={styles.sshResultBox} data-ok={sshResult.ok}>
+          <div className={styles.sshResultSummary}>{sshResult.summary}</div>
+          {sshResult.log.trim().length > 0 && <pre className={styles.sshLog}>{sshResult.log}</pre>}
+        </div>
+      )}
+    </div>
+  );
+
+  const selectedStunLabel =
+    selectedStunAddr === "stun.miwifi.com:3478"
+      ? "小米公共 STUN"
+      : selectedStunAddr === "stun.chat.bilibili.com:3478"
+        ? "B站公共 STUN"
+        : selectedStunAddr;
 
   return (
-    <section
-      className={drawer ? styles.labDrawer : styles.labPage}
-      aria-label="方案实验室极客操控台"
-    >
-      {/* ── 顶部双层导航栏 ── */}
+    <section className={drawer ? styles.labDrawer : styles.labPage} aria-label="方案实验室">
+      {/* ── 顶栏：标题 + 全局连接目标 + 高频动作 ── */}
       <header className={styles.topBar}>
         <div className={styles.titleGroup}>
           <span className={styles.labBadge}>RD LAB</span>
-          <h1 className={styles.labTitle}>方案实验室 · 真栈操控台</h1>
-          <div className={styles.layerTabs} role="tablist" aria-label="实验室功能分层">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeLayer === "connectivity"}
-              className={
-                activeLayer === "connectivity"
-                  ? `${styles.layerTab} ${styles.layerTabActive}`
-                  : styles.layerTab
-              }
-              onClick={() => setActiveLayer("connectivity")}
-            >
-              ⚡ 智能连接中心
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeLayer === "tuning"}
-              className={
-                activeLayer === "tuning"
-                  ? `${styles.layerTab} ${styles.layerTabActive}`
-                  : styles.layerTab
-              }
-              onClick={() =>
-                setActiveLayer((cur) => (cur === "tuning" ? "connectivity" : "tuning"))
-              }
-            >
-              {activeLayer === "tuning"
-                ? "▲ 收起高级区（画质调优）"
-                : "▼ 展开高级调优（画质/弱网/示波器）"}
-            </button>
-          </div>
+          <h1 className={styles.labTitle}>方案实验室</h1>
+        </div>
+
+        <div className={styles.targetBar} role="group" aria-label="连接目标">
+          <span className={styles.targetLabel}>目标</span>
+          <select
+            className={styles.select}
+            aria-label="选择要测试的被控设备"
+            value={targetDeviceId}
+            onChange={(e) => {
+              setTargetDeviceId(e.target.value);
+              setCustomIp("");
+              setRealResults({});
+              setSmartHint(null);
+            }}
+          >
+            <option value="">新设备 / 自定义</option>
+            {savedDevices.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.addr.replace(/:21118$/, "")}){d.online ? " · 在线" : ""}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            className={styles.targetInput}
+            value={customIp}
+            onChange={(e) => setCustomIp(e.currentTarget.value)}
+            placeholder="或输入对方 IP"
+            title="支持局域网 IP / 100.x Tailscale / 10.126.x EasyTier"
+            aria-label="自定义测试目标 IP"
+          />
         </div>
 
         <div className={styles.actionGroup}>
-          {(selectedDevice || customIp.trim()) && (
+          <button
+            type="button"
+            className={styles.btnGhost}
+            onClick={() => void handleCopyDiagnosticLog()}
+            title="复制本机网卡、NAT 类型、打洞收发数与后台日志，直接粘贴即可排障"
+          >
+            复制排障日志
+          </button>
+          {targetLabel && (
             <button
               type="button"
               className={`${styles.btn} ${styles.btnPrimary}`}
               disabled={connectingBusy}
               onClick={() => void handleHeaderQuickConnect()}
-              title="直接连接并进入完整远程桌面"
+              title="用默认方案直接进入完整远程桌面"
             >
-              {connectingBusy
-                ? "连接中…"
-                : `🖥️ 连接 ${customIp.trim() || selectedDevice?.name || "目标"}`}
+              {connectingBusy ? "连接中…" : `连接 ${targetLabel}`}
             </button>
           )}
           {drawer && onClose && (
             <button type="button" className={styles.btn} onClick={onClose}>
-              收起抽屉 (Esc)
+              收起 (Esc)
             </button>
           )}
         </div>
       </header>
 
-      {toast && (
-        <div className={styles.toastBar} role="status">
-          {toast}
-        </div>
-      )}
+      <div className={styles.labBody}>
+        {/* ── 左侧导航：开始 / 连接方式 / 工具 ── */}
+        <nav className={styles.sideNav} aria-label="实验室导航">
+          <span className={styles.navGroupLabel}>开始</span>
+          {renderNavItem("overview", "概览与站点")}
+          <span className={styles.navGroupLabel}>连接方式</span>
+          {SCHEME_FAMILIES.map((fam) => renderNavItem(fam.id, fam.title))}
+          <span className={styles.navGroupLabel}>工具</span>
+          {TOOL_SECTIONS.map((t) => renderNavItem(t.id, t.title))}
+        </nav>
 
-      {/* ── Layer 1：智能连接中心（五大场景分步闭环实战向导 + 多方案测速直连） ── */}
-      {activeLayer === "connectivity" && (
-        <div className={styles.centerBody}>
-          {/* 1) 目标选择 + 一键全方案智能寻优条 */}
-          <div className={styles.smartBar}>
-            <select
-              className={styles.select}
-              aria-label="选择要测试的被控设备"
-              value={targetDeviceId}
-              onChange={(e) => {
-                setTargetDeviceId(e.target.value);
-                setCustomIp("");
-                setRealResults({});
-                setSmartHint(null);
-              }}
-            >
-              <option value="">新设备 / 自定义目标</option>
-              {savedDevices.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} ({d.addr.replace(/:21118$/, "")}){d.online ? " · 在线" : ""}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              className={styles.textInput}
-              value={customIp}
-              onChange={(e) => setCustomIp(e.currentTarget.value)}
-              placeholder="可选：输入对方 IP（LAN / 100.x Tailscale / 10.126.x EasyTier）"
-              aria-label="自定义测试目标 IP"
-            />
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnPrimary}`}
-              disabled={smartRacing || runningBatch || testingPlanId !== null}
-              onClick={() => void runSmartAutoRace()}
-              title="自动检测本机网络与 NAT 类型，推荐最适合当前网络的连接方式"
-            >
-              {smartRacing ? "⏳ 智能诊断寻优中…" : "✨ 一键全方案智能寻优"}
-            </button>
-            <button
-              type="button"
-              className={styles.btn}
-              disabled={smartRacing || runningBatch || testingPlanId !== null}
-              onClick={() => void runBoundPlansBatch()}
-            >
-              {runningBatch ? "测速中…" : "▶ 测已绑方案"}
-            </button>
-            <button
-              type="button"
-              className={styles.btn}
-              onClick={() => {
-                setEditingPlanId(null);
-                setShowAddPlan((v) => !v);
-              }}
-            >
-              + 自定义方案
-            </button>
-            <button
-              type="button"
-              className={styles.btn}
-              onClick={() => void handleCopyDiagnosticLog()}
-              title="一键复制本机网卡、NAT 类型、打洞脉冲收发数与后台 rd-app.log 日志，直接粘贴即可排障"
-            >
-              📋 复制排障日志
-            </button>
-          </div>
-
-          {/* 统一内联 6 位配对码补填栏（首次连接陌生电脑时零跳转就地完成配对并进桌面！） */}
+        <div className={styles.labContent}>
+          {/* 统一内联 6 位配对码补填（任意分区触发首次连接时置顶出现） */}
           {pendingPair && (
-            <div className={styles.pairPromptCard} role="region" aria-label="输入配对码完成连接">
-              <div className={styles.hintTextCol}>
-                <strong>🔐 {pendingPair.prompt}</strong>
-                <span>请让对方查看软件主界面左侧的「一次性配对码（6位数字）」，输入后直接进入完整桌面：</span>
-              </div>
-              <div className={styles.planFormRow}>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  className={styles.codeInput}
-                  value={pairCodeInput}
-                  onChange={(e) =>
-                    setPairCodeInput(e.currentTarget.value.replace(/\D/g, "").slice(0, 6))
-                  }
-                  placeholder="6位数字"
-                  aria-label="输入对方 6 位配对码"
-                />
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                  disabled={connectingBusy || p2pCtrlBusy}
-                  onClick={() => void handleSubmitPendingPair()}
-                >
-                  {connectingBusy || p2pCtrlBusy ? "验证并连接中…" : "⚡ 完成配对并进入桌面"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.btn}
-                  onClick={() => setPendingPair(null)}
-                >
-                  取消
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* 智能寻优结论横幅 */}
-          {smartHint && (
-            <div
-              className={
-                smartHint.level === "warn" ? styles.hintBannerWarn : styles.hintBannerOk
-              }
-            >
-              <div className={styles.hintTextCol}>
-                <strong>{smartHint.title}</strong>
-                <span>{smartHint.detail}</span>
-              </div>
-              <div className={styles.hintActions}>
-                {smartHint.bestPlan && (
+            <div className={styles.pairPromptWrap}>
+              <div className={styles.pairPromptCard} role="region" aria-label="输入配对码完成连接">
+                <div className={styles.hintTextCol}>
+                  <strong>{pendingPair.prompt}</strong>
+                  <span>请对方查看软件主界面的「一次性配对码（6 位数字）」，输入后直接进入完整桌面。</span>
+                </div>
+                <div className={styles.planFormRow}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className={styles.codeInput}
+                    value={pairCodeInput}
+                    onChange={(e) =>
+                      setPairCodeInput(e.currentTarget.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !connectingBusy && !p2pCtrlBusy) {
+                        void handleSubmitPendingPair();
+                      }
+                    }}
+                    placeholder="6位数字"
+                    aria-label="输入对方 6 位配对码"
+                  />
                   <button
                     type="button"
                     className={`${styles.btn} ${styles.btnPrimary}`}
-                    onClick={() => void handleConnectPlan(smartHint.bestPlan!)}
+                    disabled={connectingBusy || p2pCtrlBusy}
+                    onClick={() => void handleSubmitPendingPair()}
                   >
-                    🖥️ 立即用此方案连入桌面
+                    {connectingBusy || p2pCtrlBusy ? "验证并连接中…" : "完成配对并进入桌面"}
                   </button>
-                )}
-                {smartHint.guideTarget && (
-                  <button
-                    type="button"
-                    className={styles.btn}
-                    onClick={() => setActiveGuide(smartHint.guideTarget!)}
-                  >
-                    切换到备选向导
+                  <button type="button" className={styles.btn} onClick={() => setPendingPair(null)}>
+                    取消
                   </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.btn}
-                  onClick={() => setSmartHint(null)}
-                >
-                  关闭
-                </button>
+                </div>
               </div>
             </div>
           )}
 
-          {/* 2) 5 大远程方案卡片（点击任一卡片即切换下方【1→2→3 步实战向导】！） */}
-          <div className={styles.familyGrid} aria-label="五大远程方案家族">
-            {SCHEME_FAMILIES.map((fam) => {
-              const st = familyStatus(fam.id);
-              const selected = activeGuide === fam.id;
-              return (
+          {/* ── 分区：概览与站点（默认） ── */}
+          {section === "overview" && (
+            <div className={styles.centerBody}>
+              {/* 0) Tailscale 风格：一眼看懂本机网络就绪状态灯条 */}
+              <div className={styles.statusStrip} role="group" aria-label="网络通道实时状态">
                 <button
-                  key={fam.id}
                   type="button"
-                  aria-pressed={selected}
-                  className={
-                    selected
-                      ? `${styles.familyCard} ${styles.familyCardActive}`
-                      : styles.familyCard
-                  }
-                  onClick={() => setActiveGuide(fam.id)}
+                  className={styles.statusPill}
+                  data-tone="ok"
+                  onClick={() => setSection("lan")}
                 >
-                  <div className={styles.familyCardTop}>
-                    <span className={styles.familyTitle}>{fam.title}</span>
-                    <span className={styles.familyStatus} data-tone={st.tone}>
-                      {st.text}
-                    </span>
-                  </div>
-                  <span className={styles.familySub}>{fam.subtitle}</span>
+                  <span className={styles.statusDot} aria-hidden="true" />
+                  局域网直连就绪
                 </button>
-              );
-            })}
-          </div>
+                <button
+                  type="button"
+                  className={styles.statusPill}
+                  data-tone={defaultRelayAddr ? "ok" : "idle"}
+                  onClick={() => setSection("relay")}
+                >
+                  <span className={styles.statusDot} aria-hidden="true" />
+                  {defaultRelayAddr ? `自建中转在线 (${defaultRelayAddr})` : "未配置自建中转"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.statusPill}
+                  data-tone={etStatus?.running ? "ok" : "idle"}
+                  onClick={() => setSection("mesh")}
+                >
+                  <span className={styles.statusDot} aria-hidden="true" />
+                  {etStatus?.running
+                    ? `EasyTier 运行中${etStatus.virtualIp ? ` · ${etStatus.virtualIp}` : ""}`
+                    : "虚拟组网未启动"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.statusPill}
+                  data-tone={natResult ? (natResult.natType === "cone" ? "ok" : "warn") : "idle"}
+                  onClick={() => setSection("p2p")}
+                >
+                  <span className={styles.statusDot} aria-hidden="true" />
+                  {natResult ? `NAT：${natResult.label}` : "NAT 未检测"}
+                </button>
+              </div>
 
-          {/* ── 3) 分场景 1→2→3 步可走通实战向导工作台 ── */}
-          <div className={styles.guideWorkbench} aria-label="当前方案分步操作向导">
-            {/* ===== 向导 A：局域网直连 ===== */}
-            {activeGuide === "lan" && (
-              <>
-                <div className={styles.guideHeader}>
-                  <div className={styles.guideTitleGroup}>
-                    <h2 className={styles.guideTitle}>局域网直连 · 三步进入 4K@144Hz 桌面</h2>
-                    <p className={styles.guideSubtitle}>
-                      适用：两台设备连在同一个路由器 / WiFi / 办公室交换机下，零中转、延迟 &lt; 3ms。
-                    </p>
+              {/* 1) 智能寻优精简条 */}
+              <div className={styles.heroCard}>
+                <div className={styles.heroText}>
+                  <h2 className={styles.heroTitle}>不确定用哪种方式？让软件自动检测</h2>
+                  <p className={styles.heroSub}>
+                    自动测试已保存线路并识别网络环境，直接推荐最稳、最快的连接方式。
+                  </p>
+                </div>
+                <div className={styles.heroActions}>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnPrimary} ${styles.btnLg}`}
+                    disabled={busyAny}
+                    onClick={() => void runSmartAutoRace()}
+                  >
+                    {smartRacing ? "正在诊断…" : "一键智能寻优"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    disabled={busyAny}
+                    onClick={() => void runBoundPlansBatch()}
+                  >
+                    {runningBatch ? "测速中…" : "测已保存方案"}
+                  </button>
+                </div>
+              </div>
+
+              {/* 1.5) 首次使用按场景 3 秒速选（有常用站点后自动让位） */}
+              {orderedSites.length === 0 && (
+                <div className={styles.quickPickGrid} aria-label="按场景快速选择连接方式">
+                  <button
+                    type="button"
+                    className={styles.quickPickCard}
+                    onClick={() => setSection("lan")}
+                  >
+                    <strong className={styles.quickPickTitle}>同一 WiFi / 局域网</strong>
+                    <span className={styles.quickPickDesc}>零中转，最高 4K@144Hz 原画流畅</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.quickPickCard}
+                    onClick={() => setSection("p2p")}
+                  >
+                    <strong className={styles.quickPickTitle}>异地 · 没有服务器</strong>
+                    <span className={styles.quickPickDesc}>免费 P2P 打洞，或用 EasyTier 口令组网</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.quickPickCard}
+                    onClick={() => setSection("relay")}
+                  >
+                    <strong className={styles.quickPickTitle}>异地 · 自建中转</strong>
+                    <span className={styles.quickPickDesc}>SSH 一键部署，像 RustDesk 输 9 位 ID 秒连</span>
+                  </button>
+                </div>
+              )}
+
+              {smartHint && (
+                <div
+                  className={
+                    smartHint.level === "warn" ? styles.hintBannerWarn : styles.hintBannerOk
+                  }
+                >
+                  <div className={styles.hintTextCol}>
+                    <strong>{smartHint.title}</strong>
+                    <span>{smartHint.detail}</span>
+                  </div>
+                  <div className={styles.hintActions}>
+                    {smartHint.bestPlan && (
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnPrimary}`}
+                        onClick={() => void handleConnectPlan(smartHint.bestPlan!)}
+                      >
+                        用此方案连接
+                      </button>
+                    )}
+                    {smartHint.guideTarget && (
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnPrimary}`}
+                        onClick={() => setActiveGuide(smartHint.guideTarget!)}
+                      >
+                        打开「
+                        {SCHEME_FAMILIES.find((f) => f.id === smartHint.guideTarget)?.title ?? ""}
+                        」→
+                      </button>
+                    )}
+                    <button type="button" className={styles.btnGhost} onClick={() => setSmartHint(null)}>
+                      关闭
+                    </button>
                   </div>
                 </div>
-                <div className={styles.stepStack}>
-                  <div className={styles.stepCard}>
-                    <div className={styles.stepCardHead}>
-                      <div className={styles.stepTitleRow}>
-                        <span className={styles.stepNum}>第 1 步</span>
-                        <span>自动扫描或输入对方局域网 IP</span>
+              )}
+
+              {/* 2) 常用站点（收藏） */}
+              <div className={styles.planListCard} role="region" aria-label="常用站点">
+                <div className={styles.sectionHeadRow}>
+                  <div className={styles.hintTextCol}>
+                    <h2 className={styles.sectionHeading}>常用站点（{orderedSites.length}）</h2>
+                    <span className={styles.stepHint}>
+                      把常用的电脑、9 位 ID、虚拟网 IP 或穿透节点收藏起来，下次一点直连。
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    onClick={() => {
+                      setEditingSiteId(null);
+                      setShowAddSite((v) => !v);
+                    }}
+                  >
+                    {showAddSite ? "收起" : "+ 收藏站点"}
+                  </button>
+                </div>
+
+                {showAddSite && (
+                  <div className={styles.subtleForm}>
+                    <div className={styles.planFormRow}>
+                      <input
+                        type="text"
+                        className={styles.textInput}
+                        value={siteNameInput}
+                        onChange={(e) => setSiteNameInput(e.currentTarget.value)}
+                        placeholder="站点名称（如：公司主机 / 家里 NAS）"
+                        aria-label="常用站点名称"
+                      />
+                      <select
+                        className={styles.select}
+                        aria-label="常用站点连接方式"
+                        value={siteModeInput}
+                        onChange={(e) => setSiteModeInput(e.target.value as RemotePlanMode)}
+                      >
+                        {ALL_MODES.map((m) => (
+                          <option key={m} value={m}>
+                            {MODE_META[m].shortLabel}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className={styles.planFormRow}>
+                      <input
+                        type="text"
+                        className={styles.textInput}
+                        value={siteAddrInput}
+                        onChange={(e) => setSiteAddrInput(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleSaveNewSite();
+                        }}
+                        placeholder={
+                          siteModeInput === "relay"
+                            ? "对方 9 位 ID 或 IP（如 482916305）"
+                            : MODE_META[siteModeInput].placeholder
+                        }
+                        aria-label="常用站点目标地址"
+                      />
+                      {MODE_META[siteModeInput].needsRelayAddr && (
+                        <input
+                          type="text"
+                          className={styles.textInput}
+                          value={siteRelayInput}
+                          onChange={(e) => setSiteRelayInput(e.currentTarget.value)}
+                          placeholder="中转/节点地址（可选，留空用默认中转）"
+                          aria-label="常用站点中转地址"
+                        />
+                      )}
+                      <input
+                        type="text"
+                        className={styles.textInput}
+                        value={siteNoteInput}
+                        onChange={(e) => setSiteNoteInput(e.currentTarget.value)}
+                        placeholder="备注（可选，如：办公桌主力机）"
+                        aria-label="常用站点备注"
+                      />
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnPrimary}`}
+                        onClick={handleSaveNewSite}
+                      >
+                        {editingSiteId ? "保存修改" : "保存站点"}
+                      </button>
+                      {editingSiteId && (
+                        <button
+                          type="button"
+                          className={styles.btnGhost}
+                          onClick={() => {
+                            setEditingSiteId(null);
+                            setShowAddSite(false);
+                          }}
+                        >
+                          取消
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {orderedSites.length === 0 ? (
+                  <p className={styles.emptyHint}>
+                    还没有收藏的站点。点击右上角「+ 收藏站点」，或在任意连接方式 / 最近历史中点「存为站点」。
+                  </p>
+                ) : (
+                  <div className={styles.siteGrid}>
+                    {orderedSites.map((site) => (
+                      <div
+                        key={site.id}
+                        className={site.pinned ? `${styles.siteCard} ${styles.siteCardPinned}` : styles.siteCard}
+                      >
+                        <div className={styles.siteCardTop}>
+                          <span className={styles.modeTag}>{MODE_META[site.mode].shortLabel}</span>
+                          {site.pinned && <span className={styles.defaultTag}>置顶</span>}
+                        </div>
+                        <strong className={styles.siteName}>{site.name}</strong>
+                        <span className={styles.planAddrText}>
+                          {site.targetAddr}
+                          {site.relayAddr ? ` · ${site.relayAddr}` : ""}
+                        </span>
+                        {site.note && <span className={styles.siteNote}>{site.note}</span>}
+                        <div className={styles.siteCardFoot}>
+                          <button
+                            type="button"
+                            className={`${styles.btn} ${styles.btnPrimary}`}
+                            disabled={connectingBusy}
+                            onClick={() =>
+                              void handleConnectSavedEntry({
+                                siteId: site.id,
+                                name: site.name,
+                                mode: site.mode,
+                                targetAddr: site.targetAddr,
+                                relayAddr: site.relayAddr,
+                              })
+                            }
+                          >
+                            连接桌面
+                          </button>
+                          <div className={styles.siteMiniActions}>
+                            <button
+                              type="button"
+                              className={styles.btnGhost}
+                              onClick={() => {
+                                void copyTextSafe(site.targetAddr);
+                                showToast(`已复制地址：${site.targetAddr}`);
+                              }}
+                            >
+                              复制
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.btnGhost}
+                              onClick={() => startEditSite(site)}
+                            >
+                              编辑
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.btnGhost}
+                              onClick={() =>
+                                saveSites(
+                                  savedSites.map((s) =>
+                                    s.id === site.id ? { ...s, pinned: !s.pinned } : s,
+                                  ),
+                                )
+                              }
+                            >
+                              {site.pinned ? "取消置顶" : "置顶"}
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.btnGhost} ${styles.btnGhostDanger}`}
+                              onClick={() => {
+                                saveSites(savedSites.filter((s) => s.id !== site.id));
+                                showToast(`已移除站点「${site.name}」`);
+                              }}
+                            >
+                              删除
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 3) 最近连接历史 */}
+              <div className={styles.planListCard} role="region" aria-label="最近连接历史">
+                <div className={styles.sectionHeadRow}>
+                  <h2 className={styles.sectionHeading}>最近连接历史（{connHistory.length}）</h2>
+                  {connHistory.length > 0 && (
+                    <button
+                      type="button"
+                      className={styles.btnGhost}
+                      onClick={() => {
+                        setConnHistory([]);
+                        persistConnHistory([]);
+                        showToast("已清空连接历史");
+                      }}
+                    >
+                      清空历史
+                    </button>
+                  )}
+                </div>
+
+                {connHistory.length === 0 ? (
+                  <p className={styles.emptyHint}>
+                    暂无连接记录。每次通过任意方式发起连接后会自动记在这里，方便下次一键重连或存为站点。
+                  </p>
+                ) : (
+                  <ul className={styles.planList}>
+                    {connHistory.slice(0, 8).map((h) => (
+                      <li key={h.id} className={styles.planRow}>
+                        <div className={styles.planInfo}>
+                          <div className={styles.planTitleLine}>
+                            <span className={styles.modeTag}>{MODE_META[h.mode].shortLabel}</span>
+                            <strong>{h.name}</strong>
+                            <span className={h.ok ? styles.rttBadgeOk : styles.rttBadgeFail}>
+                              {h.ok ? "成功" : "失败"}
+                            </span>
+                            <span className={styles.historyTime}>{formatRelativeTime(h.timestamp)}</span>
+                          </div>
+                          <span className={styles.planAddrText}>
+                            {h.targetAddr}
+                            {h.relayAddr ? ` · ${h.relayAddr}` : ""}
+                          </span>
+                        </div>
+                        <div className={styles.planActions}>
+                          <button
+                            type="button"
+                            className={styles.btnGhost}
+                            onClick={() =>
+                              upsertSavedSite({
+                                name: h.name,
+                                mode: h.mode,
+                                targetAddr: h.targetAddr,
+                                relayAddr: h.relayAddr,
+                              })
+                            }
+                          >
+                            存为站点
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.btn}
+                            disabled={connectingBusy}
+                            onClick={() =>
+                              void handleConnectSavedEntry({
+                                name: h.name,
+                                mode: h.mode,
+                                targetAddr: h.targetAddr,
+                                relayAddr: h.relayAddr,
+                              })
+                            }
+                          >
+                            重连
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* 4) 当前目标已绑定方案 */}
+              <div className={styles.planListCard}>
+                <div className={styles.sectionHeadRow}>
+                  <h2 className={styles.sectionHeading}>当前目标连接方案（{activePlans.length}）</h2>
+                  <div className={styles.planActions}>
+                    {natResult && (
+                      <span className={styles.natPill} data-cone={natResult.natType === "cone"}>
+                        NAT：{natResult.label}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      onClick={() => {
+                        setEditingPlanId(null);
+                        setShowAddPlan((v) => !v);
+                      }}
+                    >
+                      + 自定义方案
+                    </button>
+                  </div>
+                </div>
+
+                {showAddPlan && (
+                  <div className={styles.subtleForm}>
+                    <div className={styles.planFormRow}>
+                      <select
+                        className={styles.select}
+                        aria-label="方案类型"
+                        value={newPlanMode}
+                        onChange={(e) => setNewPlanMode(e.target.value as RemotePlanMode)}
+                      >
+                        {ALL_MODES.map((m) => (
+                          <option key={m} value={m}>
+                            {MODE_META[m].label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        className={styles.textInput}
+                        value={newPlanName}
+                        onChange={(e) => setNewPlanName(e.currentTarget.value)}
+                        placeholder="方案名称（如：公司 Tailscale / 香港中转）"
+                        aria-label="自定义方案名称"
+                      />
+                    </div>
+                    <div className={styles.planFormRow}>
+                      {MODE_META[newPlanMode].needsRelayAddr ? (
+                        <>
+                          {serverPool.length > 0 && (
+                            <select
+                              className={styles.select}
+                              aria-label="从节点池快速填入"
+                              value={
+                                serverPool.some((n) => n.addr === newPlanRelay) ? newPlanRelay : ""
+                              }
+                              onChange={(e) => {
+                                if (e.target.value) setNewPlanRelay(e.target.value);
+                              }}
+                            >
+                              <option value="">从节点池选择…</option>
+                              {serverPool.map((n) => (
+                                <option key={n.id} value={n.addr}>
+                                  {n.name} ({n.addr})
+                                  {n.lastRttMs !== null ? ` · ${n.lastRttMs}ms` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <input
+                            type="text"
+                            className={styles.textInput}
+                            value={newPlanRelay}
+                            onChange={(e) => setNewPlanRelay(e.currentTarget.value)}
+                            placeholder={MODE_META[newPlanMode].placeholder}
+                            aria-label="节点或中转服务器地址"
+                          />
+                        </>
+                      ) : (
+                        <input
+                          type="text"
+                          className={styles.textInput}
+                          value={newPlanAddr}
+                          onChange={(e) => setNewPlanAddr(e.currentTarget.value)}
+                          placeholder={MODE_META[newPlanMode].placeholder}
+                          aria-label="目标设备地址"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnPrimary}`}
+                        onClick={handleSaveCustomPlan}
+                      >
+                        {editingPlanId ? "保存修改" : "保存方案"}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.btnGhost}
+                        onClick={() => {
+                          setShowAddPlan(false);
+                          setEditingPlanId(null);
+                        }}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {activePlans.length === 0 ? (
+                  <p className={styles.emptyHint}>暂无方案，点击「+ 自定义方案」添加。</p>
+                ) : (
+                  renderPlanList(activePlans)
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── 分区：五大连接方式（极简克制 · 按角色分段 · 高级选项折叠） ── */}
+          {activeGuide && (
+            <div className={styles.centerBody}>
+              <div className={styles.guideSurface} aria-label="当前方案操作面板">
+                {/* ===== A：局域网直连 ===== */}
+                {activeGuide === "lan" && (
+                  <>
+                    <div className={styles.guideHeader}>
+                      <div className={styles.guideTitleGroup}>
+                        <h2 className={styles.guideTitle}>局域网直连</h2>
+                        <p className={styles.guideSubtitle}>
+                          两台设备在同一路由器或 WiFi 下，零中转直连，支持 4K@144Hz。
+                        </p>
                       </div>
                       <button
                         type="button"
@@ -1852,62 +2804,82 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         disabled={lanScanning}
                         onClick={() => void handleScanLan()}
                       >
-                        {lanScanning ? "扫描中…" : "🔍 扫描同网段电脑"}
+                        {lanScanning ? "扫描中…" : "扫描局域网"}
                       </button>
                     </div>
-                    <div className={styles.planFormRow}>
-                      <input
-                        type="text"
-                        className={styles.textInput}
-                        value={lanIpInput || baseTargetIp}
-                        onChange={(e) => setLanIpInput(e.currentTarget.value)}
-                        placeholder="对方电脑局域网 IP（如 192.168.1.10，免填端口）"
-                        aria-label="局域网目标 IP"
-                      />
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        className={styles.smallInput}
-                        value={lanPairCode}
-                        onChange={(e) =>
-                          setLanPairCode(e.currentTarget.value.replace(/\D/g, "").slice(0, 6))
-                        }
-                        placeholder="6位码(首连)"
-                        aria-label="局域网首次连接 6 位配对码"
-                      />
-                    </div>
-                    {lanFound.length > 0 && (
-                      <div className={styles.presetRow}>
-                        {lanFound.map((d) => (
-                          <button
-                            key={d.addr}
-                            type="button"
-                            className={styles.presetChip}
-                            onClick={() => setLanIpInput(d.addr.replace(/:21118$/, ""))}
-                          >
-                            填入 {d.name} ({d.addr.replace(/:21118$/, "")})
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
 
-                  <div className={styles.stepCard}>
-                    <div className={styles.stepCardHead}>
-                      <div className={styles.stepTitleRow}>
-                        <span className={styles.stepNum}>第 2 &amp; 3 步</span>
-                        <span>实测连通延迟，或一键直入完整远程桌面</span>
-                      </div>
+                    <div className={styles.cleanFormBlock}>
                       <div className={styles.planFormRow}>
+                        <input
+                          type="text"
+                          className={styles.textInput}
+                          value={lanIpInput || baseTargetIp}
+                          onChange={(e) => setLanIpInput(e.currentTarget.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !connectingBusy) {
+                              void executeDirectOrMeshConnect({
+                                targetAddr: (lanIpInput || baseTargetIp).trim(),
+                                code: lanPairCode || undefined,
+                                mode: "direct",
+                              });
+                            }
+                          }}
+                          placeholder="输入对方局域网 IP（如 192.168.1.10）"
+                          aria-label="局域网目标 IP"
+                        />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          className={styles.smallInput}
+                          value={lanPairCode}
+                          onChange={(e) =>
+                            setLanPairCode(e.currentTarget.value.replace(/\D/g, "").slice(0, 6))
+                          }
+                          placeholder="6位码(首连)"
+                          aria-label="局域网首次连接 6 位配对码"
+                        />
                         <button
                           type="button"
-                          className={styles.btn}
+                          className={`${styles.btn} ${styles.btnPrimary}`}
+                          disabled={connectingBusy}
+                          onClick={() =>
+                            void executeDirectOrMeshConnect({
+                              targetAddr: (lanIpInput || baseTargetIp).trim(),
+                              code: lanPairCode || undefined,
+                              mode: "direct",
+                            })
+                          }
+                        >
+                          {connectingBusy ? "连接中…" : "连接桌面"}
+                        </button>
+                      </div>
+
+                      {lanFound.length > 0 && (
+                        <div className={styles.presetRow}>
+                          <span className={styles.inlineHint}>发现同网段设备：</span>
+                          {lanFound.map((d) => (
+                            <button
+                              key={d.addr}
+                              type="button"
+                              className={styles.presetChip}
+                              onClick={() => setLanIpInput(d.addr.replace(/:21118$/, ""))}
+                            >
+                              {d.name} ({d.addr.replace(/:21118$/, "")})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className={styles.quietActionRow}>
+                        <button
+                          type="button"
+                          className={styles.btnGhost}
                           disabled={testingPlanId !== null}
                           onClick={() => {
                             const ip = (lanIpInput || baseTargetIp).trim();
                             if (!ip) {
-                              showToast("请先在第 1 步输入或扫描出对方 IP");
+                              showToast("请先输入或扫描出对方 IP");
                               return;
                             }
                             void probeSinglePlan({
@@ -1920,230 +2892,110 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                             });
                           }}
                         >
-                          ⚡ 实测 QUIC 延迟
+                          测试延迟
                         </button>
                         <button
                           type="button"
-                          className={styles.btn}
+                          className={styles.btnGhost}
                           onClick={() => {
                             const ip = (lanIpInput || baseTargetIp).trim();
-                            if (!ip) {
-                              showToast("请先输入对方局域网 IP");
-                              return;
-                            }
-                            const plan: RealTestPlanDto = {
-                              planId: `lan-${Date.now().toString(36)}`,
-                              planName: `LAN 直连 (${ip})`,
+                            upsertSavedSite({
+                              name: `局域网 (${ip})`,
                               mode: "direct",
                               targetAddr: ip,
-                              relayAddr: "",
-                              rounds: 3,
-                            };
-                            savePlansForTarget([...activePlans, plan]);
-                            showToast("已保存到下方目标方案列表");
+                            });
                           }}
                         >
-                          💾 存为目标方案
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={connectingBusy}
-                          onClick={() =>
-                            void executeDirectOrMeshConnect({
-                              targetAddr: (lanIpInput || baseTargetIp).trim(),
-                              code: lanPairCode || undefined,
-                            })
-                          }
-                        >
-                          {connectingBusy ? "连接中…" : "🖥️ 立即直连完整桌面"}
+                          存为常用站点
                         </button>
                       </div>
                     </div>
-                  </div>
-                </div>
-              </>
-            )}
+                  </>
+                )}
 
-            {/* ===== 向导 B：P2P 打洞（零服务器公共 STUN 完整闭环！） ===== */}
-            {activeGuide === "p2p" && (
-              <>
-                <div className={styles.guideHeader}>
-                  <div className={styles.guideTitleGroup}>
-                    <h2 className={styles.guideTitle}>
-                      P2P 打洞直连 · 零服务器公共 STUN 实战向导
-                    </h2>
-                    <p className={styles.guideSubtitle}>
-                      无需购买 VPS 服务器！利用小米 / B站等公共 STUN 探测双端公网洞口，点对点加密直连。
-                    </p>
-                  </div>
-                </div>
-
-                <div className={styles.guideExplainer}>
-                  💡 <strong>为什么只绑定公共 STUN 还不能直接连？</strong>{" "}
-                  因为公共 STUN 就像一面「公网镜子」，只告诉本机自己的公网 IP:端口，不保存对方信息。
-                  正确用法只需两步：<strong>① 被控端点「生成打洞连接码」发给控制端 → ② 控制端粘贴连接码点「一键打洞连接」</strong>即可走通！
-                </div>
-
-                <div className={styles.stepStack}>
-                  {/* 第 1 步：选定公共 STUN + NAT 体检 */}
-                  <div className={natResult ? `${styles.stepCard} ${styles.stepCardDone}` : styles.stepCard}>
-                    <div className={styles.stepCardHead}>
-                      <div className={styles.stepTitleRow}>
-                        <span className={natResult ? `${styles.stepNum} ${styles.stepNumDone}` : styles.stepNum}>
-                          第 1 步
-                        </span>
-                        <span>优选低延迟公共 STUN 节点并检测 NAT 类型</span>
-                      </div>
-                      <button
-                        type="button"
-                        className={`${styles.btn} ${styles.btnPrimary}`}
-                        disabled={natBusy}
-                        onClick={() => void handleQuickSetupStun()}
-                      >
-                        {natBusy ? "正在拉取并测速…" : "⚡ 一键拉取国内高速 STUN + NAT 体检"}
-                      </button>
-                    </div>
-                    <div className={styles.planFormRow}>
-                      <span className={styles.fieldLabel}>当前打洞 STUN：</span>
-                      <select
-                        className={styles.select}
-                        aria-label="选择打洞使用的公共 STUN 服务器"
-                        value={selectedStunAddr}
-                        onChange={(e) => setSelectedStunAddr(e.target.value)}
-                      >
-                        <option value="stun.miwifi.com:3478">小米公共 STUN (stun.miwifi.com:3478)</option>
-                        <option value="stun.chat.bilibili.com:3478">B站公共 STUN (stun.chat.bilibili.com:3478)</option>
-                        <option value="stun.hitv.com:3478">芒果TV STUN (stun.hitv.com:3478)</option>
-                        <option value="stun.qq.com:3478">腾讯 QQ STUN (stun.qq.com:3478)</option>
-                        <option value="stun.cloudflare.com:3478">Cloudflare STUN (stun.cloudflare.com:3478)</option>
-                        {stunPoolNodes.map((n) => (
-                          <option key={n.id} value={n.addr}>
-                            {n.name} ({n.addr}){n.lastRttMs !== null ? ` · ${n.lastRttMs}ms` : ""}
-                          </option>
-                        ))}
-                      </select>
-                      {natResult && (
-                        <span className={styles.natPill} data-cone={natResult.natType === "cone"}>
-                          {natResult.label}
-                        </span>
-                      )}
-                    </div>
-                    {natResult && <p className={styles.stepHint}>{natResult.advice}</p>}
-                  </div>
-
-                  {/* 第 2 & 3 步：被控端 vs 控制端 双栏明确动作 */}
-                  <div className={styles.stepCard}>
-                    <div className={styles.stepTitleRow}>
-                      <span className={styles.stepNum}>第 2 步</span>
-                      <span>按这台电脑的角色，选择左边（被别人连）或右边（去连别人）</span>
-                    </div>
-
-                    <div className={styles.roleSplitGrid}>
-                      {/* 左栏：被控端 */}
-                      <div className={styles.roleCard}>
-                        <span className={styles.roleBadgeHost}>角色 A · 这台是被控电脑（让别人控制我）</span>
-                        <p className={styles.stepHint}>
-                          点击下方按钮，软件会在本机开启打洞监听、锁定公网映射端口（自动每 12 秒保活）并附带一次性配对码：
+                {/* ===== B：P2P 打洞（按角色切换：我要连别人 / 让别人连我） ===== */}
+                {activeGuide === "p2p" && (
+                  <>
+                    <div className={styles.guideHeader}>
+                      <div className={styles.guideTitleGroup}>
+                        <h2 className={styles.guideTitle}>P2P 打洞直连</h2>
+                        <p className={styles.guideSubtitle}>
+                          无需自建服务器，通过公共 STUN 交换一次性打洞码即可跨网直连。
                         </p>
+                      </div>
+                      <div className={styles.roleSwitch} role="tablist" aria-label="选择本机角色">
                         <button
                           type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={p2pHostBusy}
-                          onClick={() => void handleGenerateP2pHostCode()}
+                          role="tab"
+                          aria-selected={p2pRole === "ctrl"}
+                          className={
+                            p2pRole === "ctrl"
+                              ? `${styles.roleSwitchBtn} ${styles.roleSwitchBtnActive}`
+                              : styles.roleSwitchBtn
+                          }
+                          onClick={() => setP2pRole("ctrl")}
                         >
-                          {p2pHostBusy ? "正在开启公网洞口…" : "🔑 生成本机 STUN 打洞连接码"}
+                          我要连别人
                         </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={p2pRole === "host"}
+                          className={
+                            p2pRole === "host"
+                              ? `${styles.roleSwitchBtn} ${styles.roleSwitchBtnActive}`
+                              : styles.roleSwitchBtn
+                          }
+                          onClick={() => setP2pRole("host")}
+                        >
+                          让别人连我
+                        </button>
+                      </div>
+                    </div>
 
-                        {p2pHostInfo && (
-                          <div className={styles.tokenBox}>
-                            <div className={styles.planFormRow}>
-                              <span className={styles.planAddrText}>
-                                公网洞口：{p2pHostInfo.mappedAddr} · 内置配对码：{p2pHostInfo.pairCode}
-                              </span>
-                              <button
-                                type="button"
-                                className={styles.btn}
-                                onClick={() => {
-                                  void copyTextSafe(p2pHostInfo.token);
-                                  showToast("打洞连接码已复制！请通过微信/QQ发给控制端电脑");
-                                }}
-                              >
-                                📋 复制连接码发给对方
-                              </button>
-                            </div>
-                            <code className={styles.tokenCode}>{p2pHostInfo.token}</code>
-                          </div>
-                        )}
-
+                    {/* 主操作区：同一时间只展示当前角色需要做的 1 件事 */}
+                    {p2pRole === "ctrl" ? (
+                      <div className={styles.cleanFormBlock}>
+                        <span className={styles.fieldCaption}>
+                          让对方点「让别人连我 → 生成打洞码」，把发来的 <code>rd-p2p://...</code> 粘贴到下面：
+                        </span>
                         <div className={styles.planFormRow}>
                           <input
                             type="text"
                             className={styles.textInput}
-                            value={p2pReceiptInput}
-                            onChange={(e) => setP2pReceiptInput(e.currentTarget.value)}
-                            placeholder="若对方提示需双向开洞：粘贴对方的 rd-punch:// 回执码"
-                            aria-label="粘贴控制端回执码协助双向开洞"
+                            value={p2pTokenInput}
+                            onChange={(e) => setP2pTokenInput(e.currentTarget.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !p2pCtrlBusy) {
+                                void handleConnectByP2pToken();
+                              }
+                            }}
+                            placeholder="粘贴对方发来的 rd-p2p://... 打洞连接码"
+                            aria-label="粘贴对方 STUN 打洞连接码"
                           />
                           <button
                             type="button"
-                            className={styles.btn}
-                            disabled={p2pPunchingPeer || !p2pReceiptInput.trim()}
-                            onClick={() => void handleHostAssistPunch()}
+                            className={`${styles.btn} ${styles.btnPrimary}`}
+                            disabled={p2pCtrlBusy}
+                            onClick={() => void handleConnectByP2pToken()}
                           >
-                            {p2pPunchingPeer ? "发脉冲中…" : "🔓 协助开洞"}
+                            {p2pCtrlBusy
+                              ? "正在打洞连接…"
+                              : p2pReverseCode
+                                ? "重试完成连接"
+                                : "一键打洞并进入远程桌面"}
                           </button>
                         </div>
-                      </div>
-
-                      {/* 右栏：控制端 */}
-                      <div className={styles.roleCard}>
-                        <span className={styles.roleBadgeCtrl}>角色 B · 这台是控制端（我要连远程电脑）</span>
-                        <p className={styles.stepHint}>
-                          把对方电脑生成的 <code>rd-p2p://...</code> 打洞连接码粘贴到下方，点击按钮即可自动穿透并进入远程桌面：
-                        </p>
-                        <input
-                          type="text"
-                          className={styles.textInput}
-                          value={p2pTokenInput}
-                          onChange={(e) => setP2pTokenInput(e.currentTarget.value)}
-                          placeholder="在此粘贴对方的 rd-p2p://... 打洞连接码"
-                          aria-label="粘贴对方 STUN 打洞连接码"
-                        />
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={p2pCtrlBusy}
-                          onClick={() => void handleConnectByP2pToken()}
-                        >
-                          {p2pCtrlBusy
-                            ? "正在竞速打洞握手中…"
-                            : p2pReverseCode
-                              ? "🚀 对方已点协助开洞 → 立即完成连接"
-                              : "🚀 一键打洞并进入远程桌面"}
-                        </button>
 
                         {p2pReverseCode && (
                           <div className={styles.reverseBox}>
                             <strong>
-                              📡 双向洞口实时守候中（已发脉冲 {p2pLiveStatus?.txPulses ?? 0} 包 · 收包{" "}
-                              {p2pLiveStatus?.rxPulses ?? 0} 包 · 本机 NAT:{" "}
-                              {p2pLiveStatus?.ctrlNatType === "symmetric"
-                                ? "对称型"
-                                : p2pLiveStatus?.ctrlNatType === "cone"
-                                  ? "圆锥型"
-                                  : "检测中"}{" "}
-                              / 对方 NAT:{" "}
-                              {p2pLiveStatus?.hostNatType === "symmetric"
-                                ? "对称型"
-                                : p2pLiveStatus?.hostNatType === "cone"
-                                  ? "圆锥型"
-                                  : "默认"}
-                              ）：
+                              需要对方协助开洞（已发 {p2pLiveStatus?.txPulses ?? 0} 包 · 收到{" "}
+                              {p2pLiveStatus?.rxPulses ?? 0} 包）
                             </strong>
-                            <span>
+                            <span className={styles.stepHint}>
                               {p2pLiveStatus?.detail ??
-                                "请复制下方回执码发给被控端，粘贴到左栏点「🔓 协助开洞」——打通瞬间本页将自动进入桌面！"}
+                                "把下方回执码发给对方，对方粘贴到「让别人连我 → 协助开洞」后将自动连通。"}
                             </span>
                             <div className={styles.planFormRow}>
                               <code className={styles.inlineCode}>{p2pReverseCode}</code>
@@ -2152,17 +3004,10 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                                 className={styles.btn}
                                 onClick={() => {
                                   void copyTextSafe(p2pReverseCode);
-                                  showToast("回执码已复制！发给被控端点「协助开洞」即可自动连通");
+                                  showToast("已复制回执码，发给对方点「协助开洞」即可");
                                 }}
                               >
-                                📋 复制回执码
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.btn}
-                                onClick={() => void handleCopyDiagnosticLog()}
-                              >
-                                📋 复制排障日志
+                                复制回执码
                               </button>
                               {(p2pLiveStatus?.ctrlNatType === "symmetric" ||
                                 p2pLiveStatus?.hostNatType === "symmetric") && (
@@ -2171,390 +3016,525 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                                   className={`${styles.btn} ${styles.btnPrimary}`}
                                   onClick={() => setActiveGuide("mesh")}
                                 >
-                                  🌐 切到虚拟组网（100% 穿透对称型 NAT）
+                                  改用虚拟组网 →
                                 </button>
                               )}
                             </div>
                           </div>
                         )}
                       </div>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* ===== 向导 C：虚拟组网（EasyTier 零账号口令组网 + Tailscale / ZeroTier） ===== */}
-            {activeGuide === "mesh" && (
-              <>
-                <div className={styles.guideHeader}>
-                  <div className={styles.guideTitleGroup}>
-                    <h2 className={styles.guideTitle}>
-                      虚拟组网直连 · EasyTier 免注册口令组网 / Tailscale / ZeroTier
-                    </h2>
-                    <p className={styles.guideSubtitle}>
-                      两台电脑即使都在对称型 NAT 后也能组进同一个虚拟局域网，免重启后台自动拉起，直接点成员进桌面！
-                    </p>
-                  </div>
-                </div>
-
-                <div className={styles.stepStack}>
-                  {/* 第 1 步：内核准备 */}
-                  <div className={etStatus?.installed ? `${styles.stepCard} ${styles.stepCardDone}` : styles.stepCard}>
-                    <div className={styles.stepCardHead}>
-                      <div className={styles.stepTitleRow}>
-                        <span className={etStatus?.installed ? `${styles.stepNum} ${styles.stepNumDone}` : styles.stepNum}>
-                          第 1 步
+                    ) : (
+                      <div className={styles.cleanFormBlock}>
+                        <span className={styles.fieldCaption}>
+                          点击生成本机打洞码（自动每 12 秒保活并附带一次性配对码），发给对方即可被控：
                         </span>
-                        <span>
-                          准备组网内核（状态：
-                          {etStatus?.installed ? "✓ EasyTier 已就绪" : "未安装 EasyTier，或可直接使用已有 Tailscale/ZeroTier"}）
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className={etStatus?.installed ? styles.btn : `${styles.btn} ${styles.btnPrimary}`}
-                        disabled={etBusy}
-                        onClick={() => void handleEtAction("install")}
-                      >
-                        {etBusy
-                          ? "下载安装中…"
-                          : etStatus?.installed
-                            ? "✓ 重新检测 / 更新 EasyTier"
-                            : "⬇️ 一键自动下载安装 EasyTier"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 第 2 步：创建或加入组网房间（免重启立即上线） */}
-                  <div className={etStatus?.running ? `${styles.stepCard} ${styles.stepCardDone}` : styles.stepCard}>
-                    <div className={styles.stepCardHead}>
-                      <div className={styles.stepTitleRow}>
-                        <span className={etStatus?.running ? `${styles.stepNum} ${styles.stepNumDone}` : styles.stepNum}>
-                          第 2 步
-                        </span>
-                        <span>两台电脑用同一串「组网口令」加入虚拟局域网（免重启当场生效！）</span>
-                      </div>
-                      {etStatus?.running && (
-                        <span className={styles.rttBadgeOk}>
-                          🟢 运行中{etStatus.virtualIp ? ` · 本机 ${etStatus.virtualIp}` : ""}
-                          {etStatus.noTun ? " (免管理员穿透模式)" : ""}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className={styles.roleSplitGrid}>
-                      <div className={styles.roleCard}>
-                        <span className={styles.roleBadgeHost}>电脑 A（发起组网房间）</span>
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={etBusy}
-                          onClick={() => void handleEtAction("invite")}
-                        >
-                          {etBusy ? "启动组网中…" : "🏠 创建组网房间并自动启动"}
-                        </button>
-                        {etInviteCode && (
-                          <div className={styles.tokenBox}>
-                            <div className={styles.planFormRow}>
-                              <span className={styles.planAddrText}>把下方口令发给另一台电脑粘贴加入：</span>
-                              <button
-                                type="button"
-                                className={styles.btn}
-                                onClick={() => {
-                                  void copyTextSafe(etInviteCode);
-                                  showToast("组网口令已复制！");
-                                }}
-                              >
-                                📋 复制口令
-                              </button>
-                            </div>
-                            <code className={styles.tokenCode}>{etInviteCode}</code>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className={styles.roleCard}>
-                        <span className={styles.roleBadgeCtrl}>电脑 B（粘贴口令加入同一房间）</span>
-                        <input
-                          type="text"
-                          className={styles.textInput}
-                          value={etJoinInput}
-                          onChange={(e) => setEtJoinInput(e.currentTarget.value)}
-                          placeholder="在此粘贴对方发来的 rd-et://... 组网口令"
-                          aria-label="粘贴 EasyTier 组网口令"
-                        />
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={etBusy || !etJoinInput.trim()}
-                          onClick={() => void handleEtAction("join")}
-                        >
-                          {etBusy ? "正在加入并启动…" : "🔗 加入房间并立即启动"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 第 3 步：扫描在线成员并一键连接桌面 */}
-                  <div className={styles.stepCard}>
-                    <div className={styles.stepCardHead}>
-                      <div className={styles.stepTitleRow}>
-                        <span className={styles.stepNum}>第 3 步</span>
-                        <span>扫描在线虚拟组网设备（EasyTier / Tailscale / ZeroTier）→ 一键进桌面</span>
-                      </div>
-                      <button
-                        type="button"
-                        className={`${styles.btn} ${styles.btnPrimary}`}
-                        disabled={scanningMesh}
-                        onClick={() => void handleScanAllMeshPeers()}
-                      >
-                        {scanningMesh ? "扫描中…" : "🔄 刷新在线组网设备"}
-                      </button>
-                    </div>
-
-                    {meshPeers.length > 0 && (
-                      <ul className={styles.peerList}>
-                        {meshPeers.map((p) => (
-                          <li key={`${p.source}-${p.addr}`} className={styles.peerRow}>
-                            <div className={styles.planInfo}>
-                              <div className={styles.planTitleLine}>
-                                <span className={styles.modeTag}>{p.source}</span>
-                                <strong>{p.name}</strong>
-                                <code className={styles.inlineCode}>{p.addr}</code>
-                                {p.latencyMs !== null && (
-                                  <span className={styles.rttBadgeOk}>{p.latencyMs.toFixed(1)} ms</span>
-                                )}
-                              </div>
-                            </div>
-                            <div className={styles.planActions}>
-                              <button
-                                type="button"
-                                className={styles.btn}
-                                onClick={() => {
-                                  const mode: RemotePlanMode =
-                                    p.source === "Tailscale"
-                                      ? "tailscale"
-                                      : p.source === "ZeroTier"
-                                        ? "zerotier"
-                                        : "easytier";
-                                  savePlansForTarget([
-                                    ...activePlans,
-                                    {
-                                      planId: `mesh-${Date.now().toString(36)}`,
-                                      planName: `${p.source} · ${p.name}`,
-                                      mode,
-                                      targetAddr: p.addr,
-                                      relayAddr: "",
-                                      rounds: 3,
-                                    },
-                                  ]);
-                                  showToast(`已将 ${p.name} 加入目标方案列表`);
-                                }}
-                              >
-                                存为方案
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.btn} ${styles.btnPrimary}`}
-                                disabled={connectingBusy}
-                                onClick={() =>
-                                  void executeDirectOrMeshConnect({
-                                    targetAddr: p.addr,
-                                    name: p.name,
-                                  })
-                                }
-                              >
-                                🖥️ 连接桌面
-                              </button>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    <div className={styles.planFormRow}>
-                      <input
-                        type="text"
-                        className={styles.textInput}
-                        value={meshManualIp}
-                        onChange={(e) => setMeshManualIp(e.currentTarget.value)}
-                        placeholder="或直接输入对方虚拟网 IP（如 10.126.126.2 / 100.81.x.x / 10.147.x.x）"
-                        aria-label="手动输入虚拟组网 IP"
-                      />
-                      <button
-                        type="button"
-                        className={`${styles.btn} ${styles.btnPrimary}`}
-                        disabled={connectingBusy || !meshManualIp.trim()}
-                        onClick={() =>
-                          void executeDirectOrMeshConnect({ targetAddr: meshManualIp.trim() })
-                        }
-                      >
-                        🖥️ 连接该虚拟 IP
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* ===== 向导 D：自建中转（rd-relay · 9位设备ID秒连 · SSH一键部署） ===== */}
-            {activeGuide === "relay" && (
-              <>
-                <div className={styles.guideHeader}>
-                  <div className={styles.guideTitleGroup}>
-                    <h2 className={styles.guideTitle}>
-                      自建中转服务器 · 像 RustDesk 一样输 9 位 ID 跨网直连
-                    </h2>
-                    <p className={styles.guideSubtitle}>
-                      双端填入同一个自建 `rd-relay` 地址后，自动优先尝试中转协调打洞直连，打不通零感知走 VPS 满速转发！
-                    </p>
-                  </div>
-                </div>
-
-                <div className={styles.stepStack}>
-                  <div className={defaultRelayAddr ? `${styles.stepCard} ${styles.stepCardDone}` : styles.stepCard}>
-                    <div className={styles.stepCardHead}>
-                      <div className={styles.stepTitleRow}>
-                        <span className={defaultRelayAddr ? `${styles.stepNum} ${styles.stepNumDone}` : styles.stepNum}>
-                          第 1 步
-                        </span>
-                        <span>填写已有中转地址（保存即免重启上线），或用 SSH 一键自动部署到云服务器</span>
-                      </div>
-                      <button
-                        type="button"
-                        className={styles.btn}
-                        onClick={() => setShowInlineSsh((v) => !v)}
-                      >
-                        {showInlineSsh ? "收起 SSH 部署向导" : "🚀 没有现成中转？SSH 一键部署"}
-                      </button>
-                    </div>
-                    <div className={styles.planFormRow}>
-                      <input
-                        type="text"
-                        className={styles.textInput}
-                        value={relayInputAddr}
-                        onChange={(e) => setRelayInputAddr(e.currentTarget.value)}
-                        placeholder="自建中转地址（如 1.2.3.4:21118，双端填同一个）"
-                        aria-label="自建中转服务器地址"
-                      />
-                      <button
-                        type="button"
-                        className={`${styles.btn} ${styles.btnPrimary}`}
-                        disabled={savingRelay}
-                        onClick={() => void handleSaveRelayHot()}
-                      >
-                        {savingRelay ? "保存上线中…" : "💾 保存并立即热上线"}
-                      </button>
-                    </div>
-
-                    {showInlineSsh && (
-                      <div className={styles.roleCard}>
                         <div className={styles.planFormRow}>
-                          <input
-                            type="text"
-                            className={styles.textInput}
-                            value={sshHost}
-                            onChange={(e) => setSshHost(e.currentTarget.value)}
-                            placeholder="云服务器公网 IP（如 47.x.x.x）"
-                            aria-label="SSH 云服务器主机"
-                          />
-                          <input
-                            type="text"
-                            className={styles.smallInput}
-                            value={sshPort}
-                            onChange={(e) => setSshPort(e.currentTarget.value)}
-                            placeholder="22"
-                            aria-label="SSH 端口"
-                          />
-                          <input
-                            type="text"
-                            className={styles.smallInput}
-                            value={sshUser}
-                            onChange={(e) => setSshUser(e.currentTarget.value)}
-                            placeholder="root"
-                            aria-label="SSH 用户名"
-                          />
-                          <input
-                            type="text"
-                            className={styles.textInput}
-                            value={sshKeyPath}
-                            onChange={(e) => setSshKeyPath(e.currentTarget.value)}
-                            placeholder="私钥路径（留空默认用 ~/.ssh 密钥）"
-                            aria-label="SSH 私钥路径"
-                          />
                           <button
                             type="button"
                             className={`${styles.btn} ${styles.btnPrimary}`}
-                            disabled={sshBusy}
-                            onClick={() => void handleSshDeploy()}
+                            disabled={p2pHostBusy}
+                            onClick={() => void handleGenerateP2pHostCode()}
                           >
-                            {sshBusy ? "正在上传部署…" : "🚀 一键部署并自动回填"}
+                            {p2pHostBusy ? "正在开启公网洞口…" : "生成本机 STUN 打洞连接码"}
                           </button>
                         </div>
-                        {sshResult && (
-                          <div style={{ marginTop: "8px", fontSize: "12px" }}>
-                            <div style={{ color: sshResult.ok ? "var(--rd-ok)" : "#ff7b7b" }}>
-                              {sshResult.summary}
-                            </div>
-                            {sshResult.log.trim().length > 0 && (
-                              <pre
-                                style={{
-                                  margin: "6px 0 0",
-                                  padding: "8px",
-                                  maxHeight: "140px",
-                                  overflow: "auto",
-                                  fontSize: "11px",
-                                  background: "rgba(0,0,0,0.3)",
-                                  borderRadius: "6px",
-                                  whiteSpace: "pre-wrap",
+
+                        {p2pHostInfo && (
+                          <div className={styles.tokenBox}>
+                            <div className={styles.planFormRow}>
+                              <span className={styles.planAddrText}>
+                                公网洞口：{p2pHostInfo.mappedAddr} · 配对码：{p2pHostInfo.pairCode}
+                              </span>
+                              <button
+                                type="button"
+                                className={styles.btn}
+                                onClick={() => {
+                                  void copyTextSafe(p2pHostInfo.token);
+                                  showToast("打洞码已复制，发给控制端电脑即可");
                                 }}
                               >
-                                {sshResult.log}
-                              </pre>
+                                复制连接码
+                              </button>
+                            </div>
+                            <code className={styles.tokenCode}>{p2pHostInfo.token}</code>
+                          </div>
+                        )}
+
+                        <div className={styles.subDivider} />
+                        <span className={styles.fieldCaption}>
+                          如果对方提示需要双向开洞，把对方发来的 <code>rd-punch://</code> 回执码粘贴到这里：
+                        </span>
+                        <div className={styles.planFormRow}>
+                          <input
+                            type="text"
+                            className={styles.textInput}
+                            value={p2pReceiptInput}
+                            onChange={(e) => setP2pReceiptInput(e.currentTarget.value)}
+                            placeholder="粘贴对方发来的 rd-punch:// 回执码"
+                            aria-label="粘贴控制端回执码协助双向开洞"
+                          />
+                          <button
+                            type="button"
+                            className={styles.btn}
+                            disabled={p2pPunchingPeer || !p2pReceiptInput.trim()}
+                            onClick={() => void handleHostAssistPunch()}
+                          >
+                            {p2pPunchingPeer ? "发送中…" : "协助开洞"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 底部静默状态行：STUN 节点与 NAT 体检（默认折叠，不打扰主线） */}
+                    <div className={styles.quietStatusBar}>
+                      <span className={styles.planAddrText}>
+                        STUN 节点：{selectedStunLabel}
+                        {natResult ? ` · NAT：${natResult.label}` : ""}
+                      </span>
+                      <div className={styles.planActions}>
+                        <button
+                          type="button"
+                          className={styles.btnGhost}
+                          disabled={natBusy}
+                          onClick={() => void handleQuickSetupStun()}
+                        >
+                          {natBusy ? "检测中…" : "自动优选 STUN & 检测 NAT"}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btnGhost}
+                          onClick={() => setShowStunConfig((v) => !v)}
+                        >
+                          {showStunConfig ? "收起设置" : "更换节点"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {showStunConfig && (
+                      <div className={styles.subtleForm}>
+                        <div className={styles.planFormRow}>
+                          <span className={styles.fieldLabel}>公共 STUN 服务器</span>
+                          <select
+                            className={styles.select}
+                            aria-label="选择打洞使用的公共 STUN 服务器"
+                            value={selectedStunAddr}
+                            onChange={(e) => setSelectedStunAddr(e.target.value)}
+                          >
+                            <option value="stun.miwifi.com:3478">小米公共 STUN (stun.miwifi.com:3478)</option>
+                            <option value="stun.chat.bilibili.com:3478">B站公共 STUN (stun.chat.bilibili.com:3478)</option>
+                            <option value="stun.hitv.com:3478">芒果TV STUN (stun.hitv.com:3478)</option>
+                            <option value="stun.qq.com:3478">腾讯 QQ STUN (stun.qq.com:3478)</option>
+                            <option value="stun.cloudflare.com:3478">Cloudflare STUN (stun.cloudflare.com:3478)</option>
+                            {stunPoolNodes.map((n) => (
+                              <option key={n.id} value={n.addr}>
+                                {n.name} ({n.addr}){n.lastRttMs !== null ? ` · ${n.lastRttMs}ms` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {natResult && <p className={styles.stepHint}>{natResult.advice}</p>}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* ===== C：虚拟组网（EasyTier / Tailscale / ZeroTier） ===== */}
+                {activeGuide === "mesh" && (
+                  <>
+                    <div className={styles.guideHeader}>
+                      <div className={styles.guideTitleGroup}>
+                        <h2 className={styles.guideTitle}>虚拟组网直连</h2>
+                        <p className={styles.guideSubtitle}>
+                          把多台设备拉进同一虚拟局域网（EasyTier / Tailscale / ZeroTier），穿透任意复杂网络。
+                        </p>
+                      </div>
+                      <div className={styles.roleSwitch} role="tablist" aria-label="虚拟组网操作">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={meshTab === "connect"}
+                          className={
+                            meshTab === "connect"
+                              ? `${styles.roleSwitchBtn} ${styles.roleSwitchBtnActive}`
+                              : styles.roleSwitchBtn
+                          }
+                          onClick={() => setMeshTab("connect")}
+                        >
+                          连接组网设备
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={meshTab === "room"}
+                          className={
+                            meshTab === "room"
+                              ? `${styles.roleSwitchBtn} ${styles.roleSwitchBtnActive}`
+                              : styles.roleSwitchBtn
+                          }
+                          onClick={() => setMeshTab("room")}
+                        >
+                          组网房间
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 顶部精简内核状态条 */}
+                    <div className={styles.quietStatusBar}>
+                      <span className={styles.planAddrText}>
+                        EasyTier：
+                        {etStatus?.running
+                          ? `运行中${etStatus.virtualIp ? ` · 本机 ${etStatus.virtualIp}` : ""}`
+                          : etStatus?.installed
+                            ? "已安装，未加入房间"
+                            : "未安装（也可直接连接已有的 Tailscale / ZeroTier）"}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.btnGhost}
+                        disabled={etBusy}
+                        onClick={() => setEtInstallModalOpen(true)}
+                      >
+                        {etStatus?.installed ? "管理内核" : "安装 EasyTier"}
+                      </button>
+                    </div>
+
+                    {meshTab === "connect" ? (
+                      <div className={styles.cleanFormBlock}>
+                        <div className={styles.sectionHeadRow}>
+                          <span className={styles.fieldCaption}>在线组网设备</span>
+                          <button
+                            type="button"
+                            className={styles.btn}
+                            disabled={scanningMesh}
+                            onClick={() => void handleScanAllMeshPeers()}
+                          >
+                            {scanningMesh ? "扫描中…" : "刷新在线组网设备"}
+                          </button>
+                        </div>
+
+                        {meshPeers.length > 0 ? (
+                          <ul className={styles.peerList}>
+                            {meshPeers.map((p) => {
+                              const mode: RemotePlanMode =
+                                p.source === "Tailscale"
+                                  ? "tailscale"
+                                  : p.source === "ZeroTier"
+                                    ? "zerotier"
+                                    : "easytier";
+                              return (
+                                <li key={`${p.source}-${p.addr}`} className={styles.peerRow}>
+                                  <div className={styles.planInfo}>
+                                    <div className={styles.planTitleLine}>
+                                      <span className={styles.modeTag}>{p.source}</span>
+                                      <strong>{p.name}</strong>
+                                      <code className={styles.inlineCode}>{p.addr}</code>
+                                      {p.latencyMs !== null && (
+                                        <span className={styles.rttBadgeOk}>
+                                          {p.latencyMs.toFixed(1)} ms
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className={styles.planActions}>
+                                    <button
+                                      type="button"
+                                      className={styles.btnGhost}
+                                      onClick={() =>
+                                        upsertSavedSite({
+                                          name: `${p.source} · ${p.name}`,
+                                          mode,
+                                          targetAddr: p.addr,
+                                        })
+                                      }
+                                    >
+                                      存为站点
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`${styles.btn} ${styles.btnPrimary}`}
+                                      disabled={connectingBusy}
+                                      onClick={() =>
+                                        void executeDirectOrMeshConnect({
+                                          targetAddr: p.addr,
+                                          name: p.name,
+                                          mode,
+                                        })
+                                      }
+                                    >
+                                      连接桌面
+                                    </button>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : (
+                          <p className={styles.emptyHint}>
+                            点「刷新在线组网设备」扫描当前虚拟网成员，或直接在下方输入对方的虚拟 IP。
+                          </p>
+                        )}
+
+                        <div className={styles.planFormRow}>
+                          <input
+                            type="text"
+                            className={styles.textInput}
+                            value={meshManualIp}
+                            onChange={(e) => setMeshManualIp(e.currentTarget.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !connectingBusy && meshManualIp.trim()) {
+                                void executeDirectOrMeshConnect({
+                                  targetAddr: meshManualIp.trim(),
+                                  mode: meshManualIp.trim().startsWith("100.")
+                                    ? "tailscale"
+                                    : "easytier",
+                                });
+                              }
+                            }}
+                            placeholder="手动输入虚拟网 IP（如 10.126.126.2 / 100.81.x.x）"
+                            aria-label="手动输入虚拟组网 IP"
+                          />
+                          <button
+                            type="button"
+                            className={styles.btnGhost}
+                            disabled={!meshManualIp.trim()}
+                            onClick={() =>
+                              upsertSavedSite({
+                                name: `虚拟组网 (${meshManualIp.trim()})`,
+                                mode: meshManualIp.trim().startsWith("100.") ? "tailscale" : "easytier",
+                                targetAddr: meshManualIp.trim(),
+                              })
+                            }
+                          >
+                            存为站点
+                          </button>
+                          <button
+                            type="button"
+                            className={`${styles.btn} ${styles.btnPrimary}`}
+                            disabled={connectingBusy || !meshManualIp.trim()}
+                            onClick={() =>
+                              void executeDirectOrMeshConnect({
+                                targetAddr: meshManualIp.trim(),
+                                mode: meshManualIp.trim().startsWith("100.") ? "tailscale" : "easytier",
+                              })
+                            }
+                          >
+                            连接桌面
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={styles.cleanFormBlock}>
+                        <div className={styles.planFormRow}>
+                          <button
+                            type="button"
+                            className={
+                              meshRoomRole === "create"
+                                ? `${styles.btn} ${styles.btnPrimary}`
+                                : styles.btn
+                            }
+                            onClick={() => setMeshRoomRole("create")}
+                          >
+                            创建房间（生成口令）
+                          </button>
+                          <button
+                            type="button"
+                            className={
+                              meshRoomRole === "join"
+                                ? `${styles.btn} ${styles.btnPrimary}`
+                                : styles.btn
+                            }
+                            onClick={() => setMeshRoomRole("join")}
+                          >
+                            加入房间（粘贴口令）
+                          </button>
+                        </div>
+
+                        {meshRoomRole === "create" ? (
+                          <>
+                            <span className={styles.fieldCaption}>
+                              在本机创建虚拟组网房间，把生成的口令发给另一台电脑粘贴加入即可互通。
+                            </span>
+                            <div className={styles.planFormRow}>
+                              <button
+                                type="button"
+                                className={`${styles.btn} ${styles.btnPrimary}`}
+                                disabled={etBusy}
+                                onClick={() => void handleEtAction("invite")}
+                              >
+                                {etBusy ? "启动中…" : "创建组网房间并启动"}
+                              </button>
+                            </div>
+                            {etInviteCode && (
+                              <div className={styles.tokenBox}>
+                                <div className={styles.planFormRow}>
+                                  <span className={styles.planAddrText}>房间口令（发给另一台电脑）：</span>
+                                  <button
+                                    type="button"
+                                    className={styles.btn}
+                                    onClick={() => {
+                                      void copyTextSafe(etInviteCode);
+                                      showToast("组网口令已复制");
+                                    }}
+                                  >
+                                    复制口令
+                                  </button>
+                                </div>
+                                <code className={styles.tokenCode}>{etInviteCode}</code>
+                              </div>
                             )}
+                          </>
+                        ) : (
+                          <>
+                            <span className={styles.fieldCaption}>
+                              粘贴另一台电脑发来的 <code>rd-et://...</code> 组网口令，免重启立即加入：
+                            </span>
+                            <div className={styles.planFormRow}>
+                              <input
+                                type="text"
+                                className={styles.textInput}
+                                value={etJoinInput}
+                                onChange={(e) => setEtJoinInput(e.currentTarget.value)}
+                                placeholder="粘贴 rd-et://... 组网口令"
+                                aria-label="粘贴 EasyTier 组网口令"
+                              />
+                              <button
+                                type="button"
+                                className={`${styles.btn} ${styles.btnPrimary}`}
+                                disabled={etBusy || !etJoinInput.trim()}
+                                onClick={() => void handleEtAction("join")}
+                              >
+                                {etBusy ? "加入中…" : "加入并启动"}
+                              </button>
+                            </div>
+                          </>
+                        )}
+
+                        <div className={styles.quietActionRow}>
+                          <button
+                            type="button"
+                            className={styles.btnGhost}
+                            onClick={() => setShowMeshBootstrap((v) => !v)}
+                          >
+                            {showMeshBootstrap ? "收起引导节点" : "高级：自定义引导节点"}
+                          </button>
+                        </div>
+
+                        {showMeshBootstrap && (
+                          <div className={styles.subtleForm}>
+                            <div className={styles.planFormRow}>
+                              <input
+                                type="text"
+                                className={styles.textInput}
+                                value={selectedEtBootstrap}
+                                onChange={(e) => setSelectedEtBootstrap(e.currentTarget.value)}
+                                placeholder="tcp://你的VPS:11010（留空使用公共引导节点）"
+                                aria-label="EasyTier 引导节点地址"
+                              />
+                              <button
+                                type="button"
+                                className={styles.btn}
+                                onClick={() => {
+                                  setSshMode("easytier");
+                                  setSection("servers");
+                                }}
+                              >
+                                SSH 部署引导节点 →
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
                     )}
-                  </div>
+                  </>
+                )}
 
-                  <div className={styles.stepCard}>
-                    <div className={styles.roleSplitGrid}>
-                      <div className={styles.roleCard}>
-                        <span className={styles.roleBadgeHost}>第 2 步 · 本机 9 位 ID（让别人连我）</span>
-                        <div className={styles.planFormRow}>
-                          <code className={styles.bigIdCode}>
-                            {relayIdInfo?.numericId ?? "--- --- ---"}
-                          </code>
-                          {relayIdInfo?.numericId && (
-                            <button
-                              type="button"
-                              className={styles.btn}
-                              onClick={() => {
-                                void copyTextSafe(relayIdInfo.numericId.replace(/\s+/g, ""));
-                                showToast(`已复制本机 9 位 ID：${relayIdInfo.numericId}`);
-                              }}
-                            >
-                              📋 复制本机 ID
-                            </button>
-                          )}
-                        </div>
-                        <span className={styles.stepHint}>
-                          {defaultRelayAddr
-                            ? `已注册到 ${defaultRelayAddr}，把这 9 位数字 + 主界面 6 位配对码发给对方即可被控。`
-                            : "请先完成第 1 步保存中转地址，本机 9 位 ID 将立即对外可连。"}
-                        </span>
+                {/* ===== D：自建中转（9 位 ID 连接） ===== */}
+                {activeGuide === "relay" && (
+                  <>
+                    <div className={styles.guideHeader}>
+                      <div className={styles.guideTitleGroup}>
+                        <h2 className={styles.guideTitle}>自建中转 · 9 位 ID 连接</h2>
+                        <p className={styles.guideSubtitle}>
+                          双端填写同一自建 rd-relay 地址，自动优先打洞直连，打不通无缝走中转。
+                        </p>
                       </div>
+                      <div className={styles.roleSwitch} role="tablist" aria-label="选择本机角色">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={relayRole === "ctrl"}
+                          className={
+                            relayRole === "ctrl"
+                              ? `${styles.roleSwitchBtn} ${styles.roleSwitchBtnActive}`
+                              : styles.roleSwitchBtn
+                          }
+                          onClick={() => setRelayRole("ctrl")}
+                        >
+                          输入对方 ID 连接
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={relayRole === "host"}
+                          className={
+                            relayRole === "host"
+                              ? `${styles.roleSwitchBtn} ${styles.roleSwitchBtnActive}`
+                              : styles.roleSwitchBtn
+                          }
+                          onClick={() => setRelayRole("host")}
+                        >
+                          我的 9 位 ID
+                        </button>
+                      </div>
+                    </div>
 
-                      <div className={styles.roleCard}>
-                        <span className={styles.roleBadgeCtrl}>第 3 步 · 输入对方 9 位 ID 连接远程桌面</span>
+                    {/* 中转地址配置条 */}
+                    <div className={styles.quietStatusBar}>
+                      <div className={styles.planFormRow} style={{ flex: 1 }}>
+                        <input
+                          type="text"
+                          className={styles.textInput}
+                          value={relayInputAddr}
+                          onChange={(e) => setRelayInputAddr(e.currentTarget.value)}
+                          placeholder="自建中转地址（如 1.2.3.4:21118，双端填同一个）"
+                          aria-label="自建中转服务器地址"
+                        />
+                        <button
+                          type="button"
+                          className={styles.btn}
+                          disabled={savingRelay}
+                          onClick={() => void handleSaveRelayHot()}
+                        >
+                          {savingRelay ? "保存中…" : "保存并上线"}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btnGhost}
+                          onClick={() => {
+                            setSshMode("udp");
+                            setShowInlineSsh((v) => !v);
+                          }}
+                        >
+                          {showInlineSsh ? "收起部署" : "SSH 一键部署"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {showInlineSsh && <div className={styles.subtleForm}>{renderSshForm(false)}</div>}
+
+                    {relayRole === "ctrl" ? (
+                      <div className={styles.cleanFormBlock}>
                         <div className={styles.planFormRow}>
                           <input
                             type="text"
                             className={styles.textInput}
                             value={peerNumericId}
                             onChange={(e) => setPeerNumericId(e.currentTarget.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !connectingBusy) {
+                                void handleConnectNumericId();
+                              }
+                            }}
                             placeholder="输入对方 9 位设备 ID（如 482 916 305）"
                             aria-label="输入对方 9 位设备 ID"
                           />
@@ -2570,626 +3550,430 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                             placeholder="6位码(首连)"
                             aria-label="9位ID首次连接配对码"
                           />
-                        </div>
-                        <div className={styles.planFormRow}>
-                          <button
-                            type="button"
-                            className={styles.btn}
-                            onClick={() => void handleLookupNumericId()}
-                          >
-                            🔍 查在线状态
-                          </button>
                           <button
                             type="button"
                             className={`${styles.btn} ${styles.btnPrimary}`}
                             disabled={connectingBusy}
                             onClick={() => void handleConnectNumericId()}
                           >
-                            {connectingBusy ? "正在寻址连接…" : "🖥️ 通过 9 位 ID 连接桌面"}
+                            {connectingBusy ? "连接中…" : "连接桌面"}
                           </button>
                         </div>
-                        {relayLookupRes && (
-                          <span className={styles.planAddrText}>{relayLookupRes.detail}</span>
-                        )}
+
+                        <div className={styles.quietActionRow}>
+                          <button
+                            type="button"
+                            className={styles.btnGhost}
+                            onClick={() => void handleLookupNumericId()}
+                          >
+                            查询在线状态
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.btnGhost}
+                            disabled={!peerNumericId.trim()}
+                            onClick={() =>
+                              upsertSavedSite({
+                                name: `9位ID · ${peerNumericId.trim()}`,
+                                mode: "relay",
+                                targetAddr: peerNumericId.replace(/\s+/g, "").trim(),
+                                relayAddr: relayInputAddr.trim() || defaultRelayAddr,
+                              })
+                            }
+                          >
+                            存为常用站点
+                          </button>
+                          {relayLookupRes && (
+                            <span className={styles.planAddrText}>{relayLookupRes.detail}</span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={styles.cleanFormBlock}>
+                        <span className={styles.fieldCaption}>
+                          把本机 9 位 ID 和主界面的 6 位一次性配对码发给对方即可被控：
+                        </span>
+                        <div className={styles.planFormRow}>
+                          <code className={styles.bigIdCode}>
+                            {relayIdInfo?.numericId ?? "--- --- ---"}
+                          </code>
+                          {relayIdInfo?.numericId && (
+                            <button
+                              type="button"
+                              className={styles.btn}
+                              onClick={() => {
+                                void copyTextSafe(relayIdInfo.numericId.replace(/\s+/g, ""));
+                                showToast(`已复制本机 ID：${relayIdInfo.numericId}`);
+                              }}
+                            >
+                              复制本机 ID
+                            </button>
+                          )}
+                        </div>
+                        <span className={styles.stepHint}>
+                          {defaultRelayAddr
+                            ? `已注册到 ${defaultRelayAddr}`
+                            : "请先在上方保存中转服务器地址，本机 ID 将立即上线。"}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* ===== E：轻量穿透（frp / CF Workers / DERP） ===== */}
+                {activeGuide === "tunnel" && (
+                  <>
+                    <div className={styles.guideHeader}>
+                      <div className={styles.guideTitleGroup}>
+                        <h2 className={styles.guideTitle}>轻量 / 无服务器穿透</h2>
+                        <p className={styles.guideSubtitle}>
+                          适合已配置好 frp 端口映射，或自建 Cloudflare Workers / DERP 边缘节点的场景。
+                        </p>
                       </div>
                     </div>
-                  </div>
-                </div>
-              </>
-            )}
 
-            {/* ===== 向导 E：轻量/无服务器穿透（frp / CF Workers / DERP） ===== */}
-            {activeGuide === "tunnel" && (
-              <>
-                <div className={styles.guideHeader}>
-                  <div className={styles.guideTitleGroup}>
-                    <h2 className={styles.guideTitle}>
-                      轻量 / 无服务器穿透 · frp 端口映射 / Cloudflare Workers / DERP
-                    </h2>
-                    <p className={styles.guideSubtitle}>
-                      适用：已在被控端配置好 frpc UDP 21118 端口映射、或自建了 CF Workers / DERP 边缘节点。
-                    </p>
-                  </div>
-                </div>
-                <div className={styles.stepStack}>
-                  <div className={styles.stepCard}>
-                    <div className={styles.stepTitleRow}>
-                      <span className={styles.stepNum}>第 1 ~ 3 步</span>
-                      <span>选择穿透类型 → 实测延迟 → 保存方案或直接连入桌面</span>
-                    </div>
-                    <div className={styles.planFormRow}>
-                      <select
-                        className={styles.select}
-                        aria-label="选择轻量穿透类型"
-                        value={tunnelMode}
-                        onChange={(e) =>
-                          setTunnelMode(e.target.value as "frp" | "cf_worker" | "derp")
-                        }
-                      >
-                        <option value="frp">frp 公网端口映射 (host:port)</option>
-                        <option value="cf_worker">Cloudflare Workers (https://...)</option>
-                        <option value="derp">DERP 中继节点 (https://...)</option>
-                      </select>
-                      <input
-                        type="text"
-                        className={styles.textInput}
-                        value={tunnelAddrInput}
-                        onChange={(e) => setTunnelAddrInput(e.currentTarget.value)}
-                        placeholder={MODE_META[tunnelMode].placeholder}
-                        aria-label="轻量穿透服务器地址"
-                      />
-                    </div>
-                    <div className={styles.planFormRow}>
-                      <button
-                        type="button"
-                        className={styles.btn}
-                        onClick={async () => {
-                          if (!tunnelAddrInput.trim()) {
-                            showToast("请先填写穿透节点地址");
-                            return;
+                    <div className={styles.cleanFormBlock}>
+                      <div className={styles.planFormRow}>
+                        <select
+                          className={styles.select}
+                          aria-label="选择轻量穿透类型"
+                          value={tunnelMode}
+                          onChange={(e) =>
+                            setTunnelMode(e.target.value as "frp" | "cf_worker" | "derp")
                           }
-                          const r = await labProbeNode(tunnelMode, tunnelAddrInput.trim());
-                          setTunnelProbeText(r.detail);
-                          pushLog(r.ok ? "ok" : "warn", r.detail);
-                        }}
-                      >
-                        ⚡ 实测节点连通性
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.btn}
-                        onClick={() => {
-                          if (!tunnelAddrInput.trim()) {
-                            showToast("请先填写穿透节点地址");
-                            return;
-                          }
-                          savePlansForTarget([
-                            ...activePlans,
-                            {
-                              planId: `tun-${Date.now().toString(36)}`,
-                              planName: `${MODE_META[tunnelMode].shortLabel} (${tunnelAddrInput.trim()})`,
-                              mode: tunnelMode,
-                              targetAddr: baseTargetIp || tunnelAddrInput.trim(),
-                              relayAddr: tunnelAddrInput.trim(),
-                              rounds: 3,
-                            },
-                          ]);
-                          showToast("已绑定到下方目标方案列表！");
-                        }}
-                      >
-                        💾 绑定到目标方案
-                      </button>
-                      {tunnelMode === "frp" && (
+                        >
+                          <option value="frp">frp 端口映射 (host:port)</option>
+                          <option value="cf_worker">Cloudflare Workers (https://...)</option>
+                          <option value="derp">DERP 中继 (https://...)</option>
+                        </select>
+                        <input
+                          type="text"
+                          className={styles.textInput}
+                          value={tunnelAddrInput}
+                          onChange={(e) => setTunnelAddrInput(e.currentTarget.value)}
+                          placeholder={MODE_META[tunnelMode].placeholder}
+                          aria-label="轻量穿透服务器地址"
+                        />
+                        {tunnelMode === "frp" ? (
+                          <button
+                            type="button"
+                            className={`${styles.btn} ${styles.btnPrimary}`}
+                            disabled={connectingBusy || !tunnelAddrInput.trim()}
+                            onClick={() =>
+                              void executeDirectOrMeshConnect({
+                                targetAddr: tunnelAddrInput.trim(),
+                                name: `frp (${tunnelAddrInput.trim()})`,
+                                mode: "frp",
+                              })
+                            }
+                          >
+                            连接桌面
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${styles.btn} ${styles.btnPrimary}`}
+                            disabled={!tunnelAddrInput.trim()}
+                            onClick={() =>
+                              upsertSavedSite({
+                                name: `${MODE_META[tunnelMode].shortLabel} (${tunnelAddrInput.trim()})`,
+                                mode: tunnelMode,
+                                targetAddr: baseTargetIp || tunnelAddrInput.trim(),
+                                relayAddr: tunnelAddrInput.trim(),
+                              })
+                            }
+                          >
+                            存为常用站点
+                          </button>
+                        )}
+                      </div>
+
+                      <div className={styles.quietActionRow}>
                         <button
                           type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={connectingBusy || !tunnelAddrInput.trim()}
+                          className={styles.btnGhost}
+                          onClick={async () => {
+                            if (!tunnelAddrInput.trim()) {
+                              showToast("请先填写节点地址");
+                              return;
+                            }
+                            const r = await labProbeNode(tunnelMode, tunnelAddrInput.trim());
+                            setTunnelProbeText(r.detail);
+                            pushLog(r.ok ? "ok" : "warn", r.detail);
+                          }}
+                        >
+                          测试连通性
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btnGhost}
+                          disabled={!tunnelAddrInput.trim()}
                           onClick={() =>
-                            void executeDirectOrMeshConnect({
-                              targetAddr: tunnelAddrInput.trim(),
-                              name: `frp (${tunnelAddrInput.trim()})`,
+                            upsertSavedSite({
+                              name: `${MODE_META[tunnelMode].shortLabel} (${tunnelAddrInput.trim()})`,
+                              mode: tunnelMode,
+                              targetAddr: tunnelMode === "frp" ? tunnelAddrInput.trim() : baseTargetIp || tunnelAddrInput.trim(),
+                              relayAddr: tunnelMode === "frp" ? undefined : tunnelAddrInput.trim(),
                             })
                           }
                         >
-                          🖥️ 通过 frp 映射连接桌面
+                          存为常用站点
                         </button>
-                      )}
+                        {tunnelProbeText && (
+                          <span className={styles.planAddrText}>{tunnelProbeText}</span>
+                        )}
+                      </div>
                     </div>
-                    {tunnelProbeText && (
-                      <span className={styles.planAddrText}>{tunnelProbeText}</span>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* 4) 自定义方案新增/编辑表单（支持全部 9 种具体通道模式） */}
-          {showAddPlan && (
-            <div className={styles.planFormCard}>
-              <div className={styles.planFormRow}>
-                <select
-                  className={styles.select}
-                  aria-label="方案类型"
-                  value={newPlanMode}
-                  onChange={(e) => setNewPlanMode(e.target.value as RemotePlanMode)}
-                >
-                  {ALL_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {MODE_META[m].label}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  className={styles.textInput}
-                  value={newPlanName}
-                  onChange={(e) => setNewPlanName(e.currentTarget.value)}
-                  placeholder="方案名称（如：公司 Tailscale / 香港自建中转 / frp 映射）"
-                  aria-label="自定义方案名称"
-                />
-              </div>
-              <div className={styles.planFormRow}>
-                {MODE_META[newPlanMode].needsRelayAddr ? (
-                  <>
-                    {serverPool.length > 0 && (
-                      <select
-                        className={styles.select}
-                        aria-label="从节点池快速填入"
-                        value={
-                          serverPool.some((n) => n.addr === newPlanRelay) ? newPlanRelay : ""
-                        }
-                        onChange={(e) => {
-                          if (e.target.value) setNewPlanRelay(e.target.value);
-                        }}
-                      >
-                        <option value="">从共用节点池选择…</option>
-                        {serverPool.map((n) => (
-                          <option key={n.id} value={n.addr}>
-                            {n.name} ({n.addr})
-                            {n.lastRttMs !== null ? ` · ${n.lastRttMs}ms` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    <input
-                      type="text"
-                      className={styles.textInput}
-                      value={newPlanRelay}
-                      onChange={(e) => setNewPlanRelay(e.currentTarget.value)}
-                      placeholder={MODE_META[newPlanMode].placeholder}
-                      aria-label="节点或中转服务器地址"
-                    />
                   </>
-                ) : (
-                  <input
-                    type="text"
-                    className={styles.textInput}
-                    value={newPlanAddr}
-                    onChange={(e) => setNewPlanAddr(e.currentTarget.value)}
-                    placeholder={MODE_META[newPlanMode].placeholder}
-                    aria-label="目标设备地址"
-                  />
                 )}
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                  onClick={handleSaveCustomPlan}
-                >
-                  {editingPlanId ? "保存修改" : "保存方案"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.btn}
-                  onClick={() => {
-                    setShowAddPlan(false);
-                    setEditingPlanId(null);
-                  }}
-                >
-                  取消
-                </button>
               </div>
-            </div>
-          )}
 
-          {/* 5) 当前目标的已绑定方案与一键直连榜单 */}
-          <div className={styles.planListCard}>
-            <div className={styles.sectionHeadRow}>
-              <h2 className={styles.sectionHeading}>
-                已绑定连接方案（{visiblePlans.length}）
-                <button
-                  type="button"
-                  className={styles.linkMiniBtn}
-                  onClick={() => setOnlyFilterFamily((v) => !v)}
-                >
-                  {onlyFilterFamily ? "显示全部方案" : "仅看当前选中分类"}
-                </button>
-              </h2>
-              {natResult && (
-                <span className={styles.natPill} data-cone={natResult.natType === "cone"}>
-                  NAT：{natResult.label}
-                </span>
+              {familyPlans.length > 0 && (
+                <div className={styles.planListCard}>
+                  <div className={styles.sectionHeadRow}>
+                    <h2 className={styles.sectionHeading}>本方式已保存的方案（{familyPlans.length}）</h2>
+                  </div>
+                  {renderPlanList(familyPlans)}
+                </div>
               )}
             </div>
-
-            {visiblePlans.length === 0 ? (
-              <p className={styles.emptyHint}>
-                当前筛选下暂无已存方案，可在上方实战向导中点「存为方案」或直接一键连接桌面。
-              </p>
-            ) : (
-              <ul className={styles.planList}>
-                {visiblePlans.map((plan) => {
-                  const res = realResults[plan.planId];
-                  const isConfirmed = confirmedPlanId === plan.planId;
-                  const meta = MODE_META[plan.mode];
-                  return (
-                    <li
-                      key={plan.planId}
-                      className={
-                        isConfirmed
-                          ? `${styles.planRow} ${styles.planRowConfirmed}`
-                          : styles.planRow
-                      }
-                    >
-                      <div className={styles.planInfo}>
-                        <div className={styles.planTitleLine}>
-                          <span className={styles.modeTag}>{meta.shortLabel}</span>
-                          <strong>{plan.planName}</strong>
-                          {isConfirmed && <span className={styles.defaultTag}>当前默认</span>}
-                        </div>
-                        <span className={styles.planAddrText}>
-                          {meta.needsRelayAddr
-                            ? `节点：${plan.relayAddr || "未填写"}`
-                            : `目标：${plan.targetAddr || baseTargetIp || "未填写"}`}
-                          {res ? ` · ${res.routeDetail}` : ""}
-                        </span>
-                      </div>
-                      <div className={styles.planMetrics}>
-                        {res ? (
-                          <span
-                            className={res.ok ? styles.rttBadgeOk : styles.rttBadgeFail}
-                          >
-                            {res.ok && res.avgRttMs !== null
-                              ? `${res.avgRttMs.toFixed(1)} ms · 丢包 ${res.lossPct}%`
-                              : "不可达"}
-                          </span>
-                        ) : (
-                          <span className={styles.rttBadgeIdle}>未测速</span>
-                        )}
-                      </div>
-                      <div className={styles.planActions}>
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={connectingBusy}
-                          onClick={() => void handleConnectPlan(plan)}
-                        >
-                          {plan.mode === "punch" ? "去打洞连接" : "🖥️ 连接桌面"}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.btn}
-                          disabled={testingPlanId === plan.planId}
-                          onClick={() => void probeSinglePlan(plan)}
-                        >
-                          {testingPlanId === plan.planId ? "测速中…" : "实测"}
-                        </button>
-                        {!isConfirmed && plan.mode !== "punch" && (
-                          <button
-                            type="button"
-                            className={styles.btn}
-                            onClick={() => void handleConfirmPlan(plan)}
-                          >
-                            设为默认
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className={styles.btn}
-                          onClick={() => {
-                            setEditingPlanId(plan.planId);
-                            setNewPlanName(plan.planName);
-                            setNewPlanMode(plan.mode);
-                            setNewPlanAddr(plan.targetAddr);
-                            setNewPlanRelay(plan.relayAddr);
-                            setShowAddPlan(true);
-                          }}
-                        >
-                          编辑
-                        </button>
-                        {activePlans.length > 1 && (
-                          <button
-                            type="button"
-                            className={styles.btn}
-                            onClick={() => handleDeletePlan(plan.planId)}
-                          >
-                            删除
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          {/* 6) 底部辅助工具抽屉（节点池与订阅 / SSH部署 / 实时日志） */}
-          <div className={styles.drawerBar} role="toolbar" aria-label="高级连接工具">
-            {(
-              [
-                ["pool", `🌐 共用节点池与公共订阅 (${serverPool.length})`],
-                ["ssh", "🚀 SSH 一键部署自建中转"],
-                ["logs", `📋 实时探测日志 (${eventLogs.length})`],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={
-                  openDrawer === id ? `${styles.btn} ${styles.btnPrimary}` : styles.btn
-                }
-                aria-expanded={openDrawer === id}
-                onClick={() => setOpenDrawer((cur) => (cur === id ? "none" : id))}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* 抽屉 A：共用节点池与公共订阅（按类型智能导流到对应实战向导！） */}
-          {openDrawer === "pool" && (
-            <div className={styles.drawerPanel}>
-              <div className={styles.planFormRow}>
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                  disabled={fetchingPublic}
-                  onClick={() => void handleFetchPublicNodes()}
-                >
-                  {fetchingPublic ? "同步中…" : "拉取公共 STUN / EasyTier / DERP 节点"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.btn}
-                  disabled={probingPool || visiblePool.length === 0}
-                  onClick={() => void handleProbeAllPool()}
-                >
-                  {probingPool ? "并发测速中…" : "一键并发测速并按延迟排序"}
-                </button>
-                <select
-                  className={styles.select}
-                  aria-label="筛选节点类型"
-                  value={poolFilter}
-                  onChange={(e) => setPoolFilter(e.target.value as "all" | PoolNodeKind)}
-                >
-                  <option value="all">全部节点 ({serverPool.length})</option>
-                  <option value="stun">STUN 打洞</option>
-                  <option value="relay">自建中转</option>
-                  <option value="easytier">EasyTier</option>
-                  <option value="cf_worker">CF Workers</option>
-                  <option value="frp">frp 隧道</option>
-                  <option value="derp">DERP 中继</option>
-                </select>
-                <input
-                  type="text"
-                  className={styles.textInput}
-                  value={customSubUrl}
-                  onChange={(e) => setCustomSubUrl(e.currentTarget.value)}
-                  placeholder="可选：自定义 EasyTier / 节点订阅 URL"
-                  aria-label="自定义节点订阅地址"
-                />
-              </div>
-
-              <div className={styles.planFormRow}>
-                <select
-                  className={styles.select}
-                  aria-label="批量导入类型"
-                  value={batchKind}
-                  onChange={(e) => setBatchKind(e.target.value as "auto" | PoolNodeKind)}
-                >
-                  <option value="auto">自动识别类型</option>
-                  <option value="stun">STUN</option>
-                  <option value="relay">自建中转</option>
-                  <option value="easytier">EasyTier</option>
-                  <option value="cf_worker">CF Workers</option>
-                  <option value="frp">frp</option>
-                  <option value="derp">DERP</option>
-                </select>
-                <input
-                  type="text"
-                  className={styles.textInput}
-                  value={batchText}
-                  onChange={(e) => setBatchText(e.currentTarget.value)}
-                  placeholder="快速添加自定义节点（如 1.2.3.4:21118 或 https://xxx.workers.dev）"
-                  aria-label="批量导入节点"
-                />
-                <button type="button" className={styles.btn} onClick={handleBatchImportNodes}>
-                  加入节点池
-                </button>
-              </div>
-
-              <ul className={styles.poolList}>
-                {visiblePool.map((node) => {
-                  const kind = inferNodeKind(node);
-                  const actionLabel =
-                    kind === "stun"
-                      ? "⚡ 选为打洞 STUN → 去打洞向导"
-                      : kind === "easytier"
-                        ? "⚡ 选为引导节点 → 去组网向导"
-                        : "⚡ 绑定为目标方案";
-                  return (
-                    <li key={node.id} className={styles.poolItem}>
-                      <div className={styles.planInfo}>
-                        <div className={styles.planTitleLine}>
-                          <span className={styles.modeTag}>{kind.toUpperCase()}</span>
-                          <strong>{node.name}</strong>
-                          {node.region && (
-                            <span className={styles.planAddrText}>· {node.region}</span>
-                          )}
-                        </div>
-                        <span className={styles.planAddrText}>
-                          {node.addr}
-                          {node.mappedAddr ? ` · 本机公网映射 ${node.mappedAddr}` : ""}
-                        </span>
-                      </div>
-                      <span
-                        className={
-                          node.status === "ok"
-                            ? styles.rttBadgeOk
-                            : node.status === "fail"
-                              ? styles.rttBadgeFail
-                              : styles.rttBadgeIdle
-                        }
-                      >
-                        {node.lastRttMs !== null ? `${node.lastRttMs.toFixed(1)} ms` : node.status}
-                      </span>
-                      <div className={styles.planActions}>
-                        <button
-                          type="button"
-                          className={styles.btn}
-                          disabled={probingNodeId === node.id}
-                          onClick={() => void handleProbeOneNode(node)}
-                        >
-                          测速
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnPrimary}`}
-                          onClick={() => void handleUsePoolNode(node)}
-                        >
-                          {actionLabel}
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
           )}
 
-          {/* 抽屉 B：SSH 一键部署自建中转 */}
-          {openDrawer === "ssh" && (
-            <div className={styles.drawerPanel}>
-              <div className={styles.planFormRow}>
-                <input
-                  type="text"
-                  className={styles.textInput}
-                  value={sshHost}
-                  onChange={(e) => setSshHost(e.currentTarget.value)}
-                  placeholder="VPS 公网 IP 或域名（如 1.2.3.4）"
-                  aria-label="SSH 服务器主机"
-                />
-                <input
-                  type="text"
-                  className={styles.smallInput}
-                  value={sshPort}
-                  onChange={(e) => setSshPort(e.currentTarget.value)}
-                  placeholder="22"
-                  aria-label="SSH 端口"
-                />
-                <input
-                  type="text"
-                  className={styles.smallInput}
-                  value={sshUser}
-                  onChange={(e) => setSshUser(e.currentTarget.value)}
-                  placeholder="root"
-                  aria-label="SSH 用户名"
-                />
-                <select
-                  className={styles.select}
-                  aria-label="部署模式"
-                  value={sshMode}
-                  onChange={(e) => setSshMode(e.target.value as "udp" | "docker")}
-                >
-                  <option value="udp">原生 rd-relay UDP (21118)</option>
-                  <option value="docker">Docker HTTPS/WSS (443)</option>
-                </select>
-              </div>
-              <div className={styles.planFormRow}>
-                <input
-                  type="text"
-                  className={styles.textInput}
-                  value={sshKeyPath}
-                  onChange={(e) => setSshKeyPath(e.currentTarget.value)}
-                  placeholder="私钥路径（留空自动使用 ~/.ssh/id_ed25519 或 id_rsa）"
-                  aria-label="SSH 私钥路径"
-                />
-                <input
-                  type="text"
-                  className={styles.textInput}
-                  value={sshName}
-                  onChange={(e) => setSshName(e.currentTarget.value)}
-                  placeholder="节点备注名（如：阿里云上海中转）"
-                  aria-label="自建节点备注名"
-                />
-                {sshMode === "docker" && (
-                  <input
-                    type="text"
-                    className={styles.textInput}
-                    value={sshDomain}
-                    onChange={(e) => setSshDomain(e.currentTarget.value)}
-                    placeholder="已解析域名（如 relay.example.com）"
-                    aria-label="Docker HTTPS 域名"
-                  />
-                )}
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                  disabled={sshBusy}
-                  onClick={() => void handleSshDeploy()}
-                >
-                  {sshBusy ? "正在上传并部署…" : "🚀 一键上传部署并自动回填"}
-                </button>
-              </div>
-              {sshResult && (
-                <div style={{ marginTop: "8px", fontSize: "12px" }}>
-                  <div style={{ color: sshResult.ok ? "var(--rd-ok)" : "#ff7b7b" }}>
-                    {sshResult.summary}
+          {/* ── 分区：服务器与节点（SSH 一键部署 + 共用节点池） ── */}
+          {section === "servers" && (
+            <div className={styles.centerBody}>
+              <div className={styles.planListCard}>
+                <div className={styles.sectionHeadRow}>
+                  <div className={styles.hintTextCol}>
+                    <h2 className={styles.sectionHeading}>SSH 一键部署自建服务器</h2>
+                    <span className={styles.stepHint}>
+                      填入云服务器 SSH 信息，自动上传、systemd 守护、放行防火墙并做健康检查，成功后自动回填地址。
+                    </span>
                   </div>
-                  {sshResult.log.trim().length > 0 && (
-                    <pre
-                      style={{
-                        margin: "6px 0 0",
-                        padding: "8px",
-                        maxHeight: "140px",
-                        overflow: "auto",
-                        fontSize: "11px",
-                        background: "rgba(0,0,0,0.3)",
-                        borderRadius: "6px",
-                        whiteSpace: "pre-wrap",
-                      }}
-                    >
-                      {sshResult.log}
-                    </pre>
+                  {defaultRelayAddr && (
+                    <span className={styles.rttBadgeOk}>当前中转：{defaultRelayAddr}</span>
                   )}
                 </div>
-              )}
+                {renderSshForm(true)}
+              </div>
+
+              <div className={styles.planListCard}>
+                <div className={styles.sectionHeadRow}>
+                  <h2 className={styles.sectionHeading}>共用节点池（{serverPool.length}）</h2>
+                  <div className={styles.planActions}>
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      disabled={fetchingPublic}
+                      onClick={() => void handleFetchPublicNodes()}
+                    >
+                      {fetchingPublic ? "同步中…" : "拉取公共节点"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      disabled={probingPool || visiblePool.length === 0}
+                      onClick={() => void handleProbeAllPool()}
+                    >
+                      {probingPool ? "并发测速中…" : "全部测速并排序"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.planFormRow}>
+                  <select
+                    className={styles.select}
+                    aria-label="筛选节点类型"
+                    value={poolFilter}
+                    onChange={(e) => setPoolFilter(e.target.value as "all" | PoolNodeKind)}
+                  >
+                    <option value="all">全部类型 ({serverPool.length})</option>
+                    <option value="stun">STUN 打洞</option>
+                    <option value="relay">自建中转</option>
+                    <option value="easytier">EasyTier</option>
+                    <option value="cf_worker">CF Workers</option>
+                    <option value="frp">frp 隧道</option>
+                    <option value="derp">DERP 中继</option>
+                  </select>
+                  <input
+                    type="text"
+                    className={styles.textInput}
+                    value={customSubUrl}
+                    onChange={(e) => setCustomSubUrl(e.currentTarget.value)}
+                    placeholder="可选：自定义节点订阅 URL（拉取公共节点时使用）"
+                    aria-label="自定义节点订阅地址"
+                  />
+                </div>
+
+                <div className={styles.planFormRow}>
+                  <select
+                    className={styles.select}
+                    aria-label="批量导入类型"
+                    value={batchKind}
+                    onChange={(e) => setBatchKind(e.target.value as "auto" | PoolNodeKind)}
+                  >
+                    <option value="auto">自动识别类型</option>
+                    <option value="stun">STUN</option>
+                    <option value="relay">自建中转</option>
+                    <option value="easytier">EasyTier</option>
+                    <option value="cf_worker">CF Workers</option>
+                    <option value="frp">frp</option>
+                    <option value="derp">DERP</option>
+                  </select>
+                  <input
+                    type="text"
+                    className={styles.textInput}
+                    value={batchText}
+                    onChange={(e) => setBatchText(e.currentTarget.value)}
+                    placeholder="手动添加节点（如 1.2.3.4:21118 或 https://xxx.workers.dev）"
+                    aria-label="批量导入节点"
+                  />
+                  <button type="button" className={styles.btn} onClick={handleBatchImportNodes}>
+                    加入节点池
+                  </button>
+                </div>
+
+                {visiblePool.length === 0 ? (
+                  <p className={styles.emptyHint}>
+                    节点池为空。点「拉取公共节点」获取公共 STUN / EasyTier / DERP，或用上方 SSH 部署自己的服务器。
+                  </p>
+                ) : (
+                  <ul className={styles.poolList}>
+                    {visiblePool.map((node) => {
+                      const kind = inferNodeKind(node);
+                      const actionLabel =
+                        kind === "stun"
+                          ? "用于 P2P 打洞 →"
+                          : kind === "easytier"
+                            ? "用于虚拟组网 →"
+                            : "绑定为方案";
+                      return (
+                        <li key={node.id} className={styles.poolItem}>
+                          <div className={styles.planInfo}>
+                            <div className={styles.planTitleLine}>
+                              <span className={styles.modeTag}>{kind.toUpperCase()}</span>
+                              <strong>{node.name}</strong>
+                              {node.region && (
+                                <span className={styles.planAddrText}>· {node.region}</span>
+                              )}
+                            </div>
+                            <span className={styles.planAddrText}>
+                              {node.addr}
+                              {node.mappedAddr ? ` · 本机公网映射 ${node.mappedAddr}` : ""}
+                            </span>
+                          </div>
+                          <span
+                            className={
+                              node.status === "ok"
+                                ? styles.rttBadgeOk
+                                : node.status === "fail"
+                                  ? styles.rttBadgeFail
+                                  : styles.rttBadgeIdle
+                            }
+                          >
+                            {node.lastRttMs !== null ? `${node.lastRttMs.toFixed(1)} ms` : node.status}
+                          </span>
+                          <div className={styles.planActions}>
+                            <button
+                              type="button"
+                              className={styles.btnGhost}
+                              disabled={probingNodeId === node.id}
+                              onClick={() => void handleProbeOneNode(node)}
+                            >
+                              测速
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.btn} ${styles.btnPrimary}`}
+                              onClick={() => void handleUsePoolNode(node)}
+                            >
+                              {actionLabel}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
             </div>
           )}
 
-          {/* 抽屉 C：实时探测日志 */}
-          {openDrawer === "logs" && (
-            <div className={styles.logPanel} role="log" aria-live="polite">
-              {eventLogs.map((l) => (
-                <div key={l.id} className={styles.logLine} data-level={l.level}>
-                  <span className={styles.logTime}>[{l.time}]</span>
-                  <span>{l.text}</span>
+          {/* ── 分区：运行日志 ── */}
+          {section === "logs" && (
+            <div className={styles.centerBody}>
+              <div className={styles.planListCard}>
+                <div className={styles.sectionHeadRow}>
+                  <h2 className={styles.sectionHeading}>运行日志（{eventLogs.length}）</h2>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    onClick={() => void handleCopyDiagnosticLog()}
+                  >
+                    复制完整排障日志
+                  </button>
                 </div>
-              ))}
+                <div className={`${styles.logPanel} ${styles.logPanelTall}`} role="log" aria-live="polite">
+                  {eventLogs.map((l) => (
+                    <div key={l.id} className={styles.logLine} data-level={l.level}>
+                      <span className={styles.logTime}>[{l.time}]</span>
+                      <span>{l.text}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
+
+          {/* ── 分区：多线路真实测速 ── */}
+          {section === "speedtest" && (
+            <RouteSpeedtestPanel
+              devices={savedDevices}
+              selectedDeviceId={targetDeviceId}
+              customIp={customIp}
+              defaultRelayAddr={defaultRelayAddr}
+              onSelectDevice={(id) => {
+                setTargetDeviceId(id);
+                setCustomIp("");
+              }}
+              onCopyText={copyTextSafe}
+              onToast={showToast}
+            />
+          )}
+
+          {/* ── 分区：画质与传输底层调优（4K@144Hz / 200Mbps / 示波器 / 1:1 微距镜 / A-B） ── */}
+          {section === "tuning" && (
+            <GeekTuningDeck
+              deviceId={selectedDevice?.id ?? deviceId ?? null}
+              drawer={drawer}
+              onToast={showToast}
+            />
+          )}
+        </div>
+      </div>
+
+      {toast && (
+        <div className={styles.toastBar} role="status">
+          {toast}
         </div>
       )}
 
-      {/* ── Layer 2：画质与传输底层调优台（4K@144Hz / 200Mbps / 示波器 / 1:1 微距镜 / A-B） ── */}
-      {activeLayer === "tuning" && (
-        <GeekTuningDeck
-          deviceId={selectedDevice?.id ?? deviceId ?? null}
-          drawer={drawer}
-          onToast={showToast}
-        />
-      )}
+      {/* EasyTier 安装、日志与手动绑定向导弹窗 */}
+      <EasyTierInstallModal
+        open={etInstallModalOpen}
+        defaultInstallDir={etStatus?.defaultInstallDir ?? ""}
+        currentBinaryPath={etStatus?.binaryPath ?? ""}
+        onClose={() => setEtInstallModalOpen(false)}
+        onSuccess={(res) => {
+          pushLog("ok", res.detail);
+          showToast(res.detail);
+          void easytierDetectStatus()
+            .then((st) => setEtStatus(st))
+            .catch(() => undefined);
+        }}
+        onCopyText={copyTextSafe}
+        onToast={showToast}
+      />
     </section>
   );
 }

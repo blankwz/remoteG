@@ -218,11 +218,20 @@ fn transport_config() -> TransportConfig {
     tc.initial_mtu(1200);
     tc.min_mtu(1200);
     tc.mtu_discovery_config(None);
+    // 调大流控窗口与 BBR 初始拥塞窗口（对标 Sunshine/Parsec 低延迟流媒体）：
+    // quinn 默认初始窗口仅 ~12KB，导致首帧 IDR 需 3~4 个 RTT 慢启动；
+    // 64KB 初始窗口（默认值的 5.3 倍）兼顾局域网首帧秒出，同时避免 256KB 突发瞬间
+    // 打爆海外/轻量 VPS 默认 ~208KB 的 UDP 接收缓冲造成 15%~23% 丢包雪崩（2026-11-27 跨网实测）。
+    tc.send_window(4 * 1024 * 1024);
+    tc.receive_window(VarInt::from_u32(4 * 1024 * 1024));
+    tc.stream_receive_window(VarInt::from_u32(2 * 1024 * 1024));
     // BBR（D-013 包5）：跨 DERP 中继/高丢包路径下 Cubic 对丢包过敏、吞吐
     // 崩塌（跨网实测 fps=1/RTT 1.2s）；BBR 以带宽估测驱动、丢包鲁棒。
     // A/B 回退：RD_BBR=0 临时切回 Cubic（05_api §6.4 候选项的对比开关）。
     if std::env::var("RD_BBR").as_deref() != Ok("0") && crate::netem::get_use_bbr() {
-        tc.congestion_controller_factory(Arc::new(BbrFactory(Arc::new(BbrConfig::default()))));
+        let mut bbr_cfg = BbrConfig::default();
+        bbr_cfg.initial_window(64 * 1024);
+        tc.congestion_controller_factory(Arc::new(BbrFactory(Arc::new(bbr_cfg))));
     }
     tc
 }

@@ -116,8 +116,8 @@ const TILE_STILL_MS: u32 = 300;
 const BROADCAST_CAP: usize = 256;
 /// 图标缓存条目上限（hwnd 复用/长期运行导致的过期条目靠整表清空兜底）。
 const ICON_CACHE_CAP: usize = 1024;
-/// 编码通道容量（编码线程 → 视频发送任务；极浅缓冲消除跨网 64 帧排队积压）。
-const AU_CHANNEL_CAP: usize = 3;
+/// 编码通道容量（编码线程 → 视频发送任务；极浅 2 槽消除排队延迟感）。
+const AU_CHANNEL_CAP: usize = 2;
 /// 瓦片通道容量（失效标记可能整帧批量产生）。
 const TILE_CHANNEL_CAP: usize = 256;
 /// 编码线程空转等待下限（recv_timeout 的最小超时，防忙等）。
@@ -1271,6 +1271,21 @@ struct PipeStarted {
 /// 调用方决定（根窗口回 `Error{11}`，子窗口仅记日志降级）。
 async fn start_pipeline(ctx: &Arc<SessionCtx>, mut spec: PipeSpec) -> anyhow::Result<PipeStarted> {
     let wid = spec.window_id;
+    let init_is_lan = is_lan_direct_conn(&ctx.conn);
+    let init_rtt_ms = u32::try_from(ctx.conn.rtt().as_millis()).unwrap_or(0);
+    // 海外高延迟抗抖动初始收敛：RTT >= 150ms 时从第 1 帧起稳在 30fps / 4.5Mbps，
+    // 避免开播前 1.5s 盲目冲 60fps 产生大量微小碎包打爆中转队列。
+    if !init_is_lan && init_rtt_ms >= 150 {
+        spec.fps = spec.fps.min(30);
+        spec.kbps = spec.kbps.min(4_500);
+        tracing::info!(
+            init_rtt_ms,
+            fps = spec.fps,
+            kbps = spec.kbps,
+            media_fec = ctx.media_fec,
+            "海外高延迟抗抖动模式：初始稳帧保清参数生效"
+        );
+    }
     let serial = PIPE_SEQ.fetch_add(1, Ordering::Relaxed);
     let restore_on_fail = |s: &PipeSpec| restore_saved(s.hwnd, &s.saved);
     let mut monitor_size: Option<(u32, u32)> = None;
@@ -2190,11 +2205,11 @@ fn encode_loop(run: PipeRun) {
                         if let Some(ctrl) = zc_ctrl.as_ref() {
                             if pipe.is_zero_copy() {
                                 ctrl.set_gpu_zero_copy(true);
-                                // 无损文字瓦片开启时每 250ms 按需采样 1 帧 CPU 像素（削减 97%+ 读回带宽，
-                                // 同时保留静止代码/文字 QOI 像素级无损精修）。
+                                // 无损文字瓦片开启时每 500ms 按需采样 1 帧 CPU 像素（动态操作期保持 100% 纯 GPU 零拷贝零卡顿，
+                                // 静止后由 QOI 瓦片补齐像素级无损清晰度）。
                                 if pipe.refine
                                     && now.duration_since(last_tile_readback)
-                                        >= Duration::from_millis(250)
+                                        >= Duration::from_millis(500)
                                 {
                                     last_tile_readback = now;
                                     ctrl.request_cpu_readback();
@@ -3606,8 +3621,47 @@ fn apply_rate(
 
     let areas: Vec<u64> = slots.iter().map(|s| s.area).collect();
     let is_lan = is_lan_direct_conn(&ctx.conn);
+    // 动态 RS-FEC 冗余自适应（海外高丢包抗抖动模式）：
+    // 按实测丢包率实时调整冗余比例，12%+ 跨境丢包下用 35% 冗余把帧恢复率拉到 >99.5%。
+    if ctx.media_fec {
+        let adaptive_fec = if lost_ratio > 0.12 {
+            35
+        } else if lost_ratio > 0.05 {
+            25
+        } else if !is_lan && rtt_ms >= 150 {
+            22
+        } else {
+            15
+        };
+        ls.fec_overhead_pct.store(adaptive_fec, Ordering::Relaxed);
+    }
+
     let (eff_kbps, eff_fps) = if is_lan {
         (dec.kbps, dec.fps)
+    } else if rtt_ms >= 150 {
+        // 海外高延迟抗抖动档位（RTT >= 150ms）：
+        // 稳帧在 24~30 fps，把全部可用带宽集中供给每帧画质（防 50fps 碎包加剧排队与糊屏）。
+        let total_area: u64 = areas.iter().sum();
+        let base_floor = if total_area >= 1_800_000 {
+            3_200
+        } else if total_area >= 800_000 {
+            2_200
+        } else {
+            1_400
+        };
+        let clarity_floor = if lost_ratio > 0.10 {
+            (base_floor * 65 / 100).max(1_200)
+        } else {
+            base_floor
+        };
+        let kbps_out = dec.kbps.clamp(clarity_floor, 6_000);
+        let fps_out = if queued > 96 * 1024 || lost_ratio > 0.08 {
+            dec.fps.min(24)
+        } else {
+            dec.fps.min(30)
+        }
+        .max(15);
+        (kbps_out, fps_out)
     } else {
         // 跨网清晰度保底策略（Phase 3）：
         // 无丢包时允许 RateController 自由爬升至 20Mbps @ 60fps；仅在真实拥塞/丢包时温和收敛，

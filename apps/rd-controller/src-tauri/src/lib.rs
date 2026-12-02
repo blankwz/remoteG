@@ -195,6 +195,12 @@ pub fn run() {
             commands::apple_screen::probe_apple_screen,
             // 宪法 #3：SSH 一键部署自建中转服务器
             commands::relay_deploy::deploy_relay_ssh,
+            // 后台隔离沙箱：独立会话 / 轻量级 VM（Docker / Win 多会话 / Parallels / UTM）
+            commands::sandbox::sandbox_probe,
+            commands::sandbox::sandbox_list,
+            commands::sandbox::sandbox_presets,
+            commands::sandbox::sandbox_create,
+            commands::sandbox::sandbox_action,
             // v0.4：方案实验室（RD Geek Lab 原生极客台）
             commands::lab::lab_get_state,
             commands::lab::lab_apply_tuning,
@@ -218,11 +224,13 @@ pub fn run() {
             commands::lab::lab_p2p_check_status,
             commands::lab::lab_export_diagnostic_log,
             commands::lab::lab_scan_mesh_peers,
+            commands::speedtest::lab_run_route_speedtest,
             // 方案 B：EasyTier 一键组网口令 & 在线成员探测 & 任意方案一键配对直连
             commands::devices::easytier_detect_status,
             commands::devices::easytier_generate_invite,
             commands::devices::easytier_join_invite,
             commands::devices::easytier_auto_install,
+            commands::devices::easytier_bind_local_path,
             commands::devices::lab_connect_direct_or_mesh,
             // 方案 A：自建中转 9 位 ID 码状态、在线探测与一键直连
             commands::devices::relay_id_status,

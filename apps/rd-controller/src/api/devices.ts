@@ -344,6 +344,7 @@ export interface EasyTierPeerDto {
 export interface EasyTierStatusDto {
   installed: boolean;
   binaryPath: string;
+  defaultInstallDir?: string;
   enabled: boolean;
   running?: boolean;
   noTun?: boolean;
@@ -388,10 +389,25 @@ export interface EasyTierAutoInstallDto {
   binaryPath: string;
   toolsDir: string;
   detail: string;
+  logs?: string[];
 }
 
-export function easytierAutoInstall(): Promise<EasyTierAutoInstallDto> {
-  return call("easytier_auto_install");
+export function easytierAutoInstall(
+  installDir?: string | null,
+): Promise<EasyTierAutoInstallDto> {
+  return call("easytier_auto_install", {
+    installDir: installDir?.trim() || null,
+  });
+}
+
+export function easytierBindLocalPath(
+  path: string,
+  installDir?: string | null,
+): Promise<EasyTierAutoInstallDto> {
+  return call("easytier_bind_local_path", {
+    path: path.trim(),
+    installDir: installDir?.trim() || null,
+  });
 }
 
 export interface RelayIdStatusDto {

@@ -211,7 +211,8 @@ export function isReservedCombo(k: KeyInput): boolean {
       k.code === "KeyL" ||
       k.code === "KeyV" ||
       k.code === "KeyC" ||
-      k.code === "KeyX")
+      k.code === "KeyX" ||
+      k.code === "KeyF")
   );
 }
 
@@ -344,18 +345,13 @@ export interface PendingMove {
 }
 
 /**
- * 默认调度：固定 8ms 定时器（125Hz，2026-10-23 用户反馈鼠标移动发糊/顿挫，
- * rAF 的 60Hz 与显示刷新对齐反而造成注入-视频采样的相位抖动；datagram 单条
- * 21B，125Hz 带宽可忽略）。node 测试注入替身。
+ * 默认调度：固定 4ms 定时器（250Hz 极速跟手；datagram 单条 21B，带宽可忽略，
+ * 相比原 8ms 减半鼠标发送延迟）。node 测试注入替身。
  */
-const defaultSchedule = (cb: () => void): unknown => setTimeout(cb, 8);
+const defaultSchedule = (cb: () => void): unknown => setTimeout(cb, 4);
 
 const defaultCancel = (handle: unknown): void => {
-  if (typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(handle as number);
-  } else {
-    clearTimeout(handle as ReturnType<typeof setTimeout>);
-  }
+  clearTimeout(handle as ReturnType<typeof setTimeout>);
 };
 
 /**

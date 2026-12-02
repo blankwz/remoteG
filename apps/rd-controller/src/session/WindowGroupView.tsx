@@ -1392,17 +1392,26 @@ export function WindowGroupView({
 
   // ---- 渲染 ----
 
+  const isDesktop = (() => {
+    try {
+      const n = BigInt(windowId);
+      return n >= 0xffff000000000000n && n < 0xffff000000000040n;
+    } catch {
+      return false;
+    }
+  })();
   const effDpr = effectiveDpr(dpr, snapshot.zoom);
   const cssW = rootStats !== null && rootStats.width > 0 ? rootStats.width / effDpr : 0;
   const cssH = rootStats !== null && rootStats.height > 0 ? rootStats.height / effDpr : 0;
-  // Scale：CSS 等比缩放到容器（contain），整数倍时 pixelated
-  const scale =
-    snapshot.fit === "SCALE" && cssW > 0 && containerSize.w > 0
+  // 完整桌面模式下「适应(FIT)」同样等比铺满视口（避免 2K/4K 桌面在 FIT 下溢出出滚动条）；
+  // 「等比(SCALE)」按容器等比缩放并叠加 zoom 倍率；「原始(NATIVE)」保持 1:1 物理像素。
+  const scaled = snapshot.fit === "SCALE" || (snapshot.fit === "FIT" && isDesktop);
+  const fitScale =
+    scaled && cssW > 0 && containerSize.w > 0
       ? Math.min(containerSize.w / cssW, containerSize.h / cssH)
       : 1;
-  const pixelated =
-    snapshot.fit === "SCALE" ? Number.isInteger(scale) : Number.isInteger(snapshot.zoom);
-  const scaled = snapshot.fit === "SCALE";
+  const scale = scaled ? fitScale * (snapshot.fit === "SCALE" ? snapshot.zoom : 1) : 1;
+  const pixelated = scaled ? Number.isInteger(scale) : Number.isInteger(snapshot.zoom);
   const sharpenFilterId = `rd-sharpen-${windowId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const canvasFilter = buildCanvasFilter(picture, sharpenFilterId);
   // 物理像素对齐：消除 125%/150% DPI 与非整数 SCALE 缩放导致的 0.5px 亚像素整体发虚

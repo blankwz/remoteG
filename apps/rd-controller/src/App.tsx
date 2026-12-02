@@ -10,6 +10,7 @@ import { spikeConnect } from "./api/spike";
 import { Hud } from "./hud/Hud";
 import { Devices } from "./pages/Devices";
 import { Lab } from "./pages/Lab";
+import { Sandbox } from "./pages/Sandbox";
 import { Session } from "./pages/Session";
 import { Windows } from "./pages/Windows";
 import { Settings } from "./pages/Settings";
@@ -27,6 +28,7 @@ type Route =
   | { page: "spike" }
   | { page: "devices" }
   | { page: "lab"; deviceId: string | null }
+  | { page: "sandbox" }
   | { page: "windows"; deviceId: string }
   | { page: "session"; deviceId: string }
   | { page: "settings" };
@@ -43,6 +45,8 @@ function parseRoute(hash: string): Route {
       return { page: "spike" };
     case "lab":
       return { page: "lab", deviceId: parts[1] ?? null };
+    case "sandbox":
+      return { page: "sandbox" };
     case "settings":
       return { page: "settings" };
     case "windows":
@@ -162,6 +166,7 @@ export default function App() {
       {route.page === "spike" && <SpikePage />}
       {route.page === "devices" && <Devices />}
       {route.page === "lab" && <Lab deviceId={route.deviceId} />}
+      {route.page === "sandbox" && <Sandbox />}
       {route.page === "windows" && <Windows deviceId={route.deviceId} />}
       {route.page === "session" && <Session deviceId={route.deviceId} />}
       {route.page === "settings" && <Settings />}
@@ -190,13 +195,22 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
         <a className={linkClass("devices")} href="#/devices">
           设备
         </a>
-        {(advancedMode || isMobile) && (
+        {(advancedMode || isMobile || active === "lab") && (
           <a
             className={linkClass("lab")}
             href={lastDeviceId ? `#/lab/${lastDeviceId}` : "#/lab"}
             title="方案实验室（智能寻优与自建中转）"
           >
             实验室
+          </a>
+        )}
+        {(advancedMode || active === "sandbox") && (
+          <a
+            className={linkClass("sandbox")}
+            href="#/sandbox"
+            title="后台隔离沙箱（独立会话 / Docker / Parallels / UTM）"
+          >
+            后台沙箱
           </a>
         )}
         <a

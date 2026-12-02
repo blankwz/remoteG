@@ -35,6 +35,14 @@ import { call, listenStub } from "../api/bridge";
 import { useDismiss } from "../ui/useDismiss";
 
 import { IconChevronDown, IconChevronUp, IconLab, IconMore, IconPlus, IconScan } from "../ui/Icon";
+import {
+  formatRelativeTime,
+  loadConnHistory,
+  loadSavedSites,
+  type ConnHistoryItem,
+  type SavedSite,
+} from "./lab/storage";
+import { MODE_META } from "./lab/schemes";
 import styles from "./Devices.module.css";
 
 /** 把 Error/unknown 统一成消息文本。 */
@@ -163,6 +171,22 @@ export function Devices() {
   }, [hostExpanded]);
   /** 设备搜索（>3 台时出现；IT 管理员 R4）。 */
   const [deviceQuery, setDeviceQuery] = useState("");
+  /** RustDesk 风格分区标签：全部设备 / 常用站点 / 最近连接。 */
+  const [workspaceTab, setWorkspaceTab] = useState<"all" | "sites" | "history">("all");
+  const [savedSites, setSavedSites] = useState<SavedSite[]>(loadSavedSites);
+  const [connHistory, setConnHistory] = useState<ConnHistoryItem[]>(loadConnHistory);
+  useEffect(() => {
+    const sync = () => {
+      setSavedSites(loadSavedSites());
+      setConnHistory(loadConnHistory());
+    };
+    window.addEventListener("focus", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
   // `/` 聚焦设备搜索（与窗口页对齐——快捷键体系一致性）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -801,6 +825,25 @@ export function Devices() {
                         <button
                           type="button"
                           className={styles.copyMiniBtn}
+                          disabled={pairRemainSecs === 0}
+                          onClick={() => {
+                            const addr =
+                              relayAddr.length > 0 && host.listenAddrs.length > 0
+                                ? deriveNineDigitId(host.listenAddrs.join("|")).replace(/\s+/g, "")
+                                : formatDisplayAddr(host.listenAddrs[0] ?? "");
+                            const bundle = addr
+                              ? `连接地址：${addr}  配对码：${pairCard.code}`
+                              : pairCard.code;
+                            void navigator.clipboard.writeText(bundle).catch(() => undefined);
+                            setNotice("已复制「地址 + 配对码」，直接粘贴发给对方即可");
+                          }}
+                          title="一键复制本机地址与 6 位配对码"
+                        >
+                          打包复制
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.copyMiniBtn}
                           onClick={() => void onGenerateCode()}
                         >
                           {pairRemainSecs === 0 ? "重新生成" : "刷新"}
@@ -1033,11 +1076,117 @@ export function Devices() {
             </div>
           </div>
 
-          {deviceQuery.trim().length > 0 && shownDevices.length === 0 && (
+          <div className={styles.wsTabs} role="tablist" aria-label="设备视图切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "all"}
+              className={workspaceTab === "all" ? `${styles.wsTab} ${styles.wsTabActive}` : styles.wsTab}
+              onClick={() => setWorkspaceTab("all")}
+            >
+              全部设备 ({devices.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "sites"}
+              className={workspaceTab === "sites" ? `${styles.wsTab} ${styles.wsTabActive}` : styles.wsTab}
+              onClick={() => setWorkspaceTab("sites")}
+            >
+              常用站点 ({savedSites.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "history"}
+              className={workspaceTab === "history" ? `${styles.wsTab} ${styles.wsTabActive}` : styles.wsTab}
+              onClick={() => setWorkspaceTab("history")}
+            >
+              最近连接 ({connHistory.length})
+            </button>
+          </div>
+
+          {workspaceTab === "sites" && (
+            <div className={styles.wsSubPanel}>
+              {savedSites.length === 0 ? (
+                <p className={styles.empty}>
+                  还没有收藏的常用站点。点击左下角「方案实验室」可收藏常用 IP、9 位 ID 或虚拟组网地址。
+                </p>
+              ) : (
+                <div className={styles.siteCards}>
+                  {savedSites.map((s) => (
+                    <div key={s.id} className={styles.siteMiniCard}>
+                      <div className={styles.siteMiniHead}>
+                        <span className={styles.siteMiniTag}>{MODE_META[s.mode].shortLabel}</span>
+                        <strong className={styles.siteMiniName}>{s.name}</strong>
+                      </div>
+                      <span className={styles.siteMiniAddr}>{s.targetAddr}</span>
+                      <div className={styles.siteMiniFoot}>
+                        <button
+                          type="button"
+                          className={styles.toolbarBtnPrimary}
+                          onClick={() => {
+                            setQuickAddr(s.targetAddr);
+                            setNotice(`已填入「${s.name}」(${s.targetAddr})，点击上方「连接桌面」即可进入`);
+                          }}
+                        >
+                          填入连接
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.copyMiniBtn}
+                          onClick={() => {
+                            window.location.hash = "#/lab";
+                          }}
+                        >
+                          在实验室管理
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {workspaceTab === "history" && (
+            <div className={styles.wsSubPanel}>
+              {connHistory.length === 0 ? (
+                <p className={styles.empty}>暂无最近连接记录。</p>
+              ) : (
+                <div className={styles.siteCards}>
+                  {connHistory.slice(0, 12).map((h) => (
+                    <div key={h.id} className={styles.siteMiniCard}>
+                      <div className={styles.siteMiniHead}>
+                        <span className={styles.siteMiniTag}>{MODE_META[h.mode].shortLabel}</span>
+                        <strong className={styles.siteMiniName}>{h.name}</strong>
+                        <span className={styles.siteMiniTime}>{formatRelativeTime(h.timestamp)}</span>
+                      </div>
+                      <span className={styles.siteMiniAddr}>{h.targetAddr}</span>
+                      <div className={styles.siteMiniFoot}>
+                        <button
+                          type="button"
+                          className={styles.toolbarBtnPrimary}
+                          onClick={() => {
+                            setQuickAddr(h.targetAddr);
+                            setNotice(`已填入「${h.name}」(${h.targetAddr})，点击上方「连接桌面」即可重连`);
+                          }}
+                        >
+                          填入重连
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {workspaceTab === "all" && deviceQuery.trim().length > 0 && shownDevices.length === 0 && (
             <p className={styles.empty}>没有匹配「{deviceQuery.trim()}」的设备。</p>
           )}
 
-          {devices.length === 0 ? (
+          {workspaceTab === "all" && (devices.length === 0 ? (
             <div className={styles.emptyState}>
               <div className={styles.emptyIcon} aria-hidden="true">
                 <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
@@ -1159,7 +1308,7 @@ export function Devices() {
                 );
               })}
             </ul>
-          )}
+          ))}
 
           {(scanning || discovered !== null) && (
             <p className={styles.scanStatus} role="status" aria-live="polite">

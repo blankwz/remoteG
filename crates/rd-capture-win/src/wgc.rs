@@ -294,13 +294,15 @@ impl WindowCapture {
             .CreateCaptureSession(&item)
             .context("创建 CaptureSession 失败")?;
 
-        // 完整桌面模式保留原生系统光标（缩放/文本/手型光标更跟手）；单窗口模式由控制端绘制。
+        // 关闭 WGC 光标叠加（避免控制端本地 0ms 光标与视频流中滞后 1 RTT 的远端光标叠成「双鼠标」）。
         // Win11 去黄框；脏区报告（Win11 24H2+）。不支持的系统上失败均忽略。
-        let _ = session.SetIsCursorCaptureEnabled(is_monitor);
+        let _ = session.SetIsCursorCaptureEnabled(false);
         let _ = session.SetIsBorderRequired(false);
         let _ = session.SetDirtyRegionMode(GraphicsCaptureDirtyRegionMode::ReportOnly);
 
-        let (tx, rx) = crossbeam_channel::bounded(2);
+        // 容量 1 最新帧覆盖槽（对标 Sunshine/Moonlight）：捕获侧绝不囤积旧帧，
+        // 消除 2 槽队列在 60Hz 下引入的额外 16.6ms 隐藏延迟感。
+        let (tx, rx) = crossbeam_channel::bounded(1);
         let shared = Arc::new(Shared {
             d3d_device: device,
             context,
@@ -1031,7 +1033,9 @@ mod delivery_tests {
     /// 正常速率：尺寸变化帧恰好置位一次，恢复旧尺寸再次置位。
     #[test]
     fn resize_sets_flag_once_each_direction() {
-        let (tx, rx) = crossbeam_channel::bounded(2);
+        // 容量 1 最新帧覆盖槽（对标 Sunshine/Moonlight）：捕获侧绝不囤积旧帧，
+        // 消除 2 槽队列在 60Hz 下引入的额外 16.6ms 隐藏延迟感。
+        let (tx, rx) = crossbeam_channel::bounded(1);
         let mut st = DeliveryState::default();
 
         assert!(deliver(&mut st, &tx, &rx, (640, 480), frame(false)));
@@ -1051,7 +1055,9 @@ mod delivery_tests {
     /// 不被「丢最旧」策略挤掉。
     #[test]
     fn flag_survives_backpressure_drop() {
-        let (tx, rx) = crossbeam_channel::bounded(2);
+        // 容量 1 最新帧覆盖槽（对标 Sunshine/Moonlight）：捕获侧绝不囤积旧帧，
+        // 消除 2 槽队列在 60Hz 下引入的额外 16.6ms 隐藏延迟感。
+        let (tx, rx) = crossbeam_channel::bounded(1);
         let mut st = DeliveryState::default();
         let rx = rx.clone();
 

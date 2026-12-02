@@ -420,7 +420,106 @@ fn diagnose_ssh_error(stderr: &str) -> String {
 
 /// 生成远端 Linux 自动安装脚本（无交互、幂等、systemd 守护 + 防火墙放行；自动编译兜底）。
 fn build_remote_script(relay_port: u16, mode: &str, domain: &str, embed_source: bool) -> String {
-    let script = if mode == "docker" {
+    let script = if mode == "easytier" {
+        format!(
+            r#"#!/usr/bin/env bash
+set -euo pipefail
+ET_PORT={relay_port}
+ET_VER="v2.2.4"
+mkdir -p /opt/easytier-relay
+
+echo "[1/4] 检测架构并下载 EasyTier ${{ET_VER}} 静态二进制（免 Docker）..."
+ARCH=$(uname -m)
+case "$ARCH" in
+  x86_64|amd64) ET_ARCH="x86_64" ;;
+  aarch64|arm64) ET_ARCH="aarch64" ;;
+  *) echo "不支持的 CPU 架构: $ARCH"; exit 2 ;;
+esac
+ZIP_NAME="easytier-linux-${{ET_ARCH}}-${{ET_VER}}.zip"
+ORIGIN_URL="https://github.com/EasyTier/EasyTier/releases/download/${{ET_VER}}/${{ZIP_NAME}}"
+TMP_ZIP="/tmp/${{ZIP_NAME}}"
+rm -f "$TMP_ZIP"
+
+DL_OK=0
+for URL in "$ORIGIN_URL" "https://ghfast.top/${{ORIGIN_URL}}" "https://gh-proxy.com/${{ORIGIN_URL}}"; do
+  echo "  尝试下载: $URL"
+  if curl -fSL --connect-timeout 10 --max-time 60 -o "$TMP_ZIP" "$URL" && [ -s "$TMP_ZIP" ]; then
+    DL_OK=1
+    echo "  ✓ 下载成功"
+    break
+  fi
+done
+if [ "$DL_OK" -ne 1 ]; then
+  echo "✗ 所有下载线路均失败，请检查服务器外网连通性"
+  exit 3
+fi
+
+TMP_DIR="/tmp/et_extract_$$"
+rm -rf "$TMP_DIR" && mkdir -p "$TMP_DIR"
+if command -v unzip >/dev/null 2>&1; then
+  unzip -o "$TMP_ZIP" -d "$TMP_DIR" >/dev/null
+elif command -v python3 >/dev/null 2>&1; then
+  python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$TMP_ZIP" "$TMP_DIR"
+else
+  if command -v apt-get >/dev/null 2>&1; then apt-get update -y && apt-get install -y unzip;
+  elif command -v dnf >/dev/null 2>&1; then dnf install -y unzip;
+  elif command -v yum >/dev/null 2>&1; then yum install -y unzip;
+  fi
+  unzip -o "$TMP_ZIP" -d "$TMP_DIR" >/dev/null
+fi
+
+CORE_BIN=$(find "$TMP_DIR" -type f -name "easytier-core" | head -n 1)
+if [ -z "$CORE_BIN" ]; then
+  echo "✗ 解压后未找到 easytier-core"
+  exit 4
+fi
+cp -f "$CORE_BIN" /opt/easytier-relay/easytier-core.new
+chmod +x /opt/easytier-relay/easytier-core.new
+mv -f /opt/easytier-relay/easytier-core.new /opt/easytier-relay/easytier-core
+rm -rf "$TMP_DIR" "$TMP_ZIP"
+
+echo "[2/4] 写入并启动 systemd 守护服务（easytier-relay，端口 ${{ET_PORT}}）..."
+cat > /etc/systemd/system/easytier-relay.service <<EOF
+[Unit]
+Description=EasyTier Public/Private Relay & Rendezvous Node (No-Docker)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/easytier-relay/easytier-core --no-tun --listeners tcp://0.0.0.0:${{ET_PORT}} udp://0.0.0.0:${{ET_PORT}}
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now easytier-relay
+systemctl restart easytier-relay
+
+echo "[3/4] 放行系统防火墙 TCP/UDP ${{ET_PORT}}..."
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q active; then
+  ufw allow "${{ET_PORT}}/tcp" >/dev/null 2>&1 || true
+  ufw allow "${{ET_PORT}}/udp" >/dev/null 2>&1 || true
+elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+  firewall-cmd --permanent --add-port="${{ET_PORT}}/tcp" >/dev/null 2>&1 || true
+  firewall-cmd --permanent --add-port="${{ET_PORT}}/udp" >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+fi
+
+echo "[4/4] 校验服务运行状态..."
+sleep 1
+if ! systemctl is-active --quiet easytier-relay; then
+  journalctl -u easytier-relay -n 25 --no-pager || true
+  exit 5
+fi
+echo "RD_EASYTIER_DEPLOY_OK"
+"#
+        )
+    } else if mode == "docker" {
         format!(
             r#"#!/usr/bin/env bash
 set -euo pipefail
@@ -639,15 +738,21 @@ async fn probe_remote_udp_relay(
 #[tauri::command]
 pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, String> {
     let (host, port, user) = parse_ssh_endpoint(&req.host, req.port, &req.user)?;
-    let relay_port = if req.relay_port == 0 {
+    let mode = match req.mode.as_str() {
+        "docker" => "docker",
+        "easytier" => "easytier",
+        _ => "udp",
+    };
+    let relay_port = if mode == "easytier" {
+        if req.relay_port == 0 || req.relay_port == 21118 {
+            11010
+        } else {
+            req.relay_port
+        }
+    } else if req.relay_port == 0 {
         21118
     } else {
         req.relay_port
-    };
-    let mode = if req.mode == "docker" {
-        "docker"
-    } else {
-        "udp"
     };
     let domain = if mode == "docker" {
         validate_host(&req.domain)?
@@ -850,6 +955,12 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
 
     let relay_addr = if mode == "docker" {
         format!("https://{domain}")
+    } else if mode == "easytier" {
+        if host.contains(':') {
+            format!("tcp://[{host}]:{relay_port}")
+        } else {
+            format!("tcp://{host}:{relay_port}")
+        }
     } else if host.contains(':') {
         format!("[{host}]:{relay_port}")
     } else {
@@ -857,7 +968,27 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
     };
 
     if out.status.success() {
-        let summary = if mode == "udp" {
+        let summary = if mode == "easytier" {
+            let tcp_ok = tokio::time::timeout(
+                Duration::from_secs(3),
+                tokio::net::TcpStream::connect((host.as_str(), relay_port)),
+            )
+            .await
+            .is_ok_and(|r| r.is_ok());
+            if tcp_ok {
+                log.push_str(&format!("[✓] 本机 → {relay_addr} TCP 连通实测通过！\n"));
+                format!(
+                    "EasyTier 引导节点部署成功且实测连通！地址：{relay_addr}（已自动回填，现在点「创建组网房间」即可）"
+                )
+            } else {
+                log.push_str(&format!(
+                    "[提示] 远端 easytier-relay 已启动，但本机 TCP {relay_port} 探测未通：请在云服务器控制台【防火墙/安全组】放行 TCP/UDP {relay_port}。\n"
+                ));
+                format!(
+                    "EasyTier 引导节点已部署（{relay_addr}），请在云控制台安全组放行 TCP/UDP {relay_port} 端口"
+                )
+            }
+        } else if mode == "udp" {
             if probe_remote_udp_relay(&host, relay_port, chosen_bind.as_deref()).await {
                 log.push_str(&format!(
                     "[✓] 本机 → {relay_addr} UDP 控制报往返实测通过！\n"

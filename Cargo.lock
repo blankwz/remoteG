@@ -4341,6 +4341,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rd-apple-screen"
+version = "0.4.7"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "rd-capture-win"
 version = "0.4.7"
 dependencies = [
@@ -4362,10 +4371,12 @@ dependencies = [
  "if-addrs",
  "qoi",
  "rd-agent",
+ "rd-apple-screen",
  "rd-crash",
  "rd-encode",
  "rd-mac",
  "rd-proto",
+ "rd-sandbox",
  "rd-security",
  "rd-switch",
  "rd-touch-translate",
@@ -4460,6 +4471,16 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "rd-sandbox"
+version = "0.4.7"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

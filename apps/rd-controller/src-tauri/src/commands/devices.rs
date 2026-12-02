@@ -1890,6 +1890,7 @@ pub struct EasyTierPeerDto {
 pub struct EasyTierStatusDto {
     pub installed: bool,
     pub binary_path: String,
+    pub default_install_dir: String,
     pub enabled: bool,
     pub running: bool,
     pub no_tun: bool,
@@ -2151,9 +2152,14 @@ pub async fn easytier_detect_status() -> Result<EasyTierStatusDto, String> {
         let _ = &mut active_no_tun;
     }
 
+    let default_install_dir = default_easytier_tools_dir()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+
     Ok(EasyTierStatusDto {
         installed: core.is_some(),
         binary_path: core.unwrap_or_default(),
+        default_install_dir,
         enabled: cfg.enabled,
         running,
         no_tun: active_no_tun,
@@ -2767,95 +2773,55 @@ pub struct EasyTierAutoInstallDto {
     pub binary_path: String,
     pub tools_dir: String,
     pub detail: String,
+    pub logs: Vec<String>,
 }
 
-/// 一键自动从 GitHub Releases 下载并解压当前平台对应的官方 `easytier-core` 到配置目录 `tools/`。
-#[tauri::command]
-pub async fn easytier_auto_install() -> Result<EasyTierAutoInstallDto, String> {
-    let target_prefix = if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
-        "easytier-windows-x86_64-"
-    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
-        "easytier-windows-arm64-"
-    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        "easytier-macos-aarch64-"
-    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        "easytier-macos-x86_64-"
-    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        "easytier-linux-x86_64-"
-    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-        "easytier-linux-aarch64-"
-    } else {
-        return Err("当前系统架构暂不支持自动下载，请点击链接手动下载 EasyTier".into());
-    };
-
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .user_agent("rd-controller")
-        .build()
-        .map_err(|e| format!("初始化下载客户端失败：{e}"))?;
-
-    let raw = client
-        .get("https://api.github.com/repos/EasyTier/EasyTier/releases/latest")
-        .send()
-        .await
-        .map_err(|e| format!("访问 GitHub Releases 失败（可尝试手动下载链接）：{e}"))?
-        .error_for_status()
-        .map_err(|e| format!("GitHub API 返回异常：{e}"))?
-        .text()
-        .await
-        .map_err(|e| format!("读取 Release 列表失败：{e}"))?;
-    let rel: serde_json::Value =
-        serde_json::from_str(&raw).map_err(|e| format!("解析 Release 列表失败：{e}"))?;
-
-    let version = rel
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("latest")
-        .to_string();
-
-    let assets = rel
-        .get("assets")
-        .and_then(|v| v.as_array())
-        .ok_or_else(|| "Release 缺少资源列表".to_string())?;
-
-    let asset = assets
-        .iter()
-        .find(|a| {
-            a.get("name")
-                .and_then(|n| n.as_str())
-                .map(|n| n.starts_with(target_prefix) && n.ends_with(".zip"))
-                .unwrap_or(false)
-        })
-        .ok_or_else(|| format!("未在 {version} 中找到匹配 {target_prefix}*.zip 的安装包"))?;
-
-    let download_url = asset
-        .get("browser_download_url")
-        .and_then(|u| u.as_str())
-        .ok_or_else(|| "缺少下载地址".to_string())?;
-
-    let tools_dir = agent_config_file()
+fn default_easytier_tools_dir() -> Result<std::path::PathBuf, String> {
+    agent_config_file()
         .parent()
-        .ok_or_else(|| "无法定位配置目录".to_string())?
-        .join("tools");
-    std::fs::create_dir_all(&tools_dir).map_err(|e| format!("创建 tools 目录失败：{e}"))?;
+        .ok_or_else(|| "无法定位配置目录".to_string())
+        .map(|p| p.join("tools"))
+}
 
-    let zip_path = tools_dir.join("easytier-download.zip");
-    let bytes = client
-        .get(download_url)
-        .send()
-        .await
-        .map_err(|e| format!("下载 EasyTier 失败：{e}"))?
-        .error_for_status()
-        .map_err(|e| format!("下载返回异常：{e}"))?
-        .bytes()
-        .await
-        .map_err(|e| format!("读取安装包失败：{e}"))?;
+fn emit_et_log(app: &AppHandle, logs: &mut Vec<String>, line: impl Into<String>) {
+    use tauri::Emitter as _;
+    let msg = line.into();
+    logs.push(msg.clone());
+    let _ = app.emit("easytier-install-log", &msg);
+}
 
-    std::fs::write(&zip_path, &bytes).map_err(|e| format!("保存压缩包失败：{e}"))?;
+fn persist_easytier_binary_binding(
+    core_path: &Path,
+    cli_path: Option<&Path>,
+) -> Result<(), String> {
+    let mut cfg = load_easytier_settings();
+    cfg.binary_path = core_path.to_string_lossy().to_string();
+    if let Some(cli) = cli_path {
+        cfg.cli_path = cli.to_string_lossy().to_string();
+    }
+    set_easytier(cfg)
+}
 
+async fn extract_easytier_zip_into(
+    zip_path: &Path,
+    tools_dir: &Path,
+    app: &AppHandle,
+    logs: &mut Vec<String>,
+) -> Result<(std::path::PathBuf, Option<std::path::PathBuf>), String> {
+    std::fs::create_dir_all(tools_dir).map_err(|e| format!("创建目标目录失败：{e}"))?;
     let extract_dir = tools_dir.join("_extract_tmp");
     let _ = std::fs::remove_dir_all(&extract_dir);
-    std::fs::create_dir_all(&extract_dir).map_err(|e| format!("创建临时目录失败：{e}"))?;
+    std::fs::create_dir_all(&extract_dir).map_err(|e| format!("创建临时解压目录失败：{e}"))?;
+
+    emit_et_log(
+        app,
+        logs,
+        format!(
+            "正在解压 {} 到 {} …",
+            zip_path.display(),
+            tools_dir.display()
+        ),
+    );
 
     #[cfg(windows)]
     {
@@ -2866,8 +2832,8 @@ pub async fn easytier_auto_install() -> Result<EasyTierAutoInstallDto, String> {
             "-Command",
             &format!(
                 "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
-                zip_path.display(),
-                extract_dir.display()
+                zip_path.display().to_string().replace('\'', "''"),
+                extract_dir.display().to_string().replace('\'', "''"),
             ),
         ]);
         cmd.creation_flags(0x0800_0000);
@@ -2877,7 +2843,8 @@ pub async fn easytier_auto_install() -> Result<EasyTierAutoInstallDto, String> {
             .map_err(|e| format!("调用 PowerShell 解压失败：{e}"))?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("解压失败：{err}"));
+            let _ = std::fs::remove_dir_all(&extract_dir);
+            return Err(format!("PowerShell 解压失败：{err}"));
         }
     }
     #[cfg(not(windows))]
@@ -2894,11 +2861,12 @@ pub async fn easytier_auto_install() -> Result<EasyTierAutoInstallDto, String> {
             .map_err(|e| format!("调用 unzip 解压失败：{e}"))?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("解压失败：{err}"));
+            let _ = std::fs::remove_dir_all(&extract_dir);
+            return Err(format!("unzip 解压失败：{err}"));
         }
     }
 
-    // 递归把解压出的核心文件平铺拷贝到 tools/
+    let mut copied = 0usize;
     let mut stack = vec![extract_dir.clone()];
     while let Some(dir) = stack.pop() {
         if let Ok(rd) = std::fs::read_dir(&dir) {
@@ -2908,7 +2876,9 @@ pub async fn easytier_auto_install() -> Result<EasyTierAutoInstallDto, String> {
                     stack.push(p);
                 } else if let Some(fname) = p.file_name() {
                     let dst = tools_dir.join(fname);
-                    let _ = std::fs::copy(&p, &dst);
+                    if std::fs::copy(&p, &dst).is_ok() {
+                        copied += 1;
+                    }
                     #[cfg(unix)]
                     {
                         use std::os::unix::fs::PermissionsExt;
@@ -2924,18 +2894,321 @@ pub async fn easytier_auto_install() -> Result<EasyTierAutoInstallDto, String> {
             }
         }
     }
-
     let _ = std::fs::remove_dir_all(&extract_dir);
-    let _ = std::fs::remove_file(&zip_path);
 
     let core_name = if cfg!(windows) {
         "easytier-core.exe"
     } else {
         "easytier-core"
     };
+    let cli_name = if cfg!(windows) {
+        "easytier-cli.exe"
+    } else {
+        "easytier-cli"
+    };
     let core_path = tools_dir.join(core_name);
     if !core_path.is_file() {
-        return Err(format!("解压完成但未找到 {core_name}，请手动检查压缩包"));
+        return Err(format!(
+            "解压完成（共拷贝 {copied} 个文件），但在 {} 未找到 {core_name}，请确认压缩包是否为官方 EasyTier 发布包",
+            tools_dir.display()
+        ));
+    }
+    let cli_path = tools_dir.join(cli_name);
+    let cli_opt = cli_path.is_file().then_some(cli_path);
+    emit_et_log(
+        app,
+        logs,
+        format!(
+            "✓ 解压校验成功：已找到 {}（共 {copied} 个文件）",
+            core_path.display()
+        ),
+    );
+    Ok((core_path, cli_opt))
+}
+
+/// 一键自动下载并安装官方 `easytier-core`：
+/// - 支持自定义安装目录（缺省为配置目录 `tools/`）；
+/// - 内置多条国内加速镜像 + 官方直链自动容错，彻底解决无代理机器 GitHub 连不上的问题；
+/// - 全程实时推送 `easytier-install-log` 日志事件，并在完成后自动绑定写入 `agent.toml`。
+#[tauri::command]
+pub async fn easytier_auto_install(
+    install_dir: Option<String>,
+    app: AppHandle,
+) -> Result<EasyTierAutoInstallDto, String> {
+    let mut logs: Vec<String> = Vec::new();
+    let target_prefix = if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        "easytier-windows-x86_64-"
+    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
+        "easytier-windows-arm64-"
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        "easytier-macos-aarch64-"
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        "easytier-macos-x86_64-"
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "easytier-linux-x86_64-"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "easytier-linux-aarch64-"
+    } else {
+        return Err("当前系统架构暂不支持自动下载，请手动下载 EasyTier 后绑定本地路径".into());
+    };
+
+    let tools_dir = match install_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(custom) => std::path::PathBuf::from(custom),
+        None => default_easytier_tools_dir()?,
+    };
+    emit_et_log(
+        &app,
+        &mut logs,
+        format!("▶ 目标安装目录：{}", tools_dir.display()),
+    );
+    std::fs::create_dir_all(&tools_dir).map_err(|e| format!("创建安装目录失败：{e}"))?;
+
+    let api_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .user_agent("rd-controller")
+        .build()
+        .map_err(|e| format!("初始化 HTTP 客户端失败：{e}"))?;
+
+    // 1) 探测最新版本（8s 快速超时；若无代理连不上 GitHub API，自动回退稳定版 v2.2.4）
+    let fallback_ver = "v2.2.4".to_string();
+    let fallback_url = format!(
+        "https://github.com/EasyTier/EasyTier/releases/download/{fallback_ver}/{target_prefix}{fallback_ver}.zip"
+    );
+    emit_et_log(
+        &app,
+        &mut logs,
+        "▶ [1/4] 正在查询 EasyTier 最新版本（GitHub Releases API，8s 超时）…",
+    );
+    let (version, origin_url) = match api_client
+        .get("https://api.github.com/repos/EasyTier/EasyTier/releases/latest")
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => match resp.text().await {
+            Ok(raw) => {
+                if let Ok(rel) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    let ver = rel
+                        .get("tag_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("v2.2.4")
+                        .to_string();
+                    let url_opt = rel
+                        .get("assets")
+                        .and_then(|v| v.as_array())
+                        .and_then(|assets| {
+                            assets.iter().find_map(|a| {
+                                let name = a.get("name")?.as_str()?;
+                                if name.starts_with(target_prefix) && name.ends_with(".zip") {
+                                    a.get("browser_download_url")
+                                        .and_then(|u| u.as_str())
+                                        .map(str::to_string)
+                                } else {
+                                    None
+                                }
+                            })
+                        });
+                    if let Some(url) = url_opt {
+                        emit_et_log(&app, &mut logs, format!("✓ 已获取最新版本：{ver}"));
+                        (ver, url)
+                    } else {
+                        emit_et_log(
+                            &app,
+                            &mut logs,
+                            format!(
+                                "⚠ Release {ver} 未匹配到 {target_prefix}*.zip，回退稳定版 {fallback_ver}"
+                            ),
+                        );
+                        (fallback_ver, fallback_url)
+                    }
+                } else {
+                    emit_et_log(
+                        &app,
+                        &mut logs,
+                        format!("⚠ 解析 GitHub API 失败，自动回退稳定版 {fallback_ver}"),
+                    );
+                    (fallback_ver, fallback_url)
+                }
+            }
+            Err(e) => {
+                emit_et_log(
+                    &app,
+                    &mut logs,
+                    format!("⚠ 读取版本列表失败（{e}），自动回退稳定版 {fallback_ver}"),
+                );
+                (fallback_ver, fallback_url)
+            }
+        },
+        Ok(resp) => {
+            emit_et_log(
+                &app,
+                &mut logs,
+                format!(
+                    "⚠ GitHub API 返回 HTTP {}（可能触发限流），自动回退稳定版 {fallback_ver}",
+                    resp.status()
+                ),
+            );
+            (fallback_ver, fallback_url)
+        }
+        Err(e) => {
+            emit_et_log(
+                &app,
+                &mut logs,
+                format!(
+                    "⚠ 直连 GitHub API 失败（无代理属正常现象：{e}），自动改用稳定版 {fallback_ver} + 国内加速镜像"
+                ),
+            );
+            (fallback_ver, fallback_url)
+        }
+    };
+
+    // 2) 多线路自动容错下载（国内加速镜像优先，最后兜底 GitHub 官方直链）
+    let candidates: Vec<(&str, String)> = vec![
+        (
+            "国内加速镜像 1 (ghfast.top)",
+            format!("https://ghfast.top/{origin_url}"),
+        ),
+        (
+            "国内加速镜像 2 (gh-proxy.com)",
+            format!("https://gh-proxy.com/{origin_url}"),
+        ),
+        ("GitHub 官方直链", origin_url.clone()),
+    ];
+    let dl_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(45))
+        .user_agent("rd-controller")
+        .build()
+        .map_err(|e| format!("初始化下载客户端失败：{e}"))?;
+
+    emit_et_log(
+        &app,
+        &mut logs,
+        format!(
+            "▶ [2/4] 开始下载 EasyTier {version} 安装包（共 {} 条线路自动容错）…",
+            candidates.len()
+        ),
+    );
+    let mut downloaded: Option<bytes::Bytes> = None;
+    for (idx, (label, url)) in candidates.iter().enumerate() {
+        emit_et_log(
+            &app,
+            &mut logs,
+            format!(
+                "  尝试线路 {}/{} [{}]：{url}",
+                idx + 1,
+                candidates.len(),
+                label
+            ),
+        );
+        let t0 = std::time::Instant::now();
+        match dl_client.get(url).send().await {
+            Ok(resp) if resp.status().is_success() => match resp.bytes().await {
+                Ok(b) if b.len() > 100_000 && b.starts_with(b"PK") => {
+                    let mb = b.len() as f64 / (1024.0 * 1024.0);
+                    let secs = t0.elapsed().as_secs_f64();
+                    emit_et_log(
+                        &app,
+                        &mut logs,
+                        format!("  ✓ 下载成功：{mb:.2} MiB（耗时 {secs:.1}s，来源={label}）"),
+                    );
+                    downloaded = Some(b);
+                    break;
+                }
+                Ok(b) => {
+                    emit_et_log(
+                        &app,
+                        &mut logs,
+                        format!(
+                            "  ✗ 线路 [{label}] 返回非有效 zip 文件（仅 {} 字节），切换下一条线路…",
+                            b.len()
+                        ),
+                    );
+                }
+                Err(e) => {
+                    emit_et_log(
+                        &app,
+                        &mut logs,
+                        format!("  ✗ 线路 [{label}] 读取数据中断：{e}，切换下一条线路…"),
+                    );
+                }
+            },
+            Ok(resp) => {
+                emit_et_log(
+                    &app,
+                    &mut logs,
+                    format!(
+                        "  ✗ 线路 [{label}] 返回 HTTP {}，切换下一条线路…",
+                        resp.status()
+                    ),
+                );
+            }
+            Err(e) => {
+                emit_et_log(
+                    &app,
+                    &mut logs,
+                    format!("  ✗ 线路 [{label}] 连接失败：{e}，切换下一条线路…"),
+                );
+            }
+        }
+    }
+
+    let Some(bytes) = downloaded else {
+        emit_et_log(
+            &app,
+            &mut logs,
+            "✗ 所有自动下载线路均失败！建议：用浏览器手动下载 zip 包后，在下方「手动指定 / 绑定」直接选中该 zip 或 easytier-core.exe。",
+        );
+        return Ok(EasyTierAutoInstallDto {
+            ok: false,
+            version,
+            binary_path: String::new(),
+            tools_dir: tools_dir.to_string_lossy().to_string(),
+            detail: "全部自动下载线路均失败（请查看日志详情，或手动下载 zip 后在下方直接绑定）"
+                .into(),
+            logs,
+        });
+    };
+
+    // 3) 保存并解压
+    emit_et_log(&app, &mut logs, "▶ [3/4] 正在写入压缩包并解压核心程序…");
+    let zip_path = tools_dir.join("easytier-download.zip");
+    if let Err(e) = std::fs::write(&zip_path, &bytes) {
+        let msg = format!("保存压缩包到 {} 失败：{e}", zip_path.display());
+        emit_et_log(&app, &mut logs, format!("✗ {msg}"));
+        return Err(msg);
+    }
+    let (core_path, cli_opt) =
+        match extract_easytier_zip_into(&zip_path, &tools_dir, &app, &mut logs).await {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = std::fs::remove_file(&zip_path);
+                emit_et_log(&app, &mut logs, format!("✗ {e}"));
+                return Err(e);
+            }
+        };
+    let _ = std::fs::remove_file(&zip_path);
+
+    // 4) 自动写入 agent.toml 永久绑定路径
+    emit_et_log(
+        &app,
+        &mut logs,
+        "▶ [4/4] 正在自动绑定 EasyTier 路径到配置文件（agent.toml）…",
+    );
+    if let Err(e) = persist_easytier_binary_binding(&core_path, cli_opt.as_deref()) {
+        emit_et_log(
+            &app,
+            &mut logs,
+            format!("⚠ 写入配置绑定失败（不影响自动探测）：{e}"),
+        );
+    } else {
+        emit_et_log(
+            &app,
+            &mut logs,
+            format!("✓ 已永久绑定 binary_path = {}", core_path.display()),
+        );
     }
 
     Ok(EasyTierAutoInstallDto {
@@ -2944,9 +3217,116 @@ pub async fn easytier_auto_install() -> Result<EasyTierAutoInstallDto, String> {
         binary_path: core_path.to_string_lossy().to_string(),
         tools_dir: tools_dir.to_string_lossy().to_string(),
         detail: format!(
-            "已自动下载并安装 EasyTier {version} 到 {}！现在可以直接生成/加入组网口令。",
-            tools_dir.display()
+            "已安装并绑定 EasyTier {version} 到 {}！现在可直接创建或加入组网房间。",
+            core_path.display()
         ),
+        logs,
+    })
+}
+
+/// 手动指定并绑定本地 EasyTier：
+/// 支持传入以下任意一种路径：
+/// 1) `easytier-core.exe`（或 `easytier-core`）可执行文件；
+/// 2) 已解压的包含 `easytier-core.exe` 的文件夹；
+/// 3) 手动从浏览器下载的 `easytier-*.zip` 压缩包（自动解压到 `install_dir` 并绑定）。
+#[tauri::command]
+pub async fn easytier_bind_local_path(
+    path: String,
+    install_dir: Option<String>,
+    app: AppHandle,
+) -> Result<EasyTierAutoInstallDto, String> {
+    let mut logs: Vec<String> = Vec::new();
+    let trimmed = path.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return Err("请先选择或输入本地 easytier-core.exe、目录或 .zip 压缩包路径".into());
+    }
+    let src = std::path::PathBuf::from(trimmed);
+    if !src.exists() {
+        return Err(format!("路径不存在：{trimmed}"));
+    }
+
+    let core_name = if cfg!(windows) {
+        "easytier-core.exe"
+    } else {
+        "easytier-core"
+    };
+    let cli_name = if cfg!(windows) {
+        "easytier-cli.exe"
+    } else {
+        "easytier-cli"
+    };
+
+    let (core_path, cli_opt, tools_dir) = if src.is_file()
+        && src
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+    {
+        let target_dir = match install_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(custom) => std::path::PathBuf::from(custom),
+            None => default_easytier_tools_dir()?,
+        };
+        emit_et_log(
+            &app,
+            &mut logs,
+            format!("▶ 识别为手动下载的 zip 包：{}", src.display()),
+        );
+        let (core, cli) = extract_easytier_zip_into(&src, &target_dir, &app, &mut logs).await?;
+        (core, cli, target_dir)
+    } else if src.is_dir() {
+        let core = src.join(core_name);
+        if !core.is_file() {
+            return Err(format!(
+                "所选目录 {} 中未找到 {core_name}，请确认选的是解压后的目录",
+                src.display()
+            ));
+        }
+        let cli = src.join(cli_name);
+        emit_et_log(
+            &app,
+            &mut logs,
+            format!("▶ 识别为本地 EasyTier 目录：{}", src.display()),
+        );
+        (core, cli.is_file().then_some(cli), src)
+    } else {
+        let dir = src
+            .parent()
+            .map(std::path::PathBuf::from)
+            .unwrap_or_default();
+        let cli = dir.join(cli_name);
+        emit_et_log(
+            &app,
+            &mut logs,
+            format!("▶ 识别为本地核心程序：{}", src.display()),
+        );
+        (src, cli.is_file().then_some(cli), dir)
+    };
+
+    persist_easytier_binary_binding(&core_path, cli_opt.as_deref())?;
+    emit_et_log(
+        &app,
+        &mut logs,
+        format!("✓ 已永久绑定到 agent.toml：{}", core_path.display()),
+    );
+    if let Some(ref c) = cli_opt {
+        emit_et_log(
+            &app,
+            &mut logs,
+            format!("✓ 同时绑定 CLI 工具：{}", c.display()),
+        );
+    }
+
+    Ok(EasyTierAutoInstallDto {
+        ok: true,
+        version: "local".into(),
+        binary_path: core_path.to_string_lossy().to_string(),
+        tools_dir: tools_dir.to_string_lossy().to_string(),
+        detail: format!("已成功绑定本地 EasyTier：{}", core_path.display()),
+        logs,
     })
 }
 

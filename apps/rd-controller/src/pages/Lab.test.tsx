@@ -184,19 +184,20 @@ afterEach(() => {
 });
 
 describe("RD Geek Lab 极客操控台", () => {
-  it("默认收起高级调优区；展开后渲染链路实时解剖条、四组硬核旋钮与 1:1 微距像素检视镜", async () => {
+  it("默认进入智能寻优；切到「画质调优」后渲染链路实时解剖条、四组硬核旋钮与 1:1 微距像素检视镜", async () => {
     render(<Lab deviceId="dev-studio" />);
-    expect(await screen.findByText(/方案实验室 · 真栈操控台/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "方案实验室" })).toBeTruthy();
+    expect(screen.getByText("一键智能寻优")).toBeTruthy();
     expect(screen.queryByText(/1:1 微距像素检视镜/)).toBeNull();
-    fireEvent.click(screen.getByText(/展开高级调优/));
+    fireEvent.click(screen.getByText("画质调优"));
     expect(await screen.findByText(/h264_nvenc/)).toBeTruthy();
     expect(screen.getByText(/1:1 微距像素检视镜/)).toBeTruthy();
   });
 
   it("拨动旋钮直接调用底层 Tauri IPC (选路/热调/Netem/Panic Reset/A-B对决)", async () => {
     render(<Lab deviceId="dev-studio" />);
-    await screen.findByText(/方案实验室 · 真栈操控台/);
-    fireEvent.click(screen.getByText(/展开高级调优/));
+    await screen.findByRole("heading", { name: "方案实验室" });
+    fireEvent.click(screen.getByText("画质调优"));
 
     // 1) 强制切 STUN 打洞
     fireEvent.click(screen.getByText("STUN 打洞"));
@@ -263,13 +264,16 @@ describe("RD Geek Lab 极客操控台", () => {
 
   it("P2P 打洞向导与虚拟组网向导提供真实可走通的分步交互（生成打洞码/回执码/扫描组网成员直连）", async () => {
     render(<Lab deviceId="dev-studio" />);
-    expect(await screen.findByText(/P2P 打洞直连 · 零服务器公共 STUN 实战向导/)).toBeTruthy();
+    fireEvent.click(await screen.findByText("P2P 打洞"));
+    expect(await screen.findByRole("heading", { name: "P2P 打洞直连" })).toBeTruthy();
 
-    // 1) 被控端一键生成 STUN 打洞连接码
+    // 1) 切到「让别人连我」，一键生成 STUN 打洞连接码
+    fireEvent.click(screen.getByRole("tab", { name: "让别人连我" }));
     fireEvent.click(screen.getByText(/生成本机 STUN 打洞连接码/));
     expect(await screen.findByText("rd-p2p://demo-token")).toBeTruthy();
 
-    // 2) 控制端粘贴打洞码连接，遇到端口受限 NAT 自动给出双向开洞回执码
+    // 2) 切回「我要连别人」，粘贴打洞码连接，遇到端口受限 NAT 自动给出双向开洞回执码
+    fireEvent.click(screen.getByRole("tab", { name: "我要连别人" }));
     const tokenInput = screen.getByLabelText("粘贴对方 STUN 打洞连接码");
     fireEvent.change(tokenInput, { target: { value: "rd-p2p://peer-token" } });
     fireEvent.click(screen.getByText(/一键打洞并进入远程桌面/));
@@ -277,9 +281,27 @@ describe("RD Geek Lab 极客操控台", () => {
 
     // 3) 切换到虚拟组网向导，扫描在线组网设备并呈现「连接桌面」按钮
     fireEvent.click(screen.getByText("虚拟组网"));
-    expect(await screen.findByText(/虚拟组网直连 · EasyTier 免注册口令组网/)).toBeTruthy();
-    fireEvent.click(screen.getByText(/刷新在线组网设备/));
+    expect(await screen.findByRole("heading", { name: "虚拟组网直连" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "刷新在线组网设备" }));
     expect(await screen.findByText("Office-PC")).toBeTruthy();
     expect(screen.getByText("10.126.126.2")).toBeTruthy();
+  });
+
+  it("支持收藏常用站点与置顶/删除，并持久化到本地存储", async () => {
+    window.localStorage.clear();
+    render(<Lab deviceId="dev-studio" />);
+    await screen.findByRole("heading", { name: "方案实验室" });
+
+    fireEvent.click(screen.getByText("+ 收藏站点"));
+    fireEvent.change(screen.getByLabelText("常用站点名称"), {
+      target: { value: "公司主力机" },
+    });
+    fireEvent.change(screen.getByLabelText("常用站点目标地址"), {
+      target: { value: "192.168.1.88" },
+    });
+    fireEvent.click(screen.getByText("保存站点"));
+
+    expect(await screen.findByText("公司主力机")).toBeTruthy();
+    expect(screen.getByText("192.168.1.88")).toBeTruthy();
   });
 });

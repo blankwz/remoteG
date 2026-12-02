@@ -1046,3 +1046,58 @@
   line-height: 1.5;
   white-space: nowrap;
 }
+
+/* ── 全屏沉浸式舞台与顶部自动隐身悬浮胶囊 ── */
+.stageFullscreen {
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+
+.fsDock {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 220px;
+  padding-top: 2px;
+  pointer-events: auto;
+}
+
+.fsHandle {
+  width: 56px;
+  height: 6px;
+  margin-top: 2px;
+  border: none;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 32%);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 50%);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, width 0.15s ease;
+}
+
+.fsHandle:hover {
+  width: 84px;
+  background: var(--rd-accent, #4c8dff);
+}
+
+.fsCapsuleWrap {
+  margin-top: 6px;
+  animation: fsSlideIn 0.16s ease-out;
+}
+
+@keyframes fsSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
