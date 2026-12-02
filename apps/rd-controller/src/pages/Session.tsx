@@ -35,7 +35,7 @@ import {
   subscribeVdisplayState,
 } from "../api/session";
 import type { VdisplayStateDto } from "../api/session";
-import { disconnectDevice } from "../api/devices";
+import { disconnectDevice, rememberHostVersion } from "../api/devices";
 import { FloatingToolbar, QUALITY_LABEL, type Quality } from "../session/FloatingToolbar";
 import { FilesPanel } from "../session/FilesPanel";
 import { useDismiss } from "../ui/useDismiss";
@@ -136,14 +136,20 @@ export function Session({ deviceId }: { deviceId: string }) {
   const [capsuleOpen, setCapsuleOpen] = useState(false);
   const [capsulePanelOpen, setCapsulePanelOpen] = useState(false);
   const [routeTag, setRouteTag] = useState<string>("");
+  const [liveHostVersion, setLiveHostVersion] = useState<string>("");
   const capsuleHideTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     let alive = true;
     void labGetState(deviceId)
       .then((st) => {
-        if (alive && st.routeTag) {
+        if (!alive) return;
+        if (st.routeTag) {
           setRouteTag(st.routeTag);
+        }
+        if (st.hostVersion) {
+          setLiveHostVersion(st.hostVersion);
+          rememberHostVersion(deviceId, st.hostVersion);
         }
       })
       .catch(() => undefined);
@@ -1395,6 +1401,7 @@ function readInitialSidebarOpen(): boolean {
                   active={t.id === activeId}
                   deviceName={deviceName}
                   deviceId={deviceId}
+                  hostVersion={liveHostVersion || undefined}
                   windowId={t.id}
                   store={t.store}
                   showHud={hudVisible && t.id === activeId}

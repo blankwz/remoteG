@@ -123,6 +123,7 @@ pub struct LabLiveStateDto {
     pub active_device_id: Option<String>,
     pub active_addr: Option<String>,
     pub route_tag: String,
+    pub host_version: String,
     pub congestion: String,
     pub media_fec: bool,
     pub fec_overhead_pct: u32,
@@ -292,6 +293,7 @@ pub fn lab_get_state(
             active_device_id: Some(dev_id),
             active_addr: Some(conn.addr().to_string()),
             route_tag: conn.route_tag(),
+            host_version: conn.host_version(),
             congestion: t_cfg.congestion,
             media_fec: conn.media_fec(),
             fec_overhead_pct: telem
@@ -356,6 +358,7 @@ pub fn lab_get_state(
             active_device_id: None,
             active_addr: None,
             route_tag: "sandbox-loopback (真协议栈)".into(),
+            host_version: env!("CARGO_PKG_VERSION").into(),
             congestion: t_cfg.congestion,
             media_fec: t_cfg.media_fec,
             fec_overhead_pct: t_cfg.fec_overhead_pct,

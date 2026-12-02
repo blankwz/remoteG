@@ -50,6 +50,7 @@ export interface LabLiveStateDto {
   activeDeviceId: string | null;
   activeAddr: string | null;
   routeTag: string;
+  hostVersion?: string;
   congestion: string;
   mediaFec: boolean;
   fecOverheadPct: number;

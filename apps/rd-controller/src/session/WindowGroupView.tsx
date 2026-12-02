@@ -455,6 +455,8 @@ interface GroupViewProps {
   onRootGone: () => void;
   /** 设备名（首帧品牌时刻显示，R14 设计：产品的第二个记忆瞬间）。 */
   deviceName: string | null;
+  /** 本次会话握手实时获取的被控端版本（优先于 localStorage 缓存）。 */
+  hostVersion?: string;
   /** 虚拟屏当前档位宽（物理像素；null = 未启用虚拟屏）。块 4/T-049：触屏
    * 手势阈值的 scale 语义在虚拟屏窗口上切为「虚拟屏宽 / 画面 css 宽」——
    * 虚拟屏换档会改变远程侧的物理宽度，普通「窗口物理宽」语义的阈值会随
@@ -465,6 +467,7 @@ interface GroupViewProps {
 /** 窗口组视图：一个标签的全部内容。 */
 export function WindowGroupView({
   deviceId,
+  hostVersion,
   windowId,
   store,
   active,
@@ -1540,7 +1543,7 @@ export function WindowGroupView({
     );
 
   // 操控日志（HUD 同源数据的一行文本,供「复制」按钮与排障回填）
-  const hostVer = getHostVersion(deviceId);
+  const hostVer = hostVersion || getHostVersion(deviceId);
   /** 码率人话化：≥1000kbps 转 Mbps 显示。 */
   const bitrateText =
     snapshot.stats === null

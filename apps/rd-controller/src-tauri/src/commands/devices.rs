@@ -1968,6 +1968,21 @@ fn hot_et_tx() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<HotEtCmd>> {
                                 crate::platform::app_config_dir().join("easytier-hot");
                             let portal: std::net::SocketAddr =
                                 "127.0.0.1:15898".parse().expect("valid portal");
+                            // 为每台设备计算确定性静态虚拟 IP（10.126.b1.b2/24）：
+                            // 解决 Windows 非管理员降级 no_tun 模式时 DHCP 不分配 IP 导致永久显示「正在分配虚拟IP」的根因！
+                            let auto_vip = {
+                                use std::hash::{Hash as _, Hasher as _};
+                                let mut h = std::collections::hash_map::DefaultHasher::new();
+                                std::env::var("COMPUTERNAME")
+                                    .or_else(|_| std::env::var("HOSTNAME"))
+                                    .unwrap_or_else(|_| "rd-host".into())
+                                    .hash(&mut h);
+                                work_dir.to_string_lossy().hash(&mut h);
+                                let v = h.finish();
+                                let b1 = ((v & 0xff) as u8 % 250) + 2;
+                                let b2 = (((v >> 8) & 0xff) as u8 % 250) + 2;
+                                format!("10.126.{b1}.{b2}/24")
+                            };
                             let base_cfg = switchboard_mod_easytier::EasyTierNetConfig {
                                 network_name,
                                 network_secret: (!network_secret.is_empty())
@@ -1975,7 +1990,7 @@ fn hot_et_tx() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<HotEtCmd>> {
                                 peer_urls,
                                 // 使用随机监听端口，避免与 rd-agent 内嵌 EasyTier 实例抢占默认 11010 端口
                                 listeners: vec!["udp://0.0.0.0:0".into()],
-                                virtual_ip: None,
+                                virtual_ip: Some(auto_vip),
                                 no_tun: false,
                                 rpc_portal: portal,
                                 forwards,
@@ -2456,6 +2471,8 @@ pub async fn lab_connect_direct_or_mesh(
                 .await
                 .is_ok_and(|r| r.is_ok())
                 {
+                    // 等待热重启后的 EasyTier 节点完成 mesh 握手再拨号回环转发端口
+                    tokio::time::sleep(Duration::from_millis(1800)).await;
                     dial_addr = bind_sock.to_string();
                 }
             }

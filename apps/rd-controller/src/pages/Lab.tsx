@@ -685,7 +685,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
           setSelectedStunAddr(plan.relayAddr.trim());
         }
         setActiveGuide("p2p");
-        showToast("公共 STUN 需双端交换洞口：请在下方第 2 步生成或粘贴 rd-p2p:// 打洞码直连！");
+        showToast("已切到 P2P 直连：推荐点「生成 Iroh 全自动口令」（免回执只粘一次），或在下方粘对方口令直连！");
         return;
       }
       await handleConfirmPlan(plan);
@@ -989,16 +989,16 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         setActiveGuide("p2p");
         pushLog(
           "ok",
-          `已选用公共 STUN「${node.name} (${node.addr})」作为打洞服务器，请按向导第 2 步生成/粘贴打洞码！`,
+          `已选用公共 STUN「${node.name} (${node.addr})」作为打洞探测节点。日常推荐直接用「Iroh 全自动口令」（仅粘贴一次免回执）`,
         );
-        showToast(`已选用 ${node.name}！请看下方第 2 步生成或粘贴打洞码`);
+        showToast(`已选用 ${node.name}！已切到 P2P 直连页（推荐直接用 Iroh 全自动口令，免来回粘贴）`);
         return;
       }
       if (kind === "easytier") {
         setSelectedEtBootstrap(node.addr);
         setActiveGuide("mesh");
-        pushLog("ok", `已选用 EasyTier 引导节点「${node.addr}」，点第 2 步生成组网口令即可！`);
-        showToast(`已选用引导节点 ${node.name}！点第 2 步创建组网房间即可`);
+        pushLog("ok", `已选用 EasyTier 引导节点「${node.addr}」，切到「创建/加入房间」即可组网！`);
+        showToast(`已选用引导节点 ${node.name}！切到「创建/加入房间」生成口令即可`);
         return;
       }
       const mode: RemotePlanMode =
@@ -3076,7 +3076,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                     ) : (
                       <div className={styles.cleanFormBlock}>
                         <span className={styles.fieldCaption}>
-                          点击生成本机打洞码（自动每 12 秒保活并附带一次性配对码），发给对方即可被控：
+                          推荐使用 <strong>Iroh 全自动口令</strong>（零服务器、只粘贴一次、无需回执码）；传统 STUN 仅适合极客手工双端换码测试：
                         </span>
                         <div className={styles.planFormRow}>
                           <button
@@ -3089,11 +3089,12 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                           </button>
                           <button
                             type="button"
-                            className={styles.btn}
+                            className={styles.btnGhost}
                             disabled={p2pHostBusy}
                             onClick={() => void handleGenerateP2pHostCode()}
+                            title="传统双端换码模式：需要两台电脑互发打洞码与回执码"
                           >
-                            {p2pHostBusy ? "正在开启公网洞口…" : "生成本机 STUN 打洞连接码"}
+                            {p2pHostBusy ? "正在开启公网洞口…" : "生成本机 STUN 打洞连接码（极客双端换码）"}
                           </button>
                         </div>
 

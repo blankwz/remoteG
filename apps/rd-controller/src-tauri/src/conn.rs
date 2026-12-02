@@ -574,6 +574,7 @@ struct Inner {
     closed_tx: watch::Sender<bool>,
     /// 方案实验室（v0.4）：当前生效路径标签与 FEC 接收端统计
     route_tag: Mutex<String>,
+    host_version: Mutex<String>,
     fec_recovered: std::sync::atomic::AtomicU32,
     fec_lost: std::sync::atomic::AtomicU32,
     last_telemetry: Mutex<Option<rd_proto::v0::LabTelemetry>>,
@@ -889,6 +890,7 @@ impl DeviceConn {
             xfers: Mutex::new(HashMap::new()),
             closed_tx,
             route_tag: Mutex::new("direct".to_string()),
+            host_version: Mutex::new(String::new()),
             fec_recovered: std::sync::atomic::AtomicU32::new(0),
             fec_lost: std::sync::atomic::AtomicU32::new(0),
             last_telemetry: Mutex::new(None),
@@ -912,6 +914,9 @@ impl DeviceConn {
         self.inner
             .media_fec
             .store(ack.media_fec, std::sync::atomic::Ordering::SeqCst);
+        if !ack.host_version.is_empty() {
+            *self.inner.host_version.lock().expect("host_version") = ack.host_version.clone();
+        }
         Ok(ack)
     }
 
@@ -1059,6 +1064,10 @@ impl DeviceConn {
 
     pub fn route_tag(&self) -> String {
         self.inner.route_tag.lock().expect("route_tag").clone()
+    }
+
+    pub fn host_version(&self) -> String {
+        self.inner.host_version.lock().expect("host_version").clone()
     }
 
     pub fn media_fec(&self) -> bool {
