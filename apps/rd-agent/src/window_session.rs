@@ -1273,11 +1273,34 @@ async fn start_pipeline(ctx: &Arc<SessionCtx>, mut spec: PipeSpec) -> anyhow::Re
     let wid = spec.window_id;
     let init_is_lan = is_lan_direct_conn(&ctx.conn);
     let init_rtt_ms = u32::try_from(ctx.conn.rtt().as_millis()).unwrap_or(0);
-    // 海外高延迟抗抖动初始收敛：RTT >= 150ms 时从第 1 帧起稳在 30fps / 4.5Mbps，
-    // 避免开播前 1.5s 盲目冲 60fps 产生大量微小碎包打爆中转队列。
-    if !init_is_lan && init_rtt_ms >= 150 {
+    // 高延迟/跨网中继抗抖动分级起步收敛：
+    // - >=800ms（如 Iroh 首次经欧美公共中继）：15fps / 900kbps，避免触发公共中继限速（rate-limiting）
+    // - >=280ms（如 300~400ms 海外自建中继）：20fps / 1.6Mbps，防止初始 IDR 打爆队列致 RTT 飙升
+    // - >=150ms：30fps / 3.5Mbps
+    let use_reliable_video_guard = !init_is_lan && init_rtt_ms >= 280;
+    if !init_is_lan && init_rtt_ms >= 800 {
+        spec.fps = spec.fps.min(15);
+        spec.kbps = spec.kbps.min(900);
+        tracing::info!(
+            init_rtt_ms,
+            fps = spec.fps,
+            kbps = spec.kbps,
+            media_fec = !use_reliable_video_guard && ctx.media_fec,
+            "极高延迟/限速中继保护模式：首帧极速保清起步参数生效"
+        );
+    } else if !init_is_lan && init_rtt_ms >= 280 {
+        spec.fps = spec.fps.min(20);
+        spec.kbps = spec.kbps.min(1_600);
+        tracing::info!(
+            init_rtt_ms,
+            fps = spec.fps,
+            kbps = spec.kbps,
+            media_fec = !use_reliable_video_guard && ctx.media_fec,
+            "海外中继抗拥塞模式：稳帧保清参数生效（自动切可靠视频流防限速丢首帧）"
+        );
+    } else if !init_is_lan && init_rtt_ms >= 150 {
         spec.fps = spec.fps.min(30);
-        spec.kbps = spec.kbps.min(4_500);
+        spec.kbps = spec.kbps.min(3_500);
         tracing::info!(
             init_rtt_ms,
             fps = spec.fps,
@@ -1345,8 +1368,8 @@ async fn start_pipeline(ctx: &Arc<SessionCtx>, mut spec: PipeSpec) -> anyhow::Re
     };
 
     // T-027：协商开启 fec-shards 时，视频走 datagram（FEC 分片），不开可靠流；
-    // 瓦片/终端仍走可靠流不变。
-    let (mut video_out, video_stream_id) = if ctx.media_fec {
+    // 但在 >=280ms 高延迟/限速中继下强制走可靠流（自带 QUIC 拥塞背压，避免不可靠 FEC 撑爆中继限速导致黑屏）。
+    let (mut video_out, video_stream_id) = if ctx.media_fec && !use_reliable_video_guard {
         let ch: Arc<dyn switchboard_core::channel::Channel> =
             Arc::new(rd_switch::RdChannel::from_conn(
                 Arc::clone(&ctx.conn),

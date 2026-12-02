@@ -52,6 +52,7 @@ import {
   IconTerminal,
 } from "../ui/Icon";
 import { Lab } from "./Lab";
+import { labGetState } from "../api/lab";
 import type { FitMode } from "../api/session";
 import {
   IDENTITY_VIEWPORT,
@@ -134,7 +135,22 @@ export function Session({ deviceId }: { deviceId: string }) {
   const [capsulePinned, setCapsulePinned] = useState(false);
   const [capsuleOpen, setCapsuleOpen] = useState(false);
   const [capsulePanelOpen, setCapsulePanelOpen] = useState(false);
+  const [routeTag, setRouteTag] = useState<string>("");
   const capsuleHideTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    void labGetState(deviceId)
+      .then((st) => {
+        if (alive && st.routeTag) {
+          setRouteTag(st.routeTag);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [deviceId]);
   /** 移动端专属态（iOS / Android：双模触控 + 视口捏合缩放 + 悬浮球 + 快捷键盘条）。 */
   const isMobile = useIsMobile();
 
@@ -1019,7 +1035,7 @@ function readInitialSidebarOpen(): boolean {
             <div className={styles.fsCapsuleWrap}>
               <FloatingToolbar
                 fullscreen
-                deviceName={deviceName}
+                deviceName={routeTag ? `${deviceName} · ${routeTag}` : deviceName}
                 rttMs={snapshot.stats?.rttMs ?? null}
                 fitMode={snapshot.fit}
                 onToggleFitNative={() =>

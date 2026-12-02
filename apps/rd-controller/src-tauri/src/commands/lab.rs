@@ -3795,11 +3795,17 @@ async fn finalize_p2p_established(
     app: &AppHandle,
     state: &State<'_, ConnManager>,
 ) -> Result<P2pConnectResultDto, String> {
+    // Iroh 隧道底层已是可靠 QUIC 流，绝不在其上叠加内层 Datagram RS-FEC（防冗余流量触发 Iroh 公共中继限速）
+    let enable_fec = if route_tag.starts_with("Iroh") {
+        false
+    } else {
+        crate::commands::devices::media_fec_setting(state.data_dir())
+    };
     let dev_conn = crate::conn::DeviceConn::from_established_conn(
         "p2p-direct",
         hit_addr,
         raw_conn,
-        crate::commands::devices::media_fec_setting(state.data_dir()),
+        enable_fec,
         route_tag.clone(),
     )
     .await

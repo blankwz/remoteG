@@ -557,6 +557,27 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         showToast("请先填写或选择目标设备地址");
         return;
       }
+      // 防呆：用户若把 rd-et:// 组网房间口令直接粘进连接框，自动帮他加入房间并刷新成员，不再报地址解析失败
+      if (addr.toLowerCase().startsWith("rd-et://")) {
+        setConnectingBusy(true);
+        try {
+          const joined = await easytierJoinInvite(addr);
+          setMeshManualIp("");
+          pushLog("ok", `已自动识别 EasyTier 组网口令并加入房间「${joined.networkName}」`);
+          showToast(`已自动加入房间「${joined.networkName}」，正在扫描在线成员…`);
+          const st = await easytierDetectStatus();
+          setEtStatus(st);
+          const peers = await labScanMeshPeers();
+          setMeshPeers(peers);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          pushLog("warn", `加入 EasyTier 房间失败：${msg}`);
+          showToast(msg);
+        } finally {
+          setConnectingBusy(false);
+        }
+        return;
+      }
       const mode: RemotePlanMode =
         params.mode ??
         (addr.startsWith("100.")
@@ -3348,7 +3369,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                                 });
                               }
                             }}
-                            placeholder="手动输入虚拟网 IP（如 10.126.126.2 / 100.81.x.x）"
+                            placeholder="输入对方虚拟 IP（10.126.x.x）或直接粘贴 rd-et:// 房间口令"
                             aria-label="手动输入虚拟组网 IP"
                           />
                           <button
