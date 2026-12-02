@@ -696,16 +696,23 @@ impl DeviceConn {
         } else if let Some(relay_raw) = relay.as_deref().filter(|s| !s.trim().is_empty())
             && let Some(target_fp) = expected
             && let Ok(relay_addr) = resolve_relay_socket(relay_raw).await
-            && relay_addr == sock
+            && (relay_addr == sock || sock.ip().is_loopback())
         {
-            // 若设备保存的地址本身就是中转服务器地址（如通过 9 位 ID 添加），直接走中继+打洞竞速，
-            // 不再浪费 3~5 秒尝试对中转服务器发起直连 QUIC。
-            tracing::info!(%relay_addr, "目标地址即中转服务器，直走原生中继（含打洞竞速）");
+            // 若设备保存的地址本身就是中转服务器地址，或是历史 Iroh 遗留的 127.0.0.1 本地代理端口，
+            // 直接跳过 127.0.0.1，零延迟直走原生中继 + 生日攻击 P2P 打洞竞速！
+            tracing::info!(
+                %relay_addr,
+                saved_sock = %sock,
+                "目标地址为中转或历史回环代理，直走原生中继（含 9ms 生日攻击 P2P 打洞）"
+            );
             let (path, conn) =
                 rd_transport::connect_via_relay_punch(relay_addr, target_fp, identity, expected)
                     .await
                     .context("经中继连接失败（被控端不在线或中继不可达）")?;
-            active_route = format!("{path:?} ({relay_addr})");
+            active_route = match path {
+                rd_transport::ConnPath::Direct => format!("P2P 打洞直连 (via {relay_addr})"),
+                rd_transport::ConnPath::Relay => format!("自建中转 ({relay_addr})"),
+            };
             Arc::new(conn)
         } else {
             // Happy Eyeballs 错峰并发竞速（对标 Tailscale / RustDesk / Parsec）：
@@ -766,7 +773,13 @@ impl DeviceConn {
                         rd_transport::connect_via_relay_punch(relay_addr, target_fp, &id, expected)
                             .await
                             .context("经中继连接失败（被控端不在线或中继不可达）")?;
-                    Ok((format!("{path:?} ({relay_addr})"), c))
+                    let tag = match path {
+                        rd_transport::ConnPath::Direct => {
+                            format!("P2P 打洞直连 (via {relay_addr})")
+                        }
+                        rd_transport::ConnPath::Relay => format!("自建中转 ({relay_addr})"),
+                    };
+                    Ok((tag, c))
                 });
             }
 
