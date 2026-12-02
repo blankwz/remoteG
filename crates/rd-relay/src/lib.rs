@@ -94,11 +94,24 @@ pub const TYPE_REG2: u8 = 6;
 pub const TYPE_LOOKUP_ID: u8 = 7;
 /// 方案 A：9 位 ID 查询应答（relay → controller）。
 pub const TYPE_LOOKUP_ID_ACK: u8 = 8;
+/// 防白嫖鉴权拨号（coturn 风格 HMAC-SHA256 限时凭证）：
+/// `[tag0(8)][type9(1)][fp(32)][expires_unix_secs(8 LE)][hmac_sha256(32)]` = 81 字节。
+pub const TYPE_DIAL_AUTH: u8 = 9;
 pub const STATUS_OK: u8 = 1;
 pub const STATUS_NOT_FOUND: u8 = 2;
 pub const STATUS_CONFLICT: u8 = 3;
+/// 限时凭证缺失、过期或签名不匹配（启用 `--secret` 时拒绝未授权拨号）。
+pub const STATUS_UNAUTHORIZED: u8 = 4;
 /// 控制报固定长度：tag(8) + type(1) + fp(32) = 41
 const CTRL_LEN: usize = 41;
+/// 鉴权拨号报固定长度：41 + expires(8) + mac(32) = 81
+const DIAL_AUTH_LEN: usize = CTRL_LEN + 8 + 32;
+/// 限时凭证允许的时钟偏差容忍（秒）。
+const DIAL_AUTH_SKEW_SECS: u64 = 30;
+/// 限时凭证默认有效期（秒）。
+pub const DIAL_AUTH_DEFAULT_TTL_SECS: u64 = 300;
+/// 限时凭证 HMAC 域分离前缀。
+const DIAL_AUTH_DOMAIN: &[u8] = b"rd-relay-dial-auth-v1";
 /// DIAL ACK 基础长度：41 + status(1) + tag(8) = 50（地址尾巴若有则从 50 起）。
 const ACK_BASE_LEN: usize = CTRL_LEN + 1 + 8;
 /// 双端打洞探测包的固定载荷（非 QUIC；QUIC 端点收到会静默丢弃）。
@@ -514,13 +527,111 @@ pub fn decode_punch_notify(buf: &[u8]) -> Option<([u8; 32], SocketAddr)> {
     decode_addr(buf, CTRL_LEN).map(|(a, _)| (fp, a))
 }
 
-/// 启动中继：绑定 `bind`，收包循环进后台任务。返回实际监听地址（bind
-/// 端口为 0 时由系统分配）。调用方持有返回即代表服务在跑；进程退出 =
-/// 服务退出（运维层负责守护，见 deploy 脚本）。
+/// 纯 Rust HMAC-SHA256（复用已有 `sha2` crate，不增加额外依赖，保障 SSH 远端编译兼容）。
+fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut k_block = [0u8; 64];
+    if key.len() > 64 {
+        let digest = Sha256::digest(key);
+        k_block[..32].copy_from_slice(&digest);
+    } else {
+        k_block[..key.len()].copy_from_slice(key);
+    }
+    let mut i_pad = [0x36u8; 64];
+    let mut o_pad = [0x5cu8; 64];
+    for i in 0..64 {
+        i_pad[i] ^= k_block[i];
+        o_pad[i] ^= k_block[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(i_pad);
+    inner.update(data);
+    let inner_hash = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(o_pad);
+    outer.update(inner_hash);
+    outer.finalize().into()
+}
+
+fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
+fn dial_auth_mac(secret: &[u8], fp: &[u8; 32], expires_unix_secs: u64) -> [u8; 32] {
+    let mut msg = Vec::with_capacity(DIAL_AUTH_DOMAIN.len() + 1 + 32 + 8);
+    msg.extend_from_slice(DIAL_AUTH_DOMAIN);
+    msg.push(TYPE_DIAL_AUTH);
+    msg.extend_from_slice(fp);
+    msg.extend_from_slice(&expires_unix_secs.to_le_bytes());
+    hmac_sha256(secret, &msg)
+}
+
+fn now_unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// 编码带限时 HMAC-SHA256 凭证的防白嫖 `DIAL_AUTH` 控制报（81 字节）。
+pub fn encode_dial_auth(fp: &[u8; 32], secret: &str, ttl_secs: u64) -> Vec<u8> {
+    let expires = now_unix_secs().saturating_add(ttl_secs);
+    encode_dial_auth_at(fp, secret, expires)
+}
+
+/// 指定过期时间戳编码 `DIAL_AUTH`（便于确定性测试）。
+pub fn encode_dial_auth_at(fp: &[u8; 32], secret: &str, expires_unix_secs: u64) -> Vec<u8> {
+    let mac = dial_auth_mac(secret.as_bytes(), fp, expires_unix_secs);
+    let mut out = Vec::with_capacity(DIAL_AUTH_LEN);
+    out.extend_from_slice(&TAG_CONTROL.to_le_bytes());
+    out.push(TYPE_DIAL_AUTH);
+    out.extend_from_slice(fp);
+    out.extend_from_slice(&expires_unix_secs.to_le_bytes());
+    out.extend_from_slice(&mac);
+    out
+}
+
+/// 校验 `DIAL_AUTH` 限时凭证（未过期且 HMAC 常量时间匹配）。
+pub fn verify_dial_auth(pkt: &[u8], secret: &str, now_secs: u64) -> bool {
+    if pkt.len() < DIAL_AUTH_LEN {
+        return false;
+    }
+    let Some((kind, fp)) = decode_control(pkt) else {
+        return false;
+    };
+    if kind != TYPE_DIAL_AUTH {
+        return false;
+    }
+    let expires = u64::from_le_bytes(pkt[CTRL_LEN..CTRL_LEN + 8].try_into().expect("8 字节"));
+    if expires.saturating_add(DIAL_AUTH_SKEW_SECS) < now_secs {
+        return false;
+    }
+    let got_mac: [u8; 32] = pkt[CTRL_LEN + 8..DIAL_AUTH_LEN]
+        .try_into()
+        .expect("32 字节");
+    let expected = dial_auth_mac(secret.as_bytes(), &fp, expires);
+    ct_eq_32(&got_mac, &expected)
+}
+
+/// 启动中继（无密钥模式，兼容旧版）：绑定 `bind`，收包循环进后台任务。
 pub async fn spawn(bind: SocketAddr) -> anyhow::Result<SocketAddr> {
+    spawn_with_secret(bind, None).await
+}
+
+/// 启动中继（支持可选防白嫖共享密钥）：配置 `secret` 时，控制端 `DIAL` 必须携带
+/// 未过期的 HMAC-SHA256 限时凭证（`TYPE_DIAL_AUTH`），否则返回 `STATUS_UNAUTHORIZED`。
+pub async fn spawn_with_secret(
+    bind: SocketAddr,
+    secret: Option<String>,
+) -> anyhow::Result<SocketAddr> {
+    let secret = secret.filter(|s| !s.trim().is_empty()).map(Arc::new);
     let sock = Arc::new(UdpSocket::bind(bind).await?);
     let local = sock.local_addr()?;
-    tracing::info!(%local, "rd-relay 启动");
+    tracing::info!(%local, auth_enabled = secret.is_some(), "rd-relay 启动");
     let table = Arc::new(Mutex::new(Table::default()));
 
     // GC：回收被控端已超期失联的会话（仅看 agent_seen，避免控制端反复 DIAL 把死会话续命成僵尸在线）
@@ -562,7 +673,7 @@ pub async fn spawn(bind: SocketAddr) -> anyhow::Result<SocketAddr> {
             let tag = u64::from_le_bytes(buf[..8].try_into().expect("8 字节"));
             let pkt = &buf[..n];
             if tag == TAG_CONTROL {
-                handle_control(&sock, &table, pkt, from).await;
+                handle_control(&sock, &table, pkt, from, secret.as_deref().map(|s| s.as_str())).await;
             } else {
                 // 原样转发（含 tag）：两端虚拟 socket 用 tag 验证会话归属，
                 // 且 QUIC 包一个字节都不能动（密文完整性）
@@ -573,7 +684,13 @@ pub async fn spawn(bind: SocketAddr) -> anyhow::Result<SocketAddr> {
     Ok(local)
 }
 
-async fn handle_control(sock: &UdpSocket, table: &Arc<Mutex<Table>>, pkt: &[u8], from: SocketAddr) {
+async fn handle_control(
+    sock: &UdpSocket,
+    table: &Arc<Mutex<Table>>,
+    pkt: &[u8],
+    from: SocketAddr,
+    secret: Option<&str>,
+) {
     // 方案 A：9 位数字 ID 查询（13 字节短控制报；仅返回 SESSION_IDLE 窗口内真正存活的被控端）
     if pkt.len() >= 13 && pkt[8] == TYPE_LOOKUP_ID {
         let target_id = u32::from_le_bytes(pkt[9..13].try_into().expect("4 字节 ID"));
@@ -624,7 +741,27 @@ async fn handle_control(sock: &UdpSocket, table: &Arc<Mutex<Table>>, pkt: &[u8],
                 decode_reg_candidates_at(pkt, tail_off),
             )
         }
-        TYPE_DIAL => handle_dial(sock, table, fp, from).await,
+        TYPE_DIAL => {
+            if secret.is_some() {
+                tracing::warn!(peer = %from, "中继已启用防白嫖密钥，拒绝未认证 legacy DIAL");
+                Some(encode_dial_ack(&fp, STATUS_UNAUTHORIZED, 0, &[]))
+            } else {
+                handle_dial(sock, table, fp, from).await
+            }
+        }
+        TYPE_DIAL_AUTH => {
+            if let Some(sec) = secret {
+                if !verify_dial_auth(pkt, sec, now_unix_secs()) {
+                    tracing::warn!(peer = %from, "DIAL_AUTH 凭证无效或已过期，拒绝拨号");
+                    Some(encode_dial_ack(&fp, STATUS_UNAUTHORIZED, 0, &[]))
+                } else {
+                    handle_dial(sock, table, fp, from).await
+                }
+            } else {
+                // 未启用密钥模式时仍兼容新版客户端发来的 DIAL_AUTH
+                handle_dial(sock, table, fp, from).await
+            }
+        }
         _ => None,
     };
     if let Some(reply) = reply {
@@ -1325,6 +1462,83 @@ mod tests {
         .await?;
         assert_eq!(fp, fp_agent);
         assert_eq!(initiator, ctrl_local, "PUNCH_NOTIFY 应携带控制端地址");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn 防白嫖限时凭证_鉴权通过与拒绝() -> anyhow::Result<()> {
+        let secret = "my-top-secret-relay-key";
+        let relay = spawn_with_secret("127.0.0.1:0".parse()?, Some(secret.into())).await?;
+        let agent = UdpSocket::bind("127.0.0.1:0").await?;
+        let ctrl = UdpSocket::bind("127.0.0.1:0").await?;
+        let fp_agent = [0x66u8; 32];
+
+        agent.send_to(&encode_control(TYPE_REG, &fp_agent), relay).await?;
+        wait_for(
+            || {
+                let mut b = [0u8; 64];
+                let (n, _) = agent.try_recv_from(&mut b).ok()?;
+                decode_control_ack_tail(&b[..n]).filter(|(s, _)| *s == STATUS_OK)
+            },
+            Duration::from_secs(2),
+        )
+        .await?;
+
+        // 1) 未带凭证的 legacy DIAL → STATUS_UNAUTHORIZED
+        ctrl.send_to(&encode_control(TYPE_DIAL, &fp_agent), relay).await?;
+        let (st1, _) = wait_for(
+            || {
+                let mut b = [0u8; 128];
+                let (n, _) = ctrl.try_recv_from(&mut b).ok()?;
+                decode_control_ack_tail(&b[..n])
+            },
+            Duration::from_secs(2),
+        )
+        .await?;
+        assert_eq!(st1, STATUS_UNAUTHORIZED);
+
+        // 2) 错误密钥的 DIAL_AUTH → STATUS_UNAUTHORIZED
+        ctrl.send_to(&encode_dial_auth(&fp_agent, "wrong-key", 300), relay)
+            .await?;
+        let (st2, _) = wait_for(
+            || {
+                let mut b = [0u8; 128];
+                let (n, _) = ctrl.try_recv_from(&mut b).ok()?;
+                decode_control_ack_tail(&b[..n])
+            },
+            Duration::from_secs(2),
+        )
+        .await?;
+        assert_eq!(st2, STATUS_UNAUTHORIZED);
+
+        // 3) 已过期凭证（expires=1）→ STATUS_UNAUTHORIZED
+        ctrl.send_to(&encode_dial_auth_at(&fp_agent, secret, 1), relay)
+            .await?;
+        let (st3, _) = wait_for(
+            || {
+                let mut b = [0u8; 128];
+                let (n, _) = ctrl.try_recv_from(&mut b).ok()?;
+                decode_control_ack_tail(&b[..n])
+            },
+            Duration::from_secs(2),
+        )
+        .await?;
+        assert_eq!(st3, STATUS_UNAUTHORIZED);
+
+        // 4) 合法未过期凭证 → STATUS_OK
+        ctrl.send_to(&encode_dial_auth(&fp_agent, secret, 300), relay)
+            .await?;
+        let (st4, tag) = wait_for(
+            || {
+                let mut b = [0u8; 128];
+                let (n, _) = ctrl.try_recv_from(&mut b).ok()?;
+                decode_control_ack_tail(&b[..n])
+            },
+            Duration::from_secs(2),
+        )
+        .await?;
+        assert_eq!(st4, STATUS_OK);
+        assert_eq!(tag, Table::tag_of(&fp_agent));
         Ok(())
     }
 }

@@ -244,7 +244,19 @@ fn build_handshake_msgs(
                 ),
             ])
         }
-        Role::Controller => Ok(vec![encode_control(rd_relay::TYPE_DIAL, &fp.0)]),
+        Role::Controller => {
+            if let Ok(secret) = std::env::var("RD_RELAY_SECRET") {
+                let sec = secret.trim();
+                if !sec.is_empty() {
+                    return Ok(vec![rd_relay::encode_dial_auth(
+                        &fp.0,
+                        sec,
+                        rd_relay::DIAL_AUTH_DEFAULT_TTL_SECS,
+                    )]);
+                }
+            }
+            Ok(vec![encode_control(rd_relay::TYPE_DIAL, &fp.0)])
+        }
     }
 }
 
@@ -342,6 +354,9 @@ async fn relay_handshake_with_msgs(
                     "中继拒绝：会话标号冲突（极小概率的指纹前缀碰撞）。\
                      删除 %LOCALAPPDATA%\\rd 重新生成身份后重配对即可"
                 ),
+                rd_relay::STATUS_UNAUTHORIZED => anyhow::bail!(
+                    "中继拒绝：防白嫖限时凭证无效或缺失（请核对中继共享密钥 RD_RELAY_SECRET）"
+                ),
                 other => anyhow::bail!("中继未知应答状态 {other}"),
             }
         }
@@ -400,19 +415,29 @@ struct RelayUdpSocket {
     inner: Arc<tokio::net::UdpSocket>,
     tag: u64,
     relay: SocketAddr,
+    /// 会话期后台热升级直连目标（Tailscale DISCO 思路）：
+    /// `None` = 经中继打标转发；`Some(peer)` = 已验证双向直连洞口，零断线切裸发 QUIC。
+    upgraded_peer: Arc<Mutex<Option<SocketAddr>>>,
     /// 泵路由出的本会话数据报：`(逻辑对端地址, 纯 QUIC 载荷)`。
     /// - 来自中继的包：`(self.relay, 剥 8B tag 后的载荷)`；
-    /// - 同端口打洞直连包：`(对端公网地址, 裸 QUIC 载荷)`。
+    /// - 同端口打洞直连包：`(对端公网地址或映射后的 self.relay, 裸 QUIC 载荷)`。
     data_rx: Mutex<mpsc::UnboundedReceiver<(SocketAddr, Vec<u8>)>>,
-    /// 持有保活停止信号：socket 随 Server/Conn 释放时自动停止后台 15s REG 保活任务。
+    /// 持有保活停止信号：socket 随 Server/Conn 释放时自动停止后台任务。
     _keepalive_stop: tokio::sync::watch::Sender<bool>,
+}
+
+/// 后台热升级探测间隔（生产 3s，单测 60ms）。
+#[cfg(test)]
+fn bg_upgrade_interval() -> Duration {
+    Duration::from_millis(60)
+}
+#[cfg(not(test))]
+fn bg_upgrade_interval() -> Duration {
+    Duration::from_secs(3)
 }
 
 impl RelayUdpSocket {
     /// 组装 socket 并启动收包泵（及可选的被控端周期 REG 保活）。
-    /// `punch_tx` 为 Some 时（agent 侧），来自中继的 PUNCH_NOTIFY 既通知直连端口响应者，
-    /// 又立刻从本中继 socket（同一公网 NAT 映射）向控制端回发 `PUNCH_PROBE` 开洞并放行
-    /// 该对端的直连 QUIC 包，使 Port-Restricted NAT 下两端同一对端口 100% 对称穿透。
     fn new(
         inner: Arc<tokio::net::UdpSocket>,
         tag: u64,
@@ -420,16 +445,30 @@ impl RelayUdpSocket {
         punch_tx: Option<mpsc::UnboundedSender<SocketAddr>>,
         keepalive_msgs: Option<Vec<Vec<u8>>>,
     ) -> Self {
+        Self::new_with_upgrade(inner, tag, relay, punch_tx, keepalive_msgs, Vec::new())
+    }
+
+    /// 带「会话期后台热升级直连」能力的虚拟 socket（控制端退回中继后持续低频探测）。
+    fn new_with_upgrade(
+        inner: Arc<tokio::net::UdpSocket>,
+        tag: u64,
+        relay: SocketAddr,
+        punch_tx: Option<mpsc::UnboundedSender<SocketAddr>>,
+        keepalive_msgs: Option<Vec<Vec<u8>>>,
+        upgrade_targets: Vec<SocketAddr>,
+    ) -> Self {
         let (data_tx, data_rx) = mpsc::unbounded_channel();
         let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
+        let upgraded_peer: Arc<Mutex<Option<SocketAddr>>> = Arc::new(Mutex::new(None));
 
         if let Some(msgs) = keepalive_msgs {
             let weak_sock = Arc::downgrade(&inner);
+            let mut ka_stop = stop_tx.subscribe();
             tokio::spawn(async move {
                 loop {
                     tokio::select! {
                         _ = tokio::time::sleep(AGENT_REG_KEEPALIVE) => {}
-                        _ = stop_rx.changed() => break,
+                        _ = ka_stop.changed() => break,
                     }
                     let Some(sock) = weak_sock.upgrade() else {
                         break;
@@ -441,9 +480,35 @@ impl RelayUdpSocket {
             });
         }
 
+        // 会话期后台热升级直连探测：仅在控制端退回中继且存在直连候选时启动（最多 20 轮 ≈ 60s）
+        let upgrade_enabled = !upgrade_targets.is_empty();
+        if upgrade_enabled {
+            let weak_sock = Arc::downgrade(&inner);
+            let upgraded_slot = Arc::clone(&upgraded_peer);
+            let targets = upgrade_targets;
+            tokio::spawn(async move {
+                for _ in 0..20 {
+                    tokio::select! {
+                        _ = tokio::time::sleep(bg_upgrade_interval()) => {}
+                        _ = stop_rx.changed() => break,
+                    }
+                    if upgraded_slot.lock().expect("upgraded_peer").is_some() {
+                        break;
+                    }
+                    let Some(sock) = weak_sock.upgrade() else {
+                        break;
+                    };
+                    for &t in &targets {
+                        let _ = sock.send_to(PUNCH_PROBE, t).await;
+                    }
+                }
+            });
+        }
+
         {
             let inner = Arc::clone(&inner);
             let events = punch_tx;
+            let upgraded_slot = Arc::clone(&upgraded_peer);
             tokio::spawn(async move {
                 let mut buf = vec![0u8; rd_relay::MAX_DATAGRAM + 64];
                 let mut punched_peers: std::collections::HashSet<SocketAddr> =
@@ -457,7 +522,33 @@ impl RelayUdpSocket {
                         Err(_) => break, // socket 关闭 → 泵退出
                     };
                     if from != relay {
-                        // 非中继来源：仅当被控端确实启用了打洞响应（punch_tx 未关闭）时才处理
+                        // 分支 1：控制端会话期后台热升级直连
+                        if upgrade_enabled {
+                            if &buf[..n] == PUNCH_PROBE {
+                                {
+                                    let mut slot = upgraded_slot.lock().expect("upgraded_peer");
+                                    if slot.is_none() {
+                                        *slot = Some(from);
+                                        tracing::info!(%from, "中继会话已在后台无感热升级为 P2P 直连！");
+                                    }
+                                }
+                                let _ = inner.send_to(PUNCH_PROBE, from).await;
+                                continue;
+                            }
+                            let is_upgraded_from = upgraded_slot
+                                .lock()
+                                .expect("upgraded_peer")
+                                .is_some_and(|p| p == from);
+                            if is_upgraded_from {
+                                // 对 quinn 保持逻辑地址 = self.relay，实现零断线热切换！
+                                if data_tx.send((relay, buf[..n].to_vec())).is_err() {
+                                    break;
+                                }
+                                continue;
+                            }
+                        }
+
+                        // 分支 2：被控端同端口打洞响应
                         let punch_active = events.as_ref().is_some_and(|tx| !tx.is_closed());
                         if !punch_active {
                             continue;
@@ -529,6 +620,7 @@ impl RelayUdpSocket {
             inner,
             tag,
             relay,
+            upgraded_peer,
             data_rx: Mutex::new(data_rx),
             _keepalive_stop: stop_tx,
         }
@@ -564,6 +656,14 @@ impl AsyncUdpSocket for RelayUdpSocket {
 
     fn try_send(&self, transmit: &Transmit) -> std::io::Result<()> {
         if transmit.destination == self.relay {
+            // 若后台已完成直连热升级，零断线改走裸 UDP 直发对端（不再经中继、不加 8B tag）
+            if let Some(direct_peer) = *self.upgraded_peer.lock().expect("upgraded_peer") {
+                return self.inner.try_io(Interest::WRITABLE, || {
+                    self.inner
+                        .try_send_to(transmit.contents, direct_peer)
+                        .map(|_| ())
+                });
+            }
             let pkt = self.frame(transmit.contents);
             self.inner.try_io(Interest::WRITABLE, || {
                 self.inner.try_send_to(&pkt, self.relay).map(|_| ())
@@ -899,12 +999,11 @@ pub async fn connect_via_relay_punch(
         sock
     };
 
-    let conn = connect_relay_session(sock, tag, relay, id, expected).await?;
+    let conn = connect_relay_session_with_upgrade(sock, tag, relay, id, expected, direct_addrs).await?;
     Ok((ConnPath::Relay, conn))
 }
 
-/// 中继会话 QUIC：已握手的 sock 包成虚拟 socket 后连接（路 A）。
-/// QUIC 的「远端地址」用中继地址占位：虚拟 socket 忽略目的地址、恒发中继。
+/// 中继会话 QUIC：已握手的 sock 包成虚拟 socket 后连接（路 A，无后台热升级）。
 async fn connect_relay_session(
     sock: UdpSocket,
     tag: u64,
@@ -912,7 +1011,21 @@ async fn connect_relay_session(
     id: &Identity,
     expected: Option<Fingerprint>,
 ) -> anyhow::Result<Conn> {
-    let socket = RelayUdpSocket::new(Arc::new(sock), tag, relay, None, None);
+    connect_relay_session_with_upgrade(sock, tag, relay, id, expected, Vec::new()).await
+}
+
+/// 中继会话 QUIC（带后台热升级直连）：退回中继先出画面，后台持续探测 `upgrade_targets`，
+/// 一旦双向洞口打通即无感切换直连。
+async fn connect_relay_session_with_upgrade(
+    sock: UdpSocket,
+    tag: u64,
+    relay: SocketAddr,
+    id: &Identity,
+    expected: Option<Fingerprint>,
+    upgrade_targets: Vec<SocketAddr>,
+) -> anyhow::Result<Conn> {
+    let socket =
+        RelayUdpSocket::new_with_upgrade(Arc::new(sock), tag, relay, None, None, upgrade_targets);
     conn::connect_over(socket, relay, id, expected).await
 }
 
@@ -1388,6 +1501,61 @@ mod tests {
         println!("LIVE RELAY HELLO_ACK OK: {}", ack.host_name);
         conn.close(0, "live e2e ok");
         accepter.await??;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn relay_socket_background_upgrades_to_direct() -> anyhow::Result<()> {
+        let fake_relay = UdpSocket::bind("127.0.0.1:0").await?;
+        let relay_addr = fake_relay.local_addr()?;
+        let peer_sock = UdpSocket::bind("127.0.0.1:0").await?;
+        let peer_addr = peer_sock.local_addr()?;
+        let client_sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await?);
+
+        let r_sock = RelayUdpSocket::new_with_upgrade(
+            Arc::clone(&client_sock),
+            0x1122_3344_5566_7788,
+            relay_addr,
+            None,
+            None,
+            vec![peer_addr],
+        );
+
+        // 1) 等待后台探测任务发来 RDPUNCH1
+        let mut buf = [0u8; 64];
+        let (n, from) = tokio::time::timeout(Duration::from_secs(2), peer_sock.recv_from(&mut buf))
+            .await??;
+        assert_eq!(&buf[..n], PUNCH_PROBE);
+
+        // 2) 对端回发 RDPUNCH1 触发后台无感热升级
+        peer_sock.send_to(PUNCH_PROBE, from).await?;
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        assert_eq!(
+            *r_sock.upgraded_peer.lock().unwrap(),
+            Some(peer_addr),
+            "收到对端探测回包后应热升级为直连地址"
+        );
+
+        // 3) 升级后 try_send(dest=relay_addr) 应直接裸发给 peer_addr（不走中继、不加 8B tag）
+        let transmit = Transmit {
+            destination: relay_addr,
+            ecn: None,
+            contents: b"direct-quic-payload",
+            segment_size: None,
+            src_ip: None,
+        };
+        r_sock.try_send(&transmit)?;
+
+        let got = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let (n, _) = peer_sock.recv_from(&mut buf).await?;
+                if &buf[..n] != PUNCH_PROBE {
+                    return anyhow::Ok(buf[..n].to_vec());
+                }
+            }
+        })
+        .await??;
+        assert_eq!(got, b"direct-quic-payload");
         Ok(())
     }
 }

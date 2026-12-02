@@ -1412,6 +1412,151 @@ pub async fn lab_probe_target_plan(
         rounds
     ));
 
+    // 分支 0a：Iroh 零服务器全自动 P2P（按公钥 NodeID 拨号，自带全球免费中继 + 自动打洞 + 会话热升级）
+    if plan.mode == "iroh" {
+        let target_raw = plan.target_addr.trim();
+        let peer_id = match rd_iroh::parse_ticket(target_raw) {
+            Ok(id) => id,
+            Err(e) => {
+                logs.push(format!("✗ {e}"));
+                return Ok(RealPlanProbeResultDto {
+                    plan_id: plan.plan_id,
+                    plan_name: plan.plan_name,
+                    mode: plan.mode,
+                    resolved_addr: target_raw.to_string(),
+                    ok: false,
+                    reachable_count: 0,
+                    total_probes: rounds,
+                    loss_pct: 100.0,
+                    min_rtt_ms: None,
+                    avg_rtt_ms: None,
+                    max_rtt_ms: None,
+                    jitter_ms: None,
+                    node_rtt_ms: None,
+                    target_rtt_ms: None,
+                    peer_fingerprint: None,
+                    route_detail: format!("Iroh 口令无效：{e}"),
+                    logs,
+                });
+            }
+        };
+        let node = rd_iroh::IrohNode::bind()
+            .await
+            .map_err(|e| format!("启动 Iroh 探针节点失败：{e}"))?;
+        for idx in 1..=rounds {
+            match node.probe_addr(peer_id, Duration::from_secs(6)).await {
+                Ok(res) => {
+                    rtts.push(res.rtt_ms);
+                    logs.push(format!("✓ 第 {idx}/{rounds} 轮：{}", res.detail));
+                }
+                Err(e) => {
+                    logs.push(format!("✗ 第 {idx}/{rounds} 轮失败：{e}"));
+                }
+            }
+        }
+        node.close().await;
+        let reachable = rtts.len() as u32;
+        let ok = reachable > 0;
+        let avg_rtt = ok.then(|| rtts.iter().sum::<f64>() / rtts.len() as f64);
+        return Ok(RealPlanProbeResultDto {
+            plan_id: plan.plan_id,
+            plan_name: plan.plan_name,
+            mode: plan.mode,
+            resolved_addr: rd_iroh::encode_ticket(&peer_id),
+            ok,
+            reachable_count: reachable,
+            total_probes: rounds,
+            loss_pct: ((rounds - reachable) as f64 / rounds as f64) * 100.0,
+            min_rtt_ms: rtts.iter().copied().reduce(f64::min),
+            avg_rtt_ms: avg_rtt,
+            max_rtt_ms: rtts.iter().copied().reduce(f64::max),
+            jitter_ms: avg_rtt.map(|_| 0.0),
+            node_rtt_ms: None,
+            target_rtt_ms: avg_rtt,
+            peer_fingerprint: Some(peer_id.to_string()),
+            route_detail: if ok {
+                "Iroh 零服务器全自动 P2P 可达（自动打洞 + 免费中继热升级）".into()
+            } else {
+                "Iroh 对端未在线或公网中继受阻".into()
+            },
+            logs,
+        });
+    }
+
+    // 分支 0b：标准 TURN (coturn · RFC 5766) Allocate 探测
+    if plan.mode == "turn" {
+        let turn_raw = if !plan.relay_addr.trim().is_empty() {
+            plan.relay_addr.trim()
+        } else {
+            plan.target_addr.trim()
+        };
+        let cfg = match rd_transport::parse_turn_uri(turn_raw) {
+            Ok(c) => c,
+            Err(e) => {
+                logs.push(format!("✗ {e}"));
+                return Ok(RealPlanProbeResultDto {
+                    plan_id: plan.plan_id,
+                    plan_name: plan.plan_name,
+                    mode: plan.mode,
+                    resolved_addr: turn_raw.to_string(),
+                    ok: false,
+                    reachable_count: 0,
+                    total_probes: rounds,
+                    loss_pct: 100.0,
+                    min_rtt_ms: None,
+                    avg_rtt_ms: None,
+                    max_rtt_ms: None,
+                    jitter_ms: None,
+                    node_rtt_ms: None,
+                    target_rtt_ms: None,
+                    peer_fingerprint: None,
+                    route_detail: format!("TURN 地址无效：{e}"),
+                    logs,
+                });
+            }
+        };
+        let mut last_relayed = String::new();
+        for idx in 1..=rounds {
+            match rd_transport::probe_turn_allocate(&cfg, Duration::from_secs(3)).await {
+                Ok(res) => {
+                    rtts.push(res.rtt_ms);
+                    last_relayed = res.relayed_addr.to_string();
+                    logs.push(format!(
+                        "✓ 第 {idx}/{rounds} 轮 Allocate 成功：{} → 分配 {} · RTT={:.1}ms",
+                        res.server_addr, res.relayed_addr, res.rtt_ms
+                    ));
+                }
+                Err(e) => logs.push(format!("✗ 第 {idx}/{rounds} 轮失败：{e}")),
+            }
+        }
+        let reachable = rtts.len() as u32;
+        let ok = reachable > 0;
+        let avg_rtt = ok.then(|| rtts.iter().sum::<f64>() / rtts.len() as f64);
+        return Ok(RealPlanProbeResultDto {
+            plan_id: plan.plan_id,
+            plan_name: plan.plan_name,
+            mode: plan.mode,
+            resolved_addr: cfg.host_port,
+            ok,
+            reachable_count: reachable,
+            total_probes: rounds,
+            loss_pct: ((rounds - reachable) as f64 / rounds as f64) * 100.0,
+            min_rtt_ms: rtts.iter().copied().reduce(f64::min),
+            avg_rtt_ms: avg_rtt,
+            max_rtt_ms: rtts.iter().copied().reduce(f64::max),
+            jitter_ms: avg_rtt.map(|_| 0.0),
+            node_rtt_ms: avg_rtt,
+            target_rtt_ms: avg_rtt,
+            peer_fingerprint: None,
+            route_detail: if ok {
+                format!("标准 TURN(coturn) 可用 · 分配中继地址 {last_relayed}")
+            } else {
+                "TURN 服务器不可达或 401 鉴权失败（请核对 turn:user:pass@host:3478）".into()
+            },
+            logs,
+        });
+    }
+
     // 分支 0：Apple 原生屏幕共享（RFB 3.889 / High Performance，免装 rd-agent 直连 Mac 5900 端口）
     if plan.mode == "apple_screen" {
         let resolved = crate::commands::apple_screen::normalize_rfb_addr(&plan.target_addr);
@@ -2399,6 +2544,43 @@ pub async fn lab_probe_node(kind: String, addr: String) -> Result<NodeProbeResul
     }
 
     let k = kind.trim().to_ascii_lowercase();
+    if k == "turn" || trimmed.to_ascii_lowercase().starts_with("turn:") || trimmed.to_ascii_lowercase().starts_with("turns:") {
+        return match rd_transport::parse_turn_uri(&trimmed) {
+            Ok(cfg) => match rd_transport::probe_turn_allocate(&cfg, Duration::from_millis(3000)).await {
+                Ok(res) => Ok(NodeProbeResultDto {
+                    addr: trimmed,
+                    kind: "turn".into(),
+                    ok: true,
+                    rtt_ms: Some((res.rtt_ms * 10.0).round() / 10.0),
+                    mapped_addr: Some(res.relayed_addr.to_string()),
+                    detail: format!(
+                        "TURN Allocate 成功 {:.1}ms · 中继分配 {} (租期 {}s{})",
+                        res.rtt_ms,
+                        res.relayed_addr,
+                        res.lifetime_secs,
+                        if res.authenticated { " · 已鉴权" } else { "" }
+                    ),
+                }),
+                Err(e) => Ok(NodeProbeResultDto {
+                    addr: trimmed,
+                    kind: "turn".into(),
+                    ok: false,
+                    rtt_ms: None,
+                    mapped_addr: None,
+                    detail: format!("TURN Allocate 失败：{e}"),
+                }),
+            },
+            Err(e) => Ok(NodeProbeResultDto {
+                addr: trimmed,
+                kind: "turn".into(),
+                ok: false,
+                rtt_ms: None,
+                mapped_addr: None,
+                detail: format!("TURN URI 格式错误：{e}"),
+            }),
+        };
+    }
+
     if k == "stun" || (k == "punch" && is_stun_addr(&trimmed)) {
         return match probe_stun_rfc5389(&trimmed).await {
             Ok((rtt, mapped)) => {
@@ -3667,6 +3849,205 @@ async fn finalize_p2p_established(
             attempt_count,
         })
     }
+}
+
+// ---------------------------------------------------------------------------
+// Iroh 零服务器全自动 P2P（公钥拨号 + 免费中继秒连 + 自动热升级 + 透明进桌面）
+// ---------------------------------------------------------------------------
+
+struct IrohHostSlot {
+    node: rd_iroh::IrohNode,
+    _bridge_task: tokio::task::JoinHandle<()>,
+}
+
+fn iroh_host_slot() -> &'static tokio::sync::Mutex<Option<IrohHostSlot>> {
+    static SLOT: OnceLock<tokio::sync::Mutex<Option<IrohHostSlot>>> = OnceLock::new();
+    SLOT.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+struct IrohCtrlSlot {
+    node: rd_iroh::IrohNode,
+    proxies: Vec<tokio::task::JoinHandle<()>>,
+}
+
+fn iroh_ctrl_slot() -> &'static tokio::sync::Mutex<Option<IrohCtrlSlot>> {
+    static SLOT: OnceLock<tokio::sync::Mutex<Option<IrohCtrlSlot>>> = OnceLock::new();
+    SLOT.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IrohHostOpenDto {
+    pub ok: bool,
+    pub ticket: String,
+    pub node_id: String,
+    pub pair_code: String,
+    pub advice: String,
+}
+
+/// 被控端一键开启 Iroh 零服务器全自动 P2P 通道：
+/// 启动 `IrohNode` 并透明桥接到本机 `rd-agent` QUIC 端口，返回 `rd-iroh://...` 一步直连口令（免 VPS、免手工回执码）。
+#[tauri::command]
+pub async fn lab_iroh_host_open(app: AppHandle) -> Result<IrohHostOpenDto, String> {
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = app;
+        Err("当前移动平台仅作为控制端运行；请在电脑端生成 rd-iroh:// 口令，在手机端粘贴直连".into())
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        use tauri::Manager as _;
+        let Some(agent_st) = app.try_state::<Arc<rd_agent::AgentState>>() else {
+            return Err("本机被控服务未运行（端口可能被已有实例占用），无法开启 Iroh 通道".into());
+        };
+        let state = Arc::clone(&*agent_st);
+        let listen_port = state
+            .listen_addrs
+            .lock()
+            .expect("listen_addrs")
+            .first()
+            .map(|a| a.port())
+            .unwrap_or(crate::conn::DEFAULT_AGENT_PORT);
+        let local_agent_addr: std::net::SocketAddr = format!("127.0.0.1:{listen_port}")
+            .parse()
+            .expect("loopback agent addr");
+
+        let pair_code = {
+            let mut pairing = state.pairing.lock().expect("pairing lock");
+            if let Some((existing_code, exp)) = pairing.current_code()
+                && exp.saturating_duration_since(Instant::now()) > Duration::from_secs(180)
+            {
+                existing_code
+            } else {
+                pairing.new_code()
+            }
+        };
+
+        let node_id = {
+            let mut guard = iroh_host_slot().lock().await;
+            if let Some(slot) = guard.as_ref() {
+                slot.node.id()
+            } else {
+                let node = rd_iroh::IrohNode::bind()
+                    .await
+                    .map_err(|e| format!("启动 Iroh 节点失败：{e:#}"))?;
+                let id = node.id();
+                let task = node.spawn_udp_bridge(local_agent_addr);
+                *guard = Some(IrohHostSlot {
+                    node,
+                    _bridge_task: task,
+                });
+                tracing::info!(%id, %local_agent_addr, "[IROH-HOST] 零服务器全自动 P2P 桌面桥接已就绪");
+                id
+            }
+        };
+
+        let host_name = crate::conn::host_display_name();
+        let ticket =
+            rd_iroh::encode_rich_ticket(&node_id, &pair_code, &state.local_fp.hex(), &host_name);
+        Ok(IrohHostOpenDto {
+            ok: true,
+            ticket,
+            node_id: node_id.to_string(),
+            pair_code,
+            advice: "Iroh 全自动 P2P 通道已就绪！复制下方 rd-iroh:// 口令发给控制端，对方粘贴即可一步直达桌面（免 VPS、免手工回执码、自动打洞热升级）。".into(),
+        })
+    }
+}
+
+/// 控制端粘贴对方的 `rd-iroh://...` 口令，经 Iroh 全自动通道直连对方完整远程桌面。
+#[tauri::command]
+pub async fn lab_iroh_connect_ticket(
+    ticket: String,
+    code: Option<String>,
+    app: AppHandle,
+    state: State<'_, ConnManager>,
+) -> Result<P2pConnectResultDto, String> {
+    let payload = rd_iroh::parse_rich_ticket(&ticket).map_err(|e| format!("{e:#}"))?;
+    let final_code = code
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| payload.pair_code.clone());
+    let expected_fp: Option<rd_transport::Fingerprint> = if payload.fingerprint_hex.len() == 64 {
+        let mut arr = [0u8; 32];
+        let mut ok_hex = true;
+        for (i, b) in arr.iter_mut().enumerate() {
+            if let Ok(v) = u8::from_str_radix(&payload.fingerprint_hex[i * 2..i * 2 + 2], 16) {
+                *b = v;
+            } else {
+                ok_hex = false;
+                break;
+            }
+        }
+        ok_hex.then_some(rd_transport::Fingerprint(arr))
+    } else {
+        None
+    };
+
+    let (proxy_addr, proxy_task) = {
+        let mut guard = iroh_ctrl_slot().lock().await;
+        if guard.is_none() {
+            let node = rd_iroh::IrohNode::bind()
+                .await
+                .map_err(|e| format!("初始化控制端 Iroh 节点失败：{e:#}"))?;
+            *guard = Some(IrohCtrlSlot {
+                node,
+                proxies: Vec::new(),
+            });
+        }
+        let slot = guard.as_mut().expect("iroh ctrl slot");
+        let (addr, task) = slot
+            .node
+            .start_local_udp_proxy(payload.peer_id, Duration::from_secs(12))
+            .await
+            .map_err(|e| format!("Iroh 建连失败：{e:#}"))?;
+        // 清理已退出的旧代理句柄
+        slot.proxies.retain(|h| !h.is_finished());
+        (addr, task)
+    };
+
+    let id = state.identity().clone();
+    let raw_conn = match tokio::time::timeout(
+        Duration::from_secs(10),
+        rd_transport::connect(proxy_addr, &id, expected_fp),
+    )
+    .await
+    {
+        Ok(Ok(c)) => c,
+        Ok(Err(e)) => {
+            proxy_task.abort();
+            return Err(format!("Iroh 隧道已通，但端到端 QUIC 握手失败：{e:#}"));
+        }
+        Err(_) => {
+            proxy_task.abort();
+            return Err("Iroh 隧道 QUIC 握手超时（请确认被控端服务正常运行）".into());
+        }
+    };
+
+    {
+        let mut guard = iroh_ctrl_slot().lock().await;
+        if let Some(slot) = guard.as_mut() {
+            slot.proxies.push(proxy_task);
+        }
+    }
+
+    let short_id: String = payload.peer_id.to_string().chars().take(10).collect();
+    let route_tag = format!("Iroh 全自动 P2P ({short_id}…)");
+    finalize_p2p_established(
+        proxy_addr,
+        route_tag,
+        raw_conn,
+        &final_code,
+        &payload.host_name,
+        String::new(),
+        "iroh-auto".into(),
+        "iroh-auto".into(),
+        0,
+        0,
+        1,
+        &app,
+        &state,
+    )
+    .await
 }
 
 /// 一键导出脱敏后的本机网络 + P2P 打洞状态 + 最近运行日志，方便用户直接复制粘贴给开发者排障！

@@ -11,11 +11,13 @@ export interface SshDeployRequest {
   relayPort: number;
   mode: "udp" | "docker" | "easytier";
   domain: string;
+  relaySecret?: string;
 }
 
 export interface SshDeployResult {
   ok: boolean;
   relayAddr: string;
+  relaySecret?: string;
   summary: string;
   log: string;
 }

@@ -12,6 +12,7 @@ pub mod identity;
 pub mod netem;
 pub mod relay;
 pub mod relay_ws;
+pub mod turn;
 pub mod verify;
 
 pub use conn::{
@@ -29,3 +30,4 @@ pub use relay::{
     punch_enabled, punch_respond, ConnPath, RelayServer,
 };
 pub use relay_ws::{bind_via_relay_ep, connect_via_relay_ep, parse_relay_endpoint, RelayEndpoint};
+pub use turn::{parse_turn_uri, probe_turn_allocate, TurnConfig, TurnProbeResult, TurnUdpSocket};

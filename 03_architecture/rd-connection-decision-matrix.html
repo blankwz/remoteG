@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RD 全链路智能选路与 12 种穿透可能性决策树</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-alt: #1c2128;
+    --line: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --direct: #f0883e;   /* 极速直连 / P2P 打洞 */
+    --relay: #58a6ff;    /* 自建中转 / 后台热升级 */
+    --mesh: #3fb950;     /* 虚拟组网 / 轻量兜底 */
+    --decide: #bc8cff;   /* 决策判断 / 新增能力 */
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    padding: 22px 18px 54px;
+  }
+  .wrap { max-width: 1740px; margin: 0 auto; }
+  h1 { font-size: 23px; font-weight: 700; letter-spacing: .4px; }
+  h1 .sub { font-size: 13px; font-weight: 400; color: var(--text-dim); margin-left: 10px; }
+  .meta { font-size: 12.5px; color: var(--text-dim); margin: 8px 0 12px; line-height: 1.8; }
+  .meta b { color: var(--text); font-weight: 600; }
+
+  .toolbar {
+    display: flex; gap: 9px; flex-wrap: wrap; margin-bottom: 10px; align-items: center;
+  }
+  .legend, .scenario-btn, .btn-reset {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--line); border-radius: 18px;
+    padding: 5px 13px; font-size: 12px; cursor: pointer; user-select: none;
+    background: var(--panel); color: var(--text);
+    transition: opacity .15s, border-color .15s, background .15s;
+  }
+  .legend:hover, .scenario-btn:hover, .btn-reset:hover {
+    border-color: #58a6ff99; background: var(--panel-alt);
+  }
+  .legend .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .legend.off { opacity: .35; }
+  .scenario-bar {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center;
+  }
+  .scenario-label { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+  .scenario-btn.active {
+    border-color: var(--direct); background: rgba(240,136,62,.16); color: #ffd8b5;
+  }
+  .btn-reset { margin-left: auto; }
+
+  .diagram-frame {
+    border: 1px solid var(--line); border-radius: 12px;
+    background: linear-gradient(180deg, #10151c, #0d1117);
+    overflow: auto; position: relative;
+  }
+  svg { display: block; width: 100%; height: auto; min-width: 1180px; }
+
+  /* 节点与菱形决策样式 */
+  .node { cursor: pointer; transition: opacity .15s; }
+  .node rect.box {
+    fill: var(--panel); stroke: var(--line); stroke-width: 1.3; rx: 10;
+    transition: stroke .15s, filter .15s;
+  }
+  .node polygon.diamond {
+    fill: #1b1726; stroke: var(--decide); stroke-width: 1.7;
+    transition: stroke .15s, filter .15s;
+  }
+  .node.new-cap rect.box { stroke: #bc8cff88; }
+  .node.dim { opacity: .16; }
+  .node.lit rect.box, .node.lit polygon.diamond {
+    stroke-width: 2.4; filter: drop-shadow(0 0 9px rgba(88,166,255,.35));
+  }
+
+  .node-tag { font-size: 9.5px; font-weight: 700; letter-spacing: .7px; }
+  .node-title { font-size: 13px; font-weight: 600; fill: var(--text); }
+  .node-sub { font-size: 10px; fill: var(--text-dim); }
+  .diamond-title { font-size: 12px; font-weight: 700; fill: #e9dcff; text-anchor: middle; }
+  .diamond-sub { font-size: 9.5px; fill: #b8a5db; text-anchor: middle; }
+
+  .edge { fill: none; stroke-width: 2; transition: opacity .15s, stroke-width .15s; }
+  .edge.dim { opacity: .08 !important; }
+  .edge.lit { stroke-width: 3.3; }
+  .edge-label {
+    font-size: 10.5px; fill: var(--text-dim);
+    paint-order: stroke; stroke: #0d1117; stroke-width: 4.5px; stroke-linejoin: round;
+    pointer-events: none; transition: opacity .15s, fill .15s;
+  }
+  .edge-label.lit { fill: var(--text); font-weight: 600; }
+  .edge-label.dim { opacity: .1; }
+
+  .flow-direct { stroke: var(--direct); }
+  .flow-relay { stroke: var(--relay); }
+  .flow-mesh { stroke: var(--mesh); stroke-dasharray: 7 5; }
+  .flow-decide { stroke: var(--decide); stroke-dasharray: 2 4; }
+
+  .zone-bg { fill: #ffffff03; stroke: #ffffff10; stroke-dasharray: 4 6; rx: 12; }
+  .zone-label { font-size: 11.5px; font-weight: 700; fill: var(--text-dim); letter-spacing: 3px; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 60;
+    max-width: 390px; background: #1c2128; border: 1px solid #444c56;
+    border-radius: 9px; padding: 11px 14px; font-size: 12px; line-height: 1.75;
+    color: var(--text); box-shadow: 0 8px 28px rgba(0,0,0,.7); display: none;
+  }
+  #tooltip b { color: #79c0ff; }
+  #tooltip code {
+    background: #0d1117; border: 1px solid var(--line); border-radius: 4px;
+    padding: 0 5px; font-size: 11px; color: #ffa657;
+  }
+
+  .foot {
+    margin-top: 18px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 16px; font-size: 12.5px; line-height: 1.85; color: var(--text-dim);
+  }
+  .card h3 { font-size: 13.5px; color: var(--text); margin-bottom: 6px; }
+  .card code {
+    background: #0d1117; border: 1px solid var(--line); padding: 1px 6px;
+    border-radius: 5px; font-size: 11px; color: #ffa657;
+  }
+  .card ul { padding-left: 16px; }
+  .badge {
+    display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700;
+    margin-right: 4px;
+  }
+  .b-new { background: rgba(188,140,255,.18); color: var(--decide); }
+  .b-direct { background: rgba(240,136,62,.16); color: var(--direct); }
+  .b-relay { background: rgba(88,166,255,.16); color: var(--relay); }
+  .b-mesh { background: rgba(63,185,80,.16); color: var(--mesh); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧭 RD 全链路智能选路与 12 种穿透可能性决策树 <span class="sub">6 级分支判断 · 12 条可达路径 · 含 Iroh / TURN / 后台热升级</span></h1>
+  <div class="meta">
+    每次发起远程连接，控制端先经 <b>代理 TUN 绕行检查</b>（<code>bind_udp_bypassing_tun</code>）再逐级穿过 <b>6 个菱形决策点（◆ D1~D6）</b>，按网络拓扑与基础设施条件精准落入 <b>12 种可行方案（①~⑫）</b>；其中标注 <b>[NEW]</b> 的 3 项为本次新落地的核心升级（<code>rd-iroh</code> 全自动公钥 P2P、<code>rd-relay</code> 后台无感热升级直连 + 防白嫖限时凭证、标准 RFC 5766 <code>TURN/coturn</code>）。
+  </div>
+
+  <div class="toolbar">
+    <span class="legend" data-flow="direct"><span class="dot" style="background:var(--direct)"></span>直连 / P2P 打洞路径（实线）</span>
+    <span class="legend" data-flow="relay"><span class="dot" style="background:var(--relay)"></span>自建中转 / 后台热升级（实线）</span>
+    <span class="legend" data-flow="mesh"><span class="dot" style="background:var(--mesh)"></span>虚拟组网 / TURN / 隧道兜底（虚线）</span>
+    <span class="legend" data-flow="decide"><span class="dot" style="background:var(--decide)"></span>分支判断 / 回退引导（点线）</span>
+    <button type="button" class="btn-reset" id="btn-reset-zoom">重置视图 / 清除高亮</button>
+  </div>
+
+  <div class="scenario-bar">
+    <span class="scenario-label">🎯 一键模拟真实网络场景：</span>
+    <button type="button" class="scenario-btn" data-scenario="lan">同局域网 4K@144Hz</button>
+    <button type="button" class="scenario-btn" data-scenario="iroh">无 VPS · Iroh 全自动 P2P</button>
+    <button type="button" class="scenario-btn" data-scenario="stun">无 VPS · 双圆锥 STUN 打洞</button>
+    <button type="button" class="scenario-btn" data-scenario="relay-upgrade">自建 VPS · 先中继后热升级</button>
+    <button type="button" class="scenario-btn" data-scenario="sym-mesh">双端对称 NAT · EasyTier 穿透</button>
+    <button type="button" class="scenario-btn" data-scenario="corp-turn">企业内网封 UDP · TURN/WSS</button>
+  </div>
+
+  <div class="diagram-frame">
+    <svg id="graph" viewBox="0 0 1720 1280" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr-direct" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--direct)"/>
+        </marker>
+        <marker id="arr-relay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--relay)"/>
+        </marker>
+        <marker id="arr-mesh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--mesh)"/>
+        </marker>
+        <marker id="arr-decide" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--decide)"/>
+        </marker>
+      </defs>
+
+      <!-- ==================== 5 层决策泳道 ==================== -->
+      <rect class="zone-bg" x="14" y="14" width="1692" height="148"/>
+      <text class="zone-label" x="36" y="88" text-anchor="middle" transform="rotate(-90 36 88)">① 入口与一级判断</text>
+
+      <rect class="zone-bg" x="14" y="182" width="1692" height="196"/>
+      <text class="zone-label" x="36" y="280" text-anchor="middle" transform="rotate(-90 36 280)">② 二级条件分支</text>
+
+      <rect class="zone-bg" x="14" y="398" width="1692" height="222"/>
+      <text class="zone-label" x="36" y="509" text-anchor="middle" transform="rotate(-90 36 509)">③ 三级穿透与 NAT 判断</text>
+
+      <rect class="zone-bg" x="14" y="640" width="1692" height="456"/>
+      <text class="zone-label" x="36" y="868" text-anchor="middle" transform="rotate(-90 36 868)">④ 12 种最终可达方案</text>
+
+      <rect class="zone-bg" x="14" y="1116" width="1692" height="148"/>
+      <text class="zone-label" x="36" y="1190" text-anchor="middle" transform="rotate(-90 36 1190)">⑤ 统一安全与媒体底座</text>
+
+      <!-- ==================== 连线层 ==================== -->
+      <g id="edges">
+        <!-- 入口 → D1 -->
+        <path class="edge flow-decide" data-flow="decide" data-from="n-entry" data-to="d-lan"
+              d="M 412 88 L 548 88" marker-end="url(#arr-decide)"/>
+        <text class="edge-label" data-flow="decide" data-from="n-entry" data-to="d-lan" x="434" y="78">绕过 Clash TUN</text>
+
+        <!-- D1 (是否局域网/IPv6/UPnP) → 是 → D1b (是否免装Agent Mac) -->
+        <path class="edge flow-direct" data-flow="direct" data-from="d-lan" data-to="d-apple"
+              d="M 556 122 C 470 156, 260 154, 260 202" marker-end="url(#arr-direct)"/>
+        <text class="edge-label" data-flow="direct" data-from="d-lan" data-to="d-apple" x="352" y="156">是：同局域网 / IPv6 / UPnP</text>
+
+        <!-- D1 → 否 → D2 (是否有自建 VPS) -->
+        <path class="edge flow-decide" data-flow="decide" data-from="d-lan" data-to="d-vps"
+              d="M 792 88 C 864 88, 926 140, 926 202" marker-end="url(#arr-decide)"/>
+        <text class="edge-label" data-flow="decide" data-from="d-lan" data-to="d-vps" x="822" y="128">否：跨公网 NAT</text>
+
+        <!-- D1b → 方案 ① LAN QUIC & 方案 ② Apple 原生 -->
+        <path class="edge flow-direct" data-flow="direct" data-from="d-apple" data-to="p-01"
+              d="M 176 312 C 138 352, 138 560, 152 666" marker-end="url(#arr-direct)"/>
+        <text class="edge-label" data-flow="direct" data-from="d-apple" data-to="p-01" x="88" y="492">否：装有 Agent</text>
+
+        <path class="edge flow-direct" data-flow="direct" data-from="d-apple" data-to="p-02"
+              d="M 284 342 C 284 442, 284 748, 250 882" marker-end="url(#arr-direct)"/>
+        <text class="edge-label" data-flow="direct" data-from="d-apple" data-to="p-02" x="220" y="544">是：原生 Mac 5900</text>
+
+        <!-- D2 (是否有自建 VPS) → 无 VPS → D3 (零服务器路线) -->
+        <path class="edge flow-direct" data-flow="direct" data-from="d-vps" data-to="d-zero"
+              d="M 812 280 C 660 280, 560 356, 560 416" marker-end="url(#arr-direct)"/>
+        <text class="edge-label" data-flow="direct" data-from="d-vps" data-to="d-zero" x="626" y="348">无 VPS（零服务器）</text>
+
+        <!-- D2 → 有 VPS → D4 (rd-relay 2s 宽限打洞判断) -->
+        <path class="edge flow-relay" data-flow="relay" data-from="d-vps" data-to="d-relay-punch"
+              d="M 926 352 L 926 416" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="d-vps" data-to="d-relay-punch" x="938" y="388">有 VPS（rd-relay）</text>
+
+        <!-- D2 → 需要稳定组网/企业网 → D5 (Mesh / 轻量穿透判断) -->
+        <path class="edge flow-mesh" data-flow="mesh" data-from="d-vps" data-to="d-mesh"
+              d="M 1040 280 C 1220 280, 1412 330, 1412 416" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="d-vps" data-to="d-mesh" x="1194" y="330">对称 NAT / 组网 / 企业封 UDP</text>
+
+        <!-- D3 (零服务器) → 方案 ③ Iroh 全自动 -->
+        <path class="edge flow-direct" data-flow="direct" data-from="d-zero" data-to="p-03"
+              d="M 484 548 C 446 588, 446 626, 446 666" marker-end="url(#arr-direct)"/>
+        <text class="edge-label" data-flow="direct" data-from="d-zero" data-to="p-03" x="358" y="612">公钥自动拨号（推荐）</text>
+
+        <!-- D3 → 方案 ④ 公共 STUN 打洞 -->
+        <path class="edge flow-direct" data-flow="direct" data-from="d-zero" data-to="p-04"
+              d="M 560 584 L 560 882" marker-end="url(#arr-direct)"/>
+        <text class="edge-label" data-flow="direct" data-from="d-zero" data-to="p-04" x="572" y="612">圆锥 NAT · 手工 STUN</text>
+
+        <!-- D3 → 对称 NAT 回退引导到 D5 -->
+        <path class="edge flow-decide" data-flow="decide" data-from="d-zero" data-to="d-mesh"
+              d="M 674 484 C 760 410, 1180 390, 1300 472" marker-end="url(#arr-decide)"/>
+        <text class="edge-label" data-flow="decide" data-from="d-zero" data-to="d-mesh" x="1038" y="424">双端对称 NAT 自动引导</text>
+
+        <!-- D4 (rd-relay 2s 宽限期) → 方案 ⑤ 2s 命中直连 -->
+        <path class="edge flow-direct" data-flow="direct" data-from="d-relay-punch" data-to="p-05"
+              d="M 852 548 C 786 584, 786 624, 786 666" marker-end="url(#arr-direct)"/>
+        <text class="edge-label" data-flow="direct" data-from="d-relay-punch" data-to="p-05" x="720" y="612">2s 内打洞命中</text>
+
+        <!-- D4 → 方案 ⑥ 先中继秒连 + 后台热升级直连 -->
+        <path class="edge flow-relay" data-flow="relay" data-from="d-relay-punch" data-to="p-06"
+              d="M 926 584 C 926 700, 926 780, 868 882" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="d-relay-punch" data-to="p-06" x="936" y="612">2s 超时 → 先中继后热升</text>
+
+        <!-- D4 → 方案 ⑦ 纯密文 UDP 中继兜底 -->
+        <path class="edge flow-relay" data-flow="relay" data-from="d-relay-punch" data-to="p-07"
+              d="M 998 548 C 1072 586, 1072 626, 1072 666" marker-end="url(#arr-relay)"/>
+        <text class="edge-label" data-flow="relay" data-from="d-relay-punch" data-to="p-07" x="1078" y="612">对称 NAT 纯中继</text>
+
+        <!-- D5 (Mesh / 穿透) → 方案 ⑧ EasyTier & ⑨ Tailscale/ZeroTier -->
+        <path class="edge flow-mesh" data-flow="mesh" data-from="d-mesh" data-to="p-08"
+              d="M 1344 548 C 1272 586, 1244 624, 1244 666" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="d-mesh" data-to="p-08" x="1202" y="612">虚拟组网(首选)</text>
+
+        <path class="edge flow-mesh" data-flow="mesh" data-from="d-mesh" data-to="p-09"
+              d="M 1388 574 C 1368 680, 1278 784, 1184 882" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="d-mesh" data-to="p-09" x="1312" y="852">已有 Tailnet/ZT</text>
+
+        <!-- D5 → D6 (企业封 UDP / 轻量隧道) -->
+        <path class="edge flow-mesh" data-flow="mesh" data-from="d-mesh" data-to="p-10"
+              d="M 1456 566 C 1498 604, 1528 624, 1528 666" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="d-mesh" data-to="p-10" x="1508" y="612">标准 coturn</text>
+
+        <path class="edge flow-mesh" data-flow="mesh" data-from="d-mesh" data-to="p-11"
+              d="M 1482 544 C 1666 588, 1666 780, 1592 882" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="d-mesh" data-to="p-11" x="1596" y="846">无 VPS HTTPS</text>
+
+        <path class="edge flow-mesh" data-flow="mesh" data-from="d-mesh" data-to="p-12"
+              d="M 1412 584 L 1412 882" marker-end="url(#arr-mesh)"/>
+        <text class="edge-label" data-flow="mesh" data-from="d-mesh" data-to="p-12" x="1420" y="846">frp / DERP</text>
+
+        <!-- 全部 12 种方案汇入统一安全媒体底座 -->
+        <path class="edge flow-direct" data-flow="direct" data-from="p-01" data-to="n-base" d="M 182 820 L 182 1136" marker-end="url(#arr-direct)"/>
+        <path class="edge flow-direct" data-flow="direct" data-from="p-02" data-to="n-base" d="M 218 1036 L 218 1136" marker-end="url(#arr-direct)"/>
+        <path class="edge flow-direct" data-flow="direct" data-from="p-03" data-to="n-base" d="M 446 820 L 446 1136" marker-end="url(#arr-direct)"/>
+        <path class="edge flow-direct" data-flow="direct" data-from="p-04" data-to="n-base" d="M 520 1036 L 520 1136" marker-end="url(#arr-direct)"/>
+        <path class="edge flow-direct" data-flow="direct" data-from="p-05" data-to="n-base" d="M 756 820 L 756 1136" marker-end="url(#arr-direct)"/>
+        <path class="edge flow-relay" data-flow="relay" data-from="p-06" data-to="n-base" d="M 832 1036 L 832 1136" marker-end="url(#arr-relay)"/>
+        <path class="edge flow-relay" data-flow="relay" data-from="p-07" data-to="n-base" d="M 1038 820 L 1038 1136" marker-end="url(#arr-relay)"/>
+        <path class="edge flow-mesh" data-flow="mesh" data-from="p-08" data-to="n-base" d="M 1244 820 L 1244 1136" marker-end="url(#arr-mesh)"/>
+        <path class="edge flow-mesh" data-flow="mesh" data-from="p-09" data-to="n-base" d="M 1144 1036 L 1144 1136" marker-end="url(#arr-mesh)"/>
+        <path class="edge flow-mesh" data-flow="mesh" data-from="p-10" data-to="n-base" d="M 1528 820 L 1528 1136" marker-end="url(#arr-mesh)"/>
+        <path class="edge flow-mesh" data-flow="mesh" data-from="p-11" data-to="n-base" d="M 1574 1036 L 1574 1136" marker-end="url(#arr-mesh)"/>
+        <path class="edge flow-mesh" data-flow="mesh" data-from="p-12" data-to="n-base" d="M 1378 1036 L 1378 1136" marker-end="url(#arr-mesh)"/>
+      </g>
+
+      <!-- ==================== 节点层 ==================== -->
+      <g id="nodes">
+        <!-- 泳道 1：入口 + D1 -->
+        <g class="node" id="n-entry" data-tip="<b>连接发起入口 &amp; 前置反劫持</b><br>源码：<code>Lab.tsx</code>、<code>crates/rd-transport/src/relay.rs :: bind_udp_bypassing_tun</code><br>无论从主界面一键连接、9位ID、或 RD Geek Lab 发起连接，公网 UDP 绑定前均自动检测 Clash/Mihomo <code>198.18.0.0/15</code> TUN 网卡并直绑物理网卡 IPv4，防止 NAT 映射被代理劫持。">
+          <rect class="box" x="78" y="34" width="334" height="108"/>
+          <text class="node-tag" x="96" y="56" fill="var(--decide)">ENTRY · ANTI-HIJACK</text>
+          <text class="node-title" x="96" y="80">发起远程连接（智能寻优入口）</text>
+          <text class="node-sub" x="96" y="102">Lab.tsx / 设备卡片 / 9位ID / rd-iroh://</text>
+          <text class="node-sub" x="96" y="122">前置：bind_udp_bypassing_tun 绕开代理</text>
+        </g>
+
+        <g class="node" id="d-lan" data-tip="<b>◆ 决策 D1：是否具备直连可达条件？</b><br>判断依据：同局域网 UDP 广播发现、双端拥有公网 IPv6、或被控端 UPnP IGD 映射成功（1800s 有限租期）。只要命中任意一项，直接跳过中继与打洞，走极速直连。">
+          <polygon class="diamond" points="670,22 792,88 670,154 548,88"/>
+          <text class="diamond-title" x="670" y="80">◆ D1：同局域网 /</text>
+          <text class="diamond-title" x="670" y="98">IPv6 / UPnP？</text>
+          <text class="diamond-sub" x="670" y="116">候选采集直连判断</text>
+        </g>
+
+        <!-- 泳道 2：D1b & D2 -->
+        <g class="node" id="d-apple" data-tip="<b>◆ 决策 D1b：目标是否为免装 Agent 的 Mac？</b><br>源码：<code>crates/rd-apple-screen</code>、<code>commands/lab.rs :: apple_screen</code><br>支持直接探测并连接 macOS 原生屏幕共享（RFB 3.889 / High Performance，默认 5900 端口），无需在 Mac 安装任何被控端。">
+          <polygon class="diamond" points="260,202 384,274 260,346 136,274"/>
+          <text class="diamond-title" x="260" y="266">◆ D1b：目标为</text>
+          <text class="diamond-title" x="260" y="284">免装 Agent Mac？</text>
+          <text class="diamond-sub" x="260" y="302">QUIC vs RFB 5900</text>
+        </g>
+
+        <g class="node" id="d-vps" data-tip="<b>◆ 决策 D2：是否拥有自建 VPS / 私有服务器？</b><br>跨公网 NAT 场景总分叉：<br>· 无 VPS → 走零服务器路线（Iroh 全自动 / 公共 STUN / EasyTier / CF Workers）；<br>· 有 VPS → 走自建 <code>rd-relay</code>（支持 SSH 一键部署 + 防白嫖限时密钥 + 后台热升级直连）。">
+          <polygon class="diamond" points="926,202 1044,278 926,354 808,278"/>
+          <text class="diamond-title" x="926" y="270">◆ D2：是否有</text>
+          <text class="diamond-title" x="926" y="288">自建 VPS 中转？</text>
+          <text class="diamond-sub" x="926" y="306">零服务器 vs 自建中转</text>
+        </g>
+
+        <!-- 泳道 3：D3 / D4 / D5 -->
+        <g class="node" id="d-zero" data-tip="<b>◆ 决策 D3：零服务器路线与 NAT 形态判断</b><br>源码：<code>crates/rd-iroh</code>、<code>commands/lab.rs :: lab_diagnose_nat</code><br>· <b>优先推荐 Iroh</b>：仅需 <code>rd-iroh://</code> 公钥，零手工回执，自动打洞 + 免费中继保底；<br>· <b>纯公共 STUN</b>：双服体检为圆锥型（Cone）可手动交换 <code>rd-p2p://</code> 打洞；双端对称型自动引导至 EasyTier。">
+          <polygon class="diamond" points="560,416 682,500 560,584 438,500"/>
+          <text class="diamond-title" x="560" y="490">◆ D3：零服务器</text>
+          <text class="diamond-title" x="560" y="508">Iroh / STUN NAT？</text>
+          <text class="diamond-sub" x="560" y="526">Cone vs Symmetric</text>
+        </g>
+
+        <g class="node" id="d-relay-punch" data-tip="<b>◆ 决策 D4：自建 rd-relay 2s 宽限期打洞是否命中？</b><br>源码：<code>crates/rd-transport/src/relay.rs :: connect_via_relay_punch</code><br>先经可选 <code>TYPE_DIAL_AUTH</code> HMAC-SHA256 限时鉴权，拿到候选后并发同端口打洞 + 候选直连（2000ms 宽限期）：<br>· 命中 → P2P 直连；<br>· 未命中 → 零开销复用同一 socket 先切中继秒出画面，同时后台每 3s 继续探洞尝试无感热升级！">
+          <polygon class="diamond" points="926,416 1054,500 926,584 798,500"/>
+          <text class="diamond-title" x="926" y="490">◆ D4：rd-relay 2s</text>
+          <text class="diamond-title" x="926" y="508">宽限打洞命中？</text>
+          <text class="diamond-sub" x="926" y="526">HMAC防白嫖 · 后台热升</text>
+        </g>
+
+        <g class="node" id="d-mesh" data-tip="<b>◆ 决策 D5：对称 NAT / 企业封 UDP 兜底选型</b><br>当纯 UDP 打洞不可用（双端对称 NAT、多层 CGNAT、或企业防火墙封锁 UDP）：<br>· 需多机常驻内网 → EasyTier / Tailscale / ZeroTier；<br>· 已有 coturn → 标准 TURN；<br>· 仅开放 443/HTTPS → CF Workers WSS / frp / DERP。">
+          <polygon class="diamond" points="1412,416 1544,500 1412,584 1280,500"/>
+          <text class="diamond-title" x="1412" y="490">◆ D5：对称 NAT /</text>
+          <text class="diamond-title" x="1412" y="508">封 UDP 兜底形态？</text>
+          <text class="diamond-sub" x="1412" y="526">Mesh vs TURN/WSS</text>
+        </g>
+
+        <!-- 泳道 4：12 种最终可达方案（分上下两排，各 6 张卡片） -->
+        <!-- 上排 y=666..820 -->
+        <g class="node" id="p-01" data-tip="<b>可能性 ①：LAN / 公网 IPv6 / UPnP 原生 QUIC 直连</b><br>源码：<code>rd-transport::connect</code>、<code>punch_candidates.rs</code><br>最低延迟（&lt;5ms），无任何中转带宽上限，满血跑 4K@144Hz（≥200Mbps）+ QOI 无损文字瓦片。">
+          <rect class="box" x="76" y="666" width="236" height="154"/>
+          <text class="node-tag" x="92" y="688" fill="var(--direct)">可能性 ① · DIRECT QUIC</text>
+          <text class="node-title" x="92" y="712">LAN / IPv6 / UPnP 直连</text>
+          <text class="node-sub" x="92" y="738">延迟：&lt; 5ms（局域网极限）</text>
+          <text class="node-sub" x="92" y="758">画质：4K@144Hz · ≥200Mbps</text>
+          <text class="node-sub" x="92" y="778">零中转 · 默认主入口</text>
+          <text class="node-sub" x="92" y="798">UPnP 有限租期 1800s</text>
+        </g>
+
+        <g class="node new-cap" id="p-03" data-tip="<b>可能性 ③ [NEW]：Iroh 零服务器全自动 P2P（端到端进桌面）</b><br>源码：<code>crates/rd-iroh/src/lib.rs</code>（<code>spawn_udp_bridge</code> / <code>start_local_udp_proxy</code>）+ <code>lab_iroh_host_open</code> / <code>lab_iroh_connect_ticket</code><br>只需复制对方 <code>rd-iroh://&lt;公钥ID&gt;?p=&lt;配对码&gt;</code>，完全免 VPS、免手工回执码！通过透明 UDP/QUIC 隧道直达 4K@144Hz 完整桌面，内置全球免费公共中继秒连 + 自动打洞热升级直连。">
+          <rect class="box" x="332" y="666" width="256" height="154"/>
+          <text class="node-tag" x="348" y="688" fill="var(--decide)">可能性 ③ [NEW] · IROH 1.5</text>
+          <text class="node-title" x="348" y="712">Iroh 零服务器全自动 P2P</text>
+          <text class="node-sub" x="348" y="738">口令：rd-iroh://&lt;公钥ID&gt;</text>
+          <text class="node-sub" x="348" y="758">免 VPS · 免手工回执 · 直入桌面</text>
+          <text class="node-sub" x="348" y="778">免费中继秒连 → 自动热升直连</text>
+          <text class="node-sub" x="348" y="798">透明 UDP/QUIC 隧道 · 全平台</text>
+        </g>
+
+        <g class="node" id="p-05" data-tip="<b>可能性 ⑤：rd-relay 协调同端口 P2P 直连</b><br>源码：<code>crates/rd-transport/src/relay.rs :: punch_over_dial_sock</code><br>经自建中继 <code>DIAL</code> + <code>PUNCH_NOTIFY</code> 自动交换双方公网映射，2s 宽限期内每 80ms 双向脉冲打通后直接走 <code>DirectUdpSocket</code>，15~35ms 极速直连且不耗 VPS 流量。">
+          <rect class="box" x="634" y="666" width="248" height="154"/>
+          <text class="node-tag" x="650" y="688" fill="var(--direct)">可能性 ⑤ · RELAY PUNCH</text>
+          <text class="node-title" x="650" y="712">rd-relay 协调同端口直连</text>
+          <text class="node-sub" x="650" y="738">9位ID / 指纹自动信令交换</text>
+          <text class="node-sub" x="650" y="758">2s 宽限期 80ms 对称脉冲</text>
+          <text class="node-sub" x="650" y="778">延迟：15~35ms · 零中转流量</text>
+          <text class="node-sub" x="650" y="798">兼容 Port-Restricted NAT</text>
+        </g>
+
+        <g class="node new-cap" id="p-07" data-tip="<b>可能性 ⑦ [NEW]：rd-relay 防白嫖纯密文 UDP 中继</b><br>源码：<code>crates/rd-relay/src/lib.rs</code>（<code>TYPE_DIAL_AUTH = 9</code>）<br>当双端处于严格对称 NAT 无法直连时，走 <code>[u64 tag][QUIC密文]</code> 纯中继兜底；本次新增 <code>--secret</code> / <code>RD_RELAY_SECRET</code> HMAC-SHA256 限时凭证，彻底防止自建 VPS 带宽被扫包白嫖。">
+          <rect class="box" x="904" y="666" width="246" height="154"/>
+          <text class="node-tag" x="920" y="688" fill="var(--relay)">可能性 ⑦ [NEW] · AUTH RELAY</text>
+          <text class="node-title" x="920" y="712">rd-relay 防白嫖纯中继</text>
+          <text class="node-sub" x="920" y="738">DIAL_AUTH HMAC 限时防白嫖</text>
+          <text class="node-sub" x="920" y="758">REG2 Ed25519 防抢注</text>
+          <text class="node-sub" x="920" y="778">仅转发 8B tag 密文 · 永不解密</text>
+          <text class="node-sub" x="920" y="798">对称 NAT 稳定兜底</text>
+        </g>
+
+        <g class="node" id="p-08" data-tip="<b>可能性 ⑧：EasyTier 虚拟组网 Mesh</b><br>源码：<code>apps/rd-agent/src/easytier.rs</code>、<code>switchboard-mod-easytier</code><br>支持一键装内核、免重启热启动组网口令房间、扫描 <code>10.126.x.x</code> 在线成员；自带多跳中继与 KCP/QUIC 抗丢包，是对称 NAT 下最稳的跨网方案。">
+          <rect class="box" x="1172" y="666" width="224" height="154"/>
+          <text class="node-tag" x="1188" y="688" fill="var(--mesh)">可能性 ⑧ · EASYTIER MESH</text>
+          <text class="node-title" x="1188" y="712">EasyTier 虚拟组网</text>
+          <text class="node-sub" x="1188" y="738">虚拟网段：10.126.x.x</text>
+          <text class="node-sub" x="1188" y="758">免重启热建房 · 自动扫成员</text>
+          <text class="node-sub" x="1188" y="778">对称 NAT 100% 稳定穿透</text>
+          <text class="node-sub" x="1188" y="798">支持 TUN / no_tun 转发</text>
+        </g>
+
+        <g class="node new-cap" id="p-10" data-tip="<b>可能性 ⑩ [NEW]：标准 TURN (coturn · UDP &amp; TCP 443)</b><br>源码：<code>crates/rd-transport/src/turn.rs</code>（<code>probe_turn_on_stream</code> + <code>TurnUdpSocket</code>）<br>纯 Rust 实现 RFC 5766 UDP/TCP Allocate + 401 长期凭证 HMAC-SHA1 + Send/Data Indication，支持 <code>turn:user:pass@host:3478</code> 与 <code>?transport=tcp</code> / <code>turns:5349</code> 穿透企业封 UDP。">
+          <rect class="box" x="1418" y="666" width="262" height="154"/>
+          <text class="node-tag" x="1434" y="688" fill="var(--decide)">可能性 ⑩ [NEW] · RFC 5766 TURN</text>
+          <text class="node-title" x="1434" y="712">标准 TURN (coturn) 穿透</text>
+          <text class="node-sub" x="1434" y="738">支持 UDP &amp; TCP/TLS 443 穿透</text>
+          <text class="node-sub" x="1434" y="758">自动 401 HMAC-SHA1 长期鉴权</text>
+          <text class="node-sub" x="1434" y="778">TurnUdpSocket 承载原生 QUIC</text>
+          <text class="node-sub" x="1434" y="798">直接复用现成 coturn 设施</text>
+        </g>
+
+        <!-- 下排 y=882..1036 -->
+        <g class="node" id="p-02" data-tip="<b>可能性 ②：Apple 原生屏幕共享（免装 Agent）</b><br>源码：<code>crates/rd-apple-screen</code><br>兼容 macOS 原生 RFB 3.889 与 Apple High Performance 模式，只要 Mac 开启系统设置「屏幕共享」，即可免装客户端直连 5900 端口。">
+          <rect class="box" x="108" y="882" width="244" height="154"/>
+          <text class="node-tag" x="124" y="904" fill="var(--direct)">可能性 ② · APPLE RFB</text>
+          <text class="node-title" x="124" y="928">Apple 原生屏幕共享</text>
+          <text class="node-sub" x="124" y="954">协议：RFB 3.889 (:5900)</text>
+          <text class="node-sub" x="124" y="974">Mac 端免装 rd-agent</text>
+          <text class="node-sub" x="124" y="994">支持 High Performance 模式</text>
+          <text class="node-sub" x="124" y="1014">crates/rd-apple-screen</text>
+        </g>
+
+        <g class="node" id="p-04" data-tip="<b>可能性 ④：公共 STUN 零服务器双向打洞</b><br>源码：<code>commands/lab.rs :: lab_p2p_host_open / lab_p2p_connect_token</code><br>无需自建中继；被控端借 <code>stun.miwifi.com:3478</code> 等公共 STUN 开洞并每 10s 保活，生成 <code>rd-p2p://</code>；遇防火墙拦截时交换 <code>rd-punch://</code> 回执，60s 双向脉冲后同端口单次 QUIC 握手。">
+          <rect class="box" x="392" y="882" width="268" height="154"/>
+          <text class="node-tag" x="408" y="904" fill="var(--direct)">可能性 ④ · PUBLIC STUN</text>
+          <text class="node-title" x="408" y="928">公共 STUN 双向打洞</text>
+          <text class="node-sub" x="408" y="954">rd-p2p:// + rd-punch:// 回执</text>
+          <text class="node-sub" x="408" y="974">10s STUN 保活 · 60s 脉冲开洞</text>
+          <text class="node-sub" x="408" y="994">适用：双端圆锥型 NAT (Cone)</text>
+          <text class="node-sub" x="408" y="1014">零服务器 · 零中转成本</text>
+        </g>
+
+        <g class="node new-cap" id="p-06" data-tip="<b>可能性 ⑥ [NEW]：先中继秒连 → 后台无感热升级直连</b><br>源码：<code>crates/rd-transport/src/relay.rs :: RelayUdpSocket::new_with_upgrade</code><br>借鉴 Tailscale DISCO 思路：2s 宽限期未通时零开销复用同一 socket 先通过中继秒出画面；后台每 3s 继续向对端候选发 <code>RDPUNCH1</code>，一旦双向洞口贯通，<code>RelayUdpSocket</code> 直接把收发切到裸 UDP 直连，<b>上层 QUIC 零断线、画面不黑屏</b>！">
+          <rect class="box" x="700" y="882" width="290" height="154"/>
+          <text class="node-tag" x="716" y="904" fill="var(--decide)">可能性 ⑥ [NEW] · HOT UPGRADE</text>
+          <text class="node-title" x="716" y="928">先中继秒连 → 后台热升级直连</text>
+          <text class="node-sub" x="716" y="954">复用 DIAL sock 先出画面零等待</text>
+          <text class="node-sub" x="716" y="974">后台 3s 低频探洞 (最多 20 轮)</text>
+          <text class="node-sub" x="716" y="994">打通瞬间零断线切裸 UDP 直发</text>
+          <text class="node-sub" x="716" y="1014">RTT 从 ~300ms 自动降至 ~20ms</text>
+        </g>
+
+        <g class="node" id="p-09" data-tip="<b>可能性 ⑨：Tailscale / ZeroTier 虚拟网段直连</b><br>源码：<code>lab/schemes.ts :: buildSmartStarterPlans</code><br>自动识别 <code>100.x</code>（Tailscale）与 <code>10.147.x / 172.22.x</code>（ZeroTier）虚拟 IP，直接在其虚拟网卡上发起原生 QUIC 串流。">
+          <rect class="box" x="1030" y="882" width="234" height="154"/>
+          <text class="node-tag" x="1046" y="904" fill="var(--mesh)">可能性 ⑨ · TAILNET / ZT</text>
+          <text class="node-title" x="1046" y="928">Tailscale / ZeroTier</text>
+          <text class="node-sub" x="1046" y="954">Tailscale：100.x 自动识别</text>
+          <text class="node-sub" x="1046" y="974">ZeroTier：10.147.x 虚拟二层</text>
+          <text class="node-sub" x="1046" y="994">复用已有 WireGuard/SDN 网络</text>
+          <text class="node-sub" x="1046" y="1014">业务层零 NAT 感知</text>
+        </g>
+
+        <g class="node" id="p-12" data-tip="<b>可能性 ⑫：frp 端口映射 / DERP 中继</b><br>源码：<code>switchboard/deploy/relay-frp</code>、<code>deploy/derper</code><br>支持通过自建 frps（默认 7000 端口）映射公网入口，或接入自建/公共 Tailscale DERP HTTPS 中继节点。">
+          <rect class="box" x="1296" y="882" width="184" height="154"/>
+          <text class="node-tag" x="1310" y="904" fill="var(--mesh)">可能性 ⑫ · FRP / DERP</text>
+          <text class="node-title" x="1310" y="928">frp / DERP 中继</text>
+          <text class="node-sub" x="1310" y="954">frp 端口映射 (:7000)</text>
+          <text class="node-sub" x="1310" y="974">DERP HTTPS (:443)</text>
+          <text class="node-sub" x="1310" y="994">附带一键部署脚本</text>
+          <text class="node-sub" x="1310" y="1014">兼容既有隧道架构</text>
+        </g>
+
+        <g class="node" id="p-11" data-tip="<b>可能性 ⑪：Cloudflare Workers WSS 免费中继</b><br>源码：<code>crates/rd-transport/src/relay_ws.rs</code>、<code>deploy/rd-relay/cloudflare</code><br>将原生 QUIC 密文装进 WebSocket 二进制帧（<code>/agent?th=</code> 与 <code>/c/&lt;tag16hex&gt;</code>），纯 HTTPS 443 穿透一切 UDP 封锁，免费额度零 VPS 成本。">
+          <rect class="box" x="1502" y="882" width="182" height="154"/>
+          <text class="node-tag" x="1516" y="904" fill="var(--mesh)">可能性 ⑪ · CF WSS</text>
+          <text class="node-title" x="1516" y="928">CF Workers WSS</text>
+          <text class="node-sub" x="1516" y="954">QUIC-over-WebSocket</text>
+          <text class="node-sub" x="1516" y="974">纯 HTTPS 443 穿透</text>
+          <text class="node-sub" x="1516" y="994">无 VPS 免费兜底</text>
+          <text class="node-sub" x="1516" y="1014">中继同样永不解密</text>
+        </g>
+
+        <!-- 泳道 5：统一安全与媒体底座 -->
+        <g class="node" id="n-base" data-tip="<b>全路径统一端到端安全与 4K@144Hz 媒体底座</b><br>源码：<code>crates/rd-security</code>、<code>crates/rd-transport</code>、<code>crates/rd-encode</code><br>12 条路径（除 Apple 原生 RFB 外）全部运行在同一套原生 QUIC（MTU=1200 防分片）与安全基线之上：双向 32B 证书指纹钉扎 + 6 位 SPAKE2 一次性配对 + 4K@144Hz 视频流 + QOI 无损文字瓦片 + 弱网自动 RS-FEC Datagram + 原生 PTY 终端。">
+          <rect class="box" x="76" y="1136" width="1608" height="106"/>
+          <text class="node-tag" x="98" y="1160" fill="var(--relay)">UNIFIED E2E SECURITY &amp; MEDIA FOUNDATION · 12 条路径最终统一收口</text>
+          <text class="node-title" x="98" y="1188">双向 32B 指纹钉扎 · 6 位 SPAKE2 一次性配对 · 原生 QUIC 端到端加密（中继/TURN/Iroh/WSS 均不可见明文）</text>
+          <text class="node-sub" x="98" y="1216">默认直达完整桌面（4K@144Hz · QOI 文字无损 · 全屏键鼠直注）｜ 弱网自动启用 RS-FEC Datagram ｜ 一键切单窗口 / 原生 PTY 终端</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="foot">
+    <div class="card">
+      <h3><span class="badge b-new">本次新增 1</span>Iroh 零服务器全自动 P2P（可能性 ③）</h3>
+      <ul>
+        <li>新增全平台 crate <code>crates/rd-iroh</code>（基于 <code>iroh 1.5</code> + <code>tls-ring</code>），接入实验室 <code>iroh</code> 模式与真实双向流探针。</li>
+        <li>彻底消除原零服务器 STUN 需要手工互传 <code>rd-p2p://</code> + <code>rd-punch://</code> 的割裂体验：分享 <code>rd-iroh://&lt;公钥ID&gt;</code> 即可免费中继秒连 + 自动打洞热升级。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="badge b-relay">本次新增 2</span>rd-relay 后台热升级 + 防白嫖（可能性 ⑥⑦）</h3>
+      <ul>
+        <li><code>RelayUdpSocket::new_with_upgrade</code>：宽限期未打通时先经中继秒出画面，后台每 <code>3s</code> 继续探洞，打通后零断线切裸 UDP 直连。</li>
+        <li><code>rd-relay</code> 支持 <code>--secret</code> / <code>RD_RELAY_SECRET</code>，启用 <code>TYPE_DIAL_AUTH(9)</code> HMAC-SHA256 限时凭证（300s 有效 + 30s 时钟偏差），杜绝 VPS 带宽被白嫖。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="badge b-mesh">本次新增 3</span>标准 RFC 5766 TURN / coturn（可能性 ⑩）</h3>
+      <ul>
+        <li>新增纯 Rust 零重型依赖模块 <code>crates/rd-transport/src/turn.rs</code>，实现 <code>Allocate</code> + 401 长期凭证 HMAC-SHA1 挑战 + <code>TurnUdpSocket</code>。</li>
+        <li>已接入实验室节点池与 <code>lab_probe_node("turn", ...)</code>，可直接复用现有 <code>coturn</code> 基础设施穿透严苛企业网。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="badge b-direct">全景汇总</span>12 种可能性速查</h3>
+      <ul>
+        <li><b>直连极速（2种）</b>：① LAN/IPv6/UPnP QUIC · ② Apple 原生 RFB 5900</li>
+        <li><b>零服务器 P2P（2种）</b>：③ Iroh 全自动 · ④ 公共 STUN 打洞</li>
+        <li><b>自建 VPS 体系（3种）</b>：⑤ 2s 协调直连 · ⑥ 先中继后热升级 · ⑦ 防白嫖纯中继</li>
+        <li><b>组网与隧道兜底（5种）</b>：⑧ EasyTier · ⑨ Tailscale/ZeroTier · ⑩ 标准 TURN · ⑪ CF Workers WSS · ⑫ frp/DERP</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+(function () {
+  const svg = document.getElementById("graph");
+  const tooltip = document.getElementById("tooltip");
+  const nodes = Array.from(svg.querySelectorAll(".node"));
+  const edges = Array.from(svg.querySelectorAll(".edge"));
+  const edgeLabels = Array.from(svg.querySelectorAll(".edge-label"));
+  const legends = Array.from(document.querySelectorAll(".legend"));
+  const scenarioBtns = Array.from(document.querySelectorAll(".scenario-btn"));
+  const btnReset = document.getElementById("btn-reset-zoom");
+
+  const flowVisible = { direct: true, relay: true, mesh: true, decide: true };
+  let activeScenario = null;
+
+  // 预设真实网络场景决策路径
+  const SCENARIOS = {
+    lan: ["n-entry", "d-lan", "d-apple", "p-01", "n-base"],
+    iroh: ["n-entry", "d-lan", "d-vps", "d-zero", "p-03", "n-base"],
+    stun: ["n-entry", "d-lan", "d-vps", "d-zero", "p-04", "n-base"],
+    "relay-upgrade": ["n-entry", "d-lan", "d-vps", "d-relay-punch", "p-06", "n-base"],
+    "sym-mesh": ["n-entry", "d-lan", "d-vps", "d-zero", "d-mesh", "p-08", "n-base"],
+    "corp-turn": ["n-entry", "d-lan", "d-vps", "d-mesh", "p-10", "p-11", "n-base"],
+  };
+
+  function clearHighlight() {
+    nodes.forEach((n) => n.classList.remove("dim", "lit"));
+    edges.forEach((e) => e.classList.remove("dim", "lit"));
+    edgeLabels.forEach((l) => l.classList.remove("dim", "lit"));
+  }
+
+  function highlightPath(nodeIdList) {
+    const nodeSet = new Set(nodeIdList);
+    nodes.forEach((n) => {
+      n.classList.toggle("lit", nodeSet.has(n.id));
+      n.classList.toggle("dim", !nodeSet.has(n.id));
+    });
+    edges.forEach((e) => {
+      const hit = nodeSet.has(e.getAttribute("data-from")) && nodeSet.has(e.getAttribute("data-to"));
+      e.classList.toggle("lit", hit);
+      e.classList.toggle("dim", !hit);
+    });
+    edgeLabels.forEach((l) => {
+      const hit = nodeSet.has(l.getAttribute("data-from")) && nodeSet.has(l.getAttribute("data-to"));
+      l.classList.toggle("lit", hit);
+      l.classList.toggle("dim", !hit);
+    });
+  }
+
+  // 1. 节点 hover 高亮相邻链路 + Tooltip
+  nodes.forEach((node) => {
+    node.addEventListener("mouseenter", () => {
+      const id = node.id;
+      const connectedNodes = new Set([id]);
+      const connectedEdges = new Set();
+
+      edges.forEach((e, idx) => {
+        const from = e.getAttribute("data-from");
+        const to = e.getAttribute("data-to");
+        if (from === id || to === id) {
+          connectedEdges.add(idx);
+          if (from) connectedNodes.add(from);
+          if (to) connectedNodes.add(to);
+        }
+      });
+
+      nodes.forEach((n) => {
+        n.classList.toggle("lit", connectedNodes.has(n.id));
+        n.classList.toggle("dim", !connectedNodes.has(n.id));
+      });
+      edges.forEach((e, idx) => {
+        e.classList.toggle("lit", connectedEdges.has(idx));
+        e.classList.toggle("dim", !connectedEdges.has(idx));
+      });
+      edgeLabels.forEach((l) => {
+        const hit = l.getAttribute("data-from") === id || l.getAttribute("data-to") === id;
+        l.classList.toggle("lit", hit);
+        l.classList.toggle("dim", !hit);
+      });
+
+      const tipHtml = node.getAttribute("data-tip");
+      if (tipHtml) {
+        tooltip.innerHTML = tipHtml;
+        tooltip.style.display = "block";
+      }
+    });
+
+    node.addEventListener("mousemove", (ev) => {
+      if (tooltip.style.display !== "block") return;
+      const pad = 16;
+      const tw = tooltip.offsetWidth || 350;
+      const th = tooltip.offsetHeight || 130;
+      let left = ev.clientX + pad;
+      let top = ev.clientY + pad;
+      if (left + tw > window.innerWidth - 12) left = ev.clientX - tw - pad;
+      if (top + th > window.innerHeight - 12) top = ev.clientY - th - pad;
+      tooltip.style.left = Math.max(8, left) + "px";
+      tooltip.style.top = Math.max(8, top) + "px";
+    });
+
+    node.addEventListener("mouseleave", () => {
+      tooltip.style.display = "none";
+      if (activeScenario && SCENARIOS[activeScenario]) {
+        highlightPath(SCENARIOS[activeScenario]);
+      } else {
+        clearHighlight();
+      }
+    });
+  });
+
+  // 2. 场景模拟器按钮
+  scenarioBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-scenario");
+      if (activeScenario === key) {
+        activeScenario = null;
+        btn.classList.remove("active");
+        clearHighlight();
+        return;
+      }
+      activeScenario = key;
+      scenarioBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      if (key && SCENARIOS[key]) {
+        highlightPath(SCENARIOS[key]);
+      }
+    });
+  });
+
+  // 3. 图例点击过滤（inline style.opacity）
+  legends.forEach((leg) => {
+    leg.addEventListener("click", () => {
+      const flow = leg.getAttribute("data-flow");
+      if (!flow || !(flow in flowVisible)) return;
+      flowVisible[flow] = !flowVisible[flow];
+      leg.classList.toggle("off", !flowVisible[flow]);
+      const targetOpacity = flowVisible[flow] ? "1" : "0.06";
+      edges.forEach((e) => {
+        if (e.getAttribute("data-flow") === flow) e.style.opacity = targetOpacity;
+      });
+      edgeLabels.forEach((l) => {
+        if (l.getAttribute("data-flow") === flow) l.style.opacity = targetOpacity;
+      });
+    });
+  });
+
+  // 4. Ctrl + 滚轮缩放 + 重置
+  const INITIAL_VB = { x: 0, y: 0, w: 1720, h: 1280 };
+  let vb = { ...INITIAL_VB };
+  function applyViewBox() {
+    svg.setAttribute("viewBox", `${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`);
+  }
+
+  svg.addEventListener("wheel", (ev) => {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const mx = (ev.clientX - rect.left) / rect.width;
+    const my = (ev.clientY - rect.top) / rect.height;
+    const factor = ev.deltaY > 0 ? 1.12 : 0.89;
+    const newW = Math.min(INITIAL_VB.w * 1.6, Math.max(540, vb.w * factor));
+    const newH = (newW / INITIAL_VB.w) * INITIAL_VB.h;
+    vb.x += (vb.w - newW) * mx;
+    vb.y += (vb.h - newH) * my;
+    vb.w = newW;
+    vb.h = newH;
+    applyViewBox();
+  }, { passive: false });
+
+  btnReset.addEventListener("click", () => {
+    vb = { ...INITIAL_VB };
+    applyViewBox();
+    activeScenario = null;
+    scenarioBtns.forEach((b) => b.classList.remove("active"));
+    clearHighlight();
+  });
+})();
+</script>
+</body>
+</html>

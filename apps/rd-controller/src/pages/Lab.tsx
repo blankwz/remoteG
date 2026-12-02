@@ -16,6 +16,8 @@ import {
   labDiagnoseNat,
   labExportDiagnosticLog,
   labFetchPublicNodes,
+  labIrohConnectTicket,
+  labIrohHostOpen,
   labP2pCheckStatus,
   labP2pConnectToken,
   labP2pHostOpen,
@@ -23,6 +25,7 @@ import {
   labProbeNode,
   labProbeTargetPlan,
   labScanMeshPeers,
+  type IrohHostOpenDto,
   type MeshPeerItemDto,
   type NatDiagnosisDto,
   type P2pHostOpenDto,
@@ -97,11 +100,13 @@ const DESKTOP_PRIMARY_ID = "18446462598732840960";
 const ALL_MODES: readonly RemotePlanMode[] = [
   "direct",
   "apple_screen",
+  "iroh",
   "punch",
   "relay",
   "easytier",
   "tailscale",
   "zerotier",
+  "turn",
   "cf_worker",
   "frp",
   "derp",
@@ -360,6 +365,8 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
   const [natResult, setNatResult] = useState<NatDiagnosisDto | null>(null);
   const [p2pHostBusy, setP2pHostBusy] = useState(false);
   const [p2pHostInfo, setP2pHostInfo] = useState<P2pHostOpenDto | null>(null);
+  const [irohHostBusy, setIrohHostBusy] = useState(false);
+  const [irohHostInfo, setIrohHostInfo] = useState<IrohHostOpenDto | null>(null);
   const [p2pReceiptInput, setP2pReceiptInput] = useState("");
   const [p2pPunchingPeer, setP2pPunchingPeer] = useState(false);
   const [p2pTokenInput, setP2pTokenInput] = useState("");
@@ -1206,15 +1213,37 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
     }
   }, [p2pReceiptInput, pushLog, showToast]);
 
-  // ── 场景 2：控制端粘贴 rd-p2p:// 连接码发起打洞直连 ──
+  // ── 场景 2：被控端一键生成 Iroh 全自动口令（免 VPS、免回执码） ──
+  const handleGenerateIrohTicket = useCallback(async () => {
+    setIrohHostBusy(true);
+    try {
+      const info = await labIrohHostOpen();
+      setIrohHostInfo(info);
+      await copyTextSafe(info.ticket);
+      pushLog("ok", `Iroh 全自动 P2P 已就绪（节点 ${info.nodeId.slice(0, 12)}… · 配对码 ${info.pairCode}），已自动复制口令`);
+      showToast("已复制 rd-iroh:// 全自动口令，发给控制端粘贴即可一步进桌面！");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      pushLog("warn", `开启 Iroh 全自动 P2P 失败：${msg}`);
+      showToast(msg);
+    } finally {
+      setIrohHostBusy(false);
+    }
+  }, [pushLog, showToast]);
+
+  // ── 场景 2：控制端粘贴 rd-iroh:// 或 rd-p2p:// 连接码发起直连 ──
   const handleConnectByP2pToken = useCallback(async () => {
-    if (!p2pTokenInput.trim()) {
-      showToast("请粘贴被控端生成的 rd-p2p:// 打洞连接码");
+    const raw = p2pTokenInput.trim();
+    if (!raw) {
+      showToast("请粘贴被控端生成的 rd-iroh:// 或 rd-p2p:// 连接码");
       return;
     }
     setP2pCtrlBusy(true);
     try {
-      const res = await labP2pConnectToken(p2pTokenInput.trim(), undefined, selectedStunAddr);
+      const isIroh = raw.toLowerCase().startsWith("rd-iroh://");
+      const res = isIroh
+        ? await labIrohConnectTicket(raw)
+        : await labP2pConnectToken(raw, undefined, selectedStunAddr);
       if (res.ok && res.device) {
         setP2pReverseCode(null);
         setP2pLiveStatus(null);
@@ -2957,7 +2986,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                     {p2pRole === "ctrl" ? (
                       <div className={styles.cleanFormBlock}>
                         <span className={styles.fieldCaption}>
-                          让对方点「让别人连我 → 生成打洞码」，把发来的 <code>rd-p2p://...</code> 粘贴到下面：
+                          粘贴对方发来的 <code>rd-iroh://...</code>（全自动免回执，推荐）或 <code>rd-p2p://...</code> 连接码：
                         </span>
                         <div className={styles.planFormRow}>
                           <input
@@ -2970,7 +2999,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                                 void handleConnectByP2pToken();
                               }
                             }}
-                            placeholder="粘贴对方发来的 rd-p2p://... 打洞连接码"
+                            placeholder="粘贴 rd-iroh://... 或 rd-p2p://... 连接码"
                             aria-label="粘贴对方 STUN 打洞连接码"
                           />
                           <button
@@ -3032,12 +3061,41 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                           <button
                             type="button"
                             className={`${styles.btn} ${styles.btnPrimary}`}
+                            disabled={irohHostBusy}
+                            onClick={() => void handleGenerateIrohTicket()}
+                          >
+                            {irohHostBusy ? "正在启动 Iroh 全自动节点…" : "生成 Iroh 全自动口令（推荐 · 免回执）"}
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.btn}
                             disabled={p2pHostBusy}
                             onClick={() => void handleGenerateP2pHostCode()}
                           >
                             {p2pHostBusy ? "正在开启公网洞口…" : "生成本机 STUN 打洞连接码"}
                           </button>
                         </div>
+
+                        {irohHostInfo && (
+                          <div className={styles.tokenBox}>
+                            <div className={styles.planFormRow}>
+                              <span className={styles.planAddrText}>
+                                Iroh 节点：{irohHostInfo.nodeId.slice(0, 14)}… · 配对码：{irohHostInfo.pairCode}（免回执码）
+                              </span>
+                              <button
+                                type="button"
+                                className={styles.btn}
+                                onClick={() => {
+                                  void copyTextSafe(irohHostInfo.ticket);
+                                  showToast("Iroh 口令已复制，发给控制端粘贴即可一步直达桌面");
+                                }}
+                              >
+                                复制 Iroh 口令
+                              </button>
+                            </div>
+                            <code className={styles.tokenCode}>{irohHostInfo.ticket}</code>
+                          </div>
+                        )}
 
                         {p2pHostInfo && (
                           <div className={styles.tokenBox}>

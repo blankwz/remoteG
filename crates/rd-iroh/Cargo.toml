@@ -1,0 +1,12 @@
+[package]
+name = "rd-iroh"
+version.workspace = true
+edition.workspace = true
+description = "Zero-server automatic P2P QUIC transport via Iroh (public-key dialing + auto hole-punch + relay upgrade)"
+
+[dependencies]
+anyhow = { workspace = true }
+iroh = { version = "1.5", default-features = false, features = ["tls-ring", "portmapper"] }
+serde = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }

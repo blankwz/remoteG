@@ -54,6 +54,9 @@ pub struct SshDeployRequest {
     /// docker 模式下的域名（仅 mode="docker" 时使用）。
     #[serde(default)]
     pub domain: String,
+    /// 可选防白嫖共享密钥（UDP 模式留空时自动生成 24 位高熵密钥并写入远端 systemd）。
+    #[serde(default)]
+    pub relay_secret: String,
 }
 
 fn default_ssh_port() -> u16 {
@@ -74,6 +77,7 @@ fn default_mode() -> String {
 pub struct SshDeployResult {
     pub ok: bool,
     pub relay_addr: String,
+    pub relay_secret: String,
     pub summary: String,
     pub log: String,
 }
@@ -418,8 +422,14 @@ fn diagnose_ssh_error(stderr: &str) -> String {
     }
 }
 
-/// 生成远端 Linux 自动安装脚本（无交互、幂等、systemd 守护 + 防火墙放行；自动编译兜底）。
-fn build_remote_script(relay_port: u16, mode: &str, domain: &str, embed_source: bool) -> String {
+/// 生成远端 Linux 自动安装脚本（无交互、幂等、systemd 守护 + 防火墙放行；自动编译兜底 + 自动开启防白嫖密钥）。
+fn build_remote_script(
+    relay_port: u16,
+    mode: &str,
+    domain: &str,
+    embed_source: bool,
+    relay_secret: &str,
+) -> String {
     let script = if mode == "easytier" {
         format!(
             r#"#!/usr/bin/env bash
@@ -628,6 +638,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+Environment="RD_RELAY_SECRET={relay_secret}"
 ExecStart=/opt/rd-relay/rd-relay 0.0.0.0:${{RELAY_PORT}}
 Restart=always
 RestartSec=2
@@ -788,6 +799,7 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
             return Ok(SshDeployResult {
                 ok: false,
                 relay_addr: String::new(),
+                relay_secret: String::new(),
                 summary: msg,
                 log,
             });
@@ -867,6 +879,7 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         return Ok(SshDeployResult {
             ok: false,
             relay_addr: String::new(),
+            relay_secret: String::new(),
             summary: diagnose_ssh_error(&last_stderr),
             log,
         });
@@ -918,8 +931,33 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         }
     }
 
-    // 5. 通过 stdin 推送并执行远端安装脚本（无预编译产物时自动携带内嵌 rd-relay 源码编译）
-    let script = build_remote_script(relay_port, mode, &domain, !uploaded_prebuilt);
+    // 5. 生成/规范防白嫖密钥（仅允许安全 ASCII 字符，防 shell 注入）并推送远端安装脚本
+    let effective_secret: String = if mode == "udp" {
+        let user_sec: String = req
+            .relay_secret
+            .trim()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+            .take(64)
+            .collect();
+        if user_sec.is_empty() {
+            uuid::Uuid::new_v4().simple().to_string()[..24].to_string()
+        } else {
+            user_sec
+        }
+    } else {
+        String::new()
+    };
+    if !effective_secret.is_empty() {
+        log.push_str("[✓] 已自动启用 HMAC-SHA256 防白嫖限时鉴权（RD_RELAY_SECRET 已写入远端 systemd）\n");
+    }
+    let script = build_remote_script(
+        relay_port,
+        mode,
+        &domain,
+        !uploaded_prebuilt,
+        &effective_secret,
+    );
     let mut run_args = ssh_base_args(port, key_ref, chosen_bind.as_deref());
     run_args.push(target.clone());
     run_args.push("bash -s".into());
@@ -1009,6 +1047,7 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         Ok(SshDeployResult {
             ok: true,
             relay_addr,
+            relay_secret: effective_secret,
             summary,
             log,
         })
@@ -1016,6 +1055,7 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         Ok(SshDeployResult {
             ok: false,
             relay_addr: String::new(),
+            relay_secret: String::new(),
             summary: format!(
                 "远端部署未完成（退出码 {:?}），请查看下方日志排查。",
                 out.status.code()

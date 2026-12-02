@@ -31,14 +31,14 @@ export const SCHEME_FAMILIES: readonly SchemeFamilyMeta[] = [
   {
     id: "p2p",
     title: "P2P 打洞",
-    subtitle: "STUN / NAT 穿透直连",
-    modes: ["punch"],
+    subtitle: "Iroh 全自动 P2P / STUN 穿透",
+    modes: ["iroh", "punch"],
     autoCapable: true,
   },
   {
     id: "relay",
     title: "自建中转",
-    subtitle: "rd-relay · 9位ID · SSH一键建",
+    subtitle: "rd-relay · 9位ID · 后台热升级 · 防白嫖",
     modes: ["relay"],
     autoCapable: true,
   },
@@ -52,8 +52,8 @@ export const SCHEME_FAMILIES: readonly SchemeFamilyMeta[] = [
   {
     id: "tunnel",
     title: "轻量/无服务器",
-    subtitle: "CF Workers / frp / DERP",
-    modes: ["cf_worker", "frp", "derp"],
+    subtitle: "TURN(coturn) / CF Workers / frp / DERP",
+    modes: ["turn", "cf_worker", "frp", "derp"],
     autoCapable: true,
   },
 ] as const;
@@ -89,10 +89,18 @@ export const MODE_META: Record<RemotePlanMode, ModeMeta> = {
     mode: "punch",
     family: "p2p",
     label: "STUN / P2P 打洞",
-    shortLabel: "P2P 打洞",
+    shortLabel: "STUN 打洞",
     needsRelayAddr: true,
     placeholder: "STUN 地址（如 stun.chat.bilibili.com:3478）",
     poolKind: "stun",
+  },
+  iroh: {
+    mode: "iroh",
+    family: "p2p",
+    label: "Iroh 零服务器全自动 P2P (公钥拨号 + 自动热升级)",
+    shortLabel: "Iroh P2P",
+    needsRelayAddr: false,
+    placeholder: "对方 Iroh 口令（如 rd-iroh://<64位公钥ID>）",
   },
   relay: {
     mode: "relay",
@@ -127,6 +135,15 @@ export const MODE_META: Record<RemotePlanMode, ModeMeta> = {
     shortLabel: "ZeroTier",
     needsRelayAddr: false,
     placeholder: "对方 ZeroTier 虚拟 IP（如 10.147.17.25）",
+  },
+  turn: {
+    mode: "turn",
+    family: "tunnel",
+    label: "标准 TURN 中继 (coturn · RFC 5766)",
+    shortLabel: "TURN(coturn)",
+    needsRelayAddr: true,
+    placeholder: "TURN URI（如 turn:user:pass@turn.example.com:3478）",
+    poolKind: "turn",
   },
   cf_worker: {
     mode: "cf_worker",
@@ -174,6 +191,9 @@ export function inferNodeKind(node: Pick<RelayNodeItem, "kind" | "addr" | "name"
   if (node.kind) return node.kind;
   const a = node.addr.toLowerCase();
   const n = node.name.toLowerCase();
+  if (a.startsWith("turn:") || a.startsWith("turns:") || a.includes("coturn") || n.includes("turn") || a.endsWith(":5349")) {
+    return "turn";
+  }
   if (a.includes("stun") || n.includes("stun") || a.endsWith(":3478") || a.endsWith(":19302")) {
     return "stun";
   }

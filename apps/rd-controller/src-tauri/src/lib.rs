@@ -229,6 +229,8 @@ pub fn run() {
             commands::lab::lab_p2p_host_punch_peer,
             commands::lab::lab_p2p_connect_token,
             commands::lab::lab_p2p_check_status,
+            commands::lab::lab_iroh_host_open,
+            commands::lab::lab_iroh_connect_ticket,
             commands::lab::lab_export_diagnostic_log,
             commands::lab::lab_scan_mesh_peers,
             commands::speedtest::lab_run_route_speedtest,

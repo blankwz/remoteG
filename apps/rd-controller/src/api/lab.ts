@@ -184,10 +184,12 @@ export type RemotePlanMode =
   | "direct"
   | "apple_screen"
   | "punch"
+  | "iroh"
   | "relay"
   | "easytier"
   | "tailscale"
   | "zerotier"
+  | "turn"
   | "cf_worker"
   | "frp"
   | "derp";
@@ -254,7 +256,7 @@ export function labDeleteProfile(id: string): Promise<LabProfile[]> {
   return call("lab_delete_profile", { id });
 }
 
-export type PoolNodeKind = "stun" | "easytier" | "relay" | "cf_worker" | "frp" | "derp";
+export type PoolNodeKind = "stun" | "turn" | "easytier" | "relay" | "cf_worker" | "frp" | "derp";
 
 export interface PublicNodeItemDto {
   name: string;
@@ -386,6 +388,28 @@ export function labP2pConnectToken(
 
 export function labP2pCheckStatus(): Promise<P2pPunchStatusDto> {
   return call("lab_p2p_check_status", {});
+}
+
+export interface IrohHostOpenDto {
+  ok: boolean;
+  ticket: string;
+  nodeId: string;
+  pairCode: string;
+  advice: string;
+}
+
+export function labIrohHostOpen(): Promise<IrohHostOpenDto> {
+  return call("lab_iroh_host_open", {});
+}
+
+export function labIrohConnectTicket(
+  ticket: string,
+  code?: string,
+): Promise<P2pConnectResultDto> {
+  return call("lab_iroh_connect_ticket", {
+    ticket,
+    code: code?.trim() || null,
+  });
 }
 
 export function labExportDiagnosticLog(): Promise<string> {
