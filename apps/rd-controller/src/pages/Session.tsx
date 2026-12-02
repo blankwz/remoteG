@@ -1188,6 +1188,19 @@ function readInitialSidebarOpen(): boolean {
                 fullscreen
                 deviceName={deviceName ?? "远程桌面"}
                 routeTag={routeTag}
+                audioOn={audioOn}
+                onToggleAudio={() => {
+                  const next = !audioOn;
+                  void import("../api/devices").then(({ setRemoteAudio }) =>
+                    setRemoteAudio(deviceId, next)
+                      .then(() => {
+                        setAudioOn(next);
+                        audioPlayerRef.current?.setMuted(!next);
+                        showToast(next ? "已开启远程系统声音" : "已静音远程声音", false);
+                      })
+                      .catch((e) => showToast(`切换声音失败：${errText(e)}`, true)),
+                  );
+                }}
                 rttMs={snapshot.stats?.rttMs ?? null}
                 fitMode={snapshot.fit}
                 onToggleFitNative={() =>

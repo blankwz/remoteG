@@ -26,27 +26,27 @@ pub fn ensure_input_desktop() {
 #[cfg(not(windows))]
 pub fn ensure_input_desktop() {}
 
-/// 查询 `RDService` Windows 系统服务安装与运行状态。
+/// 查询 `RDSystemAgent` Windows SYSTEM 级自启穿透任务状态。
 #[cfg(windows)]
 pub fn query_service_status() -> (bool, bool, String) {
     use std::os::windows::process::CommandExt as _;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let Ok(out) = std::process::Command::new("sc.exe")
-        .args(["query", "RDService"])
+    let Ok(out) = std::process::Command::new("schtasks.exe")
+        .args(["/Query", "/TN", "RDSystemAgent", "/FO", "LIST"])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
     else {
-        return (false, false, "无法查询 sc.exe".into());
+        return (false, false, "无法查询 schtasks.exe".into());
     };
-    let text = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() {
-        return (false, false, "未安装系统服务（当前为普通用户态运行）".into());
+        return (false, false, "未安装 SYSTEM 穿透任务（当前为普通用户态运行）".into());
     }
-    let running = text.contains("RUNNING");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let running = text.contains("Running") || text.contains("正在运行");
     let detail = if running {
-        "RDService 系统服务运行中（已支持 UAC 弹窗与锁屏穿透）".into()
+        "RDSystemAgent (LocalSystem) 运行中（已支持 UAC 弹窗与锁屏穿透）".into()
     } else {
-        "RDService 系统服务已安装（当前已停止）".into()
+        "RDSystemAgent (LocalSystem) 已注册（开机自动以最高权限启动）".into()
     };
     (true, running, detail)
 }
@@ -56,14 +56,14 @@ pub fn query_service_status() -> (bool, bool, String) {
     (false, false, "仅 Windows 支持系统服务穿透模式".into())
 }
 
-/// 通过 UAC 提权一键注册并启动 `RDService`（开机自启 + LocalSystem 权限）。
+/// 通过 UAC 提权一键注册并启动 `RDSystemAgent`（Task Scheduler `LocalSystem` 最高权限，零 Error 1053 兼容普通 EXE）。
 #[cfg(windows)]
 pub fn install_service_elevated(exe_path: &std::path::Path) -> anyhow::Result<String> {
     use std::os::windows::process::CommandExt as _;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let bin = exe_path.to_string_lossy().replace('\'', "''");
     let script = format!(
-        "sc.exe stop RDService 2>$null; sc.exe delete RDService 2>$null; Start-Sleep -Milliseconds 300; sc.exe create RDService binPath= '\"{bin}\" --headless' start= auto DisplayName= 'RD Remote Desktop Service'; sc.exe start RDService"
+        "schtasks.exe /Create /TN RDSystemAgent /TR '\"{bin}\"' /SC ONSTART /RU SYSTEM /RL HIGHEST /F; schtasks.exe /Run /TN RDSystemAgent"
     );
     let status = std::process::Command::new("powershell.exe")
         .args([
@@ -76,9 +76,9 @@ pub fn install_service_elevated(exe_path: &std::path::Path) -> anyhow::Result<St
         .creation_flags(CREATE_NO_WINDOW)
         .status()?;
     if !status.success() {
-        anyhow::bail!("用户取消了 UAC 提权或服务安装失败");
+        anyhow::bail!("用户取消了 UAC 提权或 SYSTEM 穿透任务安装失败");
     }
-    Ok("已触发 UAC 安装并启动 RDService 系统服务（支持 UAC 与锁屏穿透）".into())
+    Ok("已通过 UAC 注册并启动 RDSystemAgent (LocalSystem，支持 UAC 与锁屏穿透)".into())
 }
 
 #[cfg(not(windows))]
@@ -86,7 +86,7 @@ pub fn install_service_elevated(_exe_path: &std::path::Path) -> anyhow::Result<S
     anyhow::bail!("仅 Windows 支持安装系统服务")
 }
 
-/// 通过 UAC 提权一键卸载 `RDService`。
+/// 通过 UAC 提权一键卸载 `RDSystemAgent`。
 #[cfg(windows)]
 pub fn uninstall_service_elevated() -> anyhow::Result<String> {
     use std::os::windows::process::CommandExt as _;
@@ -95,14 +95,14 @@ pub fn uninstall_service_elevated() -> anyhow::Result<String> {
         .args([
             "-NoProfile",
             "-Command",
-            "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile -Command sc.exe stop RDService; sc.exe delete RDService'",
+            "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile -Command schtasks.exe /End /TN RDSystemAgent 2>$null; schtasks.exe /Delete /TN RDSystemAgent /F'",
         ])
         .creation_flags(CREATE_NO_WINDOW)
         .status()?;
     if !status.success() {
-        anyhow::bail!("用户取消了 UAC 提权或服务卸载失败");
+        anyhow::bail!("用户取消了 UAC 提权或任务卸载失败");
     }
-    Ok("已卸载 RDService 系统服务".into())
+    Ok("已卸载 RDSystemAgent SYSTEM 穿透任务".into())
 }
 
 #[cfg(not(windows))]

@@ -184,6 +184,26 @@ fn run_wasapi_loopback(
 
         let chunk_samples = (sample_rate as usize / 50) * channels; // 20ms
         let mut pcm_accum: Vec<i16> = Vec::with_capacity(chunk_samples * 2);
+        // 有界非阻塞发送通道（容量 4）：弱网拥塞时自动丢弃溢出音频帧，绝不阻塞 WASAPI 采集线程或拖慢键鼠控制流
+        let (audio_tx, mut audio_rx) =
+            tokio::sync::mpsc::channel::<rd_proto::v0::AudioFrame>(4);
+        let ctx_send = Arc::clone(&ctx);
+        let cancel_send = cancel.clone();
+        rt.spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = cancel_send.cancelled() => break,
+                    maybe = audio_rx.recv() => {
+                        let Some(frame) = maybe else { break; };
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_millis(40),
+                            ctx_send.send(rd_proto::v0::envelope::Msg::AudioFrame(frame), 0),
+                        )
+                        .await;
+                    }
+                }
+            }
+        });
 
         while !cancel.is_cancelled() {
             std::thread::sleep(std::time::Duration::from_millis(12));
@@ -245,21 +265,11 @@ fn run_wasapi_loopback(
                         continue;
                     }
                     let encoded = encode_ima_adpcm(&block, channels);
-                    let ctx_c = Arc::clone(&ctx);
-                    let sr = sample_rate;
-                    let ch = channels as u32;
-                    let _ = rt.block_on(async move {
-                        ctx_c
-                            .send(
-                                rd_proto::v0::envelope::Msg::AudioFrame(rd_proto::v0::AudioFrame {
-                                    sample_rate: sr,
-                                    channels: ch,
-                                    codec: 1, // IMA-ADPCM 4:1
-                                    data: encoded,
-                                }),
-                                0,
-                            )
-                            .await
+                    let _ = audio_tx.try_send(rd_proto::v0::AudioFrame {
+                        sample_rate,
+                        channels: channels as u32,
+                        codec: 1, // IMA-ADPCM 4:1
+                        data: encoded,
                     });
                 }
             }

@@ -49,7 +49,11 @@ pub fn negotiate_for_resolution(
     width: u32,
     height: u32,
 ) -> Codec {
-    let prefer_nextgen = width >= 1920 || height >= 1080;
+    // 超过 1440p（2K/4K）：优先 AV1 → HEVC 突破 H.264 4096 限制；
+    // 1080p 且未要求真 4:4:4 时同样优先 AV1 → HEVC（同码率清晰度 +40%）；
+    // 1080p 且显式要求 4:4:4 时保留真 4:4:4 H.264 锐度。
+    let high_res = width > 2560 || height > 1440;
+    let prefer_nextgen = high_res || (!dec_444 && (width >= 1920 || height >= 1080));
     if prefer_nextgen {
         if enc.contains(&Codec::Av1) && dec.contains(&Codec::Av1) {
             return Codec::Av1;

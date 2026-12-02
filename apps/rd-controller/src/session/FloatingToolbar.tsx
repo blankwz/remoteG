@@ -109,6 +109,9 @@ interface Props {
   fullscreen?: boolean;
   /** 当前传输路由标签（如 Iroh 全自动 P2P / 自建中转 / P2P 直连）。 */
   routeTag?: string;
+  /** 远程系统声音回传开关状态与切换回调。 */
+  audioOn?: boolean;
+  onToggleAudio?: () => void;
   /** 当前显示模式（全屏胶囊一键切换 适应/1:1 用）。 */
   fitMode?: "FIT" | "SCALE" | "NATIVE";
   /** 全屏胶囊一键切换 适应 ↔ 1:1 原始像素。 */
@@ -273,6 +276,17 @@ export function FloatingToolbar(props: Props) {
             title="文件传输：发送文件到远端或取回远端文件"
             onClick={props.onFiles}
           />
+          {props.onToggleAudio && (
+            <button
+              type="button"
+              className={props.audioOn ? `${styles.fsIconBtn} ${styles.fsIconBtnOn}` : styles.fsIconBtn}
+              title={props.audioOn ? "点击关闭远程系统声音" : "点击开启远程系统声音回传（WASAPI 低延迟）"}
+              aria-pressed={props.audioOn}
+              onClick={props.onToggleAudio}
+            >
+              {props.audioOn ? "🔊" : "🔇"}
+            </button>
+          )}
           <ToolBtn
             icon={<IconMore size={15} />}
             label="更多"
