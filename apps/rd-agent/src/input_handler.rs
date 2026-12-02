@@ -403,35 +403,29 @@ fn handle_lock_workstation(ctx: &SessionCtx) -> anyhow::Result<()> {
     }
 }
 
-/// 工具栏「安全键」指令（`__RD_CAD__`）：优先调用 `sas.dll!SendSAS`（服务/管理员态有效），
-/// 非提权态自动回退拉起任务管理器（`Ctrl+Shift+Esc`），确保按钮始终真实可用。
+/// 工具栏「安全键」指令（`__RD_CAD__`）：先尝试调用 `sas.dll!SendSAS(TRUE)`，
+/// 同时因普通用户态 `SendSAS` 会被系统静默忽略（无返回值），直接可靠拉起任务管理器 `taskmgr.exe` 确保立即可用。
 fn handle_ctrl_alt_del(ctx: &SessionCtx) -> anyhow::Result<()> {
     tracing::info!(name = %ctx.peer_name, "执行远端安全键/任务管理器指令");
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt as _;
         use windows::core::s;
         use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
-        let sas_ok = unsafe {
-            LoadLibraryA(s!("sas.dll")).ok().is_some_and(|hmod| {
+        unsafe {
+            if let Ok(hmod) = LoadLibraryA(s!("sas.dll")) {
                 if let Some(proc_fn) = GetProcAddress(hmod, s!("SendSAS")) {
                     let send_sas: unsafe extern "system" fn(i32) = std::mem::transmute(proc_fn);
-                    send_sas(0);
-                    true
-                } else {
-                    false
+                    // AsUser=TRUE (1) 供用户态应用尝试，服务态同样安全
+                    send_sas(1);
                 }
-            })
-        };
-        if !sas_ok {
-            // 非服务/非管理员态 SendSAS 可能被系统忽略，直接拉起任务管理器（Ctrl+Shift+Esc）
-            let mut inj = ctx.state.injector.lock().expect("injector 锁中毒");
-            let _ = inj.key(0x1D, false, true); // LCtrl
-            let _ = inj.key(0x2A, false, true); // LShift
-            let _ = inj.key(0x01, false, true); // Esc
-            let _ = inj.key(0x01, false, false);
-            let _ = inj.key(0x2A, false, false);
-            let _ = inj.key(0x1D, false, false);
+            }
         }
+        // 非 SYSTEM 服务态下 SendSAS 会静默无反应：直接拉起任务管理器兜底（不受焦点和快捷键拦截影响）
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("taskmgr.exe")
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
         Ok(())
     }
     #[cfg(not(windows))]

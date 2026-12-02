@@ -209,6 +209,14 @@ fn shield_thread(rx: std::sync::mpsc::Receiver<Req>) {
         Ok(_) => unreachable!("Ok 但句柄无效"),
     };
 
+    // 关键：对完整桌面（屏捕）排除黑罩窗口，使被控机本机纯黑而控制端画面照常可见（Win10 2004+ WDA_EXCLUDEFROMCAPTURE=0x11）
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowDisplayAffinity, WINDOW_DISPLAY_AFFINITY,
+        };
+        let _ = SetWindowDisplayAffinity(hwnd, WINDOW_DISPLAY_AFFINITY(0x0000_0011));
+    }
+
     let mut shown = false;
     loop {
         // 带超时收请求；空转期持续泵消息（遮挡恢复触发 WM_PAINT 必须处理，

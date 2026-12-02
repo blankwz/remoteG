@@ -1372,12 +1372,12 @@ pub async fn local_clipboard_read() -> Result<String, String> {
 
 /// 写控制端本机剪贴板文本（「从远端复制」的最后一步）。
 #[tauri::command]
-pub async fn local_clipboard_write(_text: String) -> Result<(), String> {
+pub async fn local_clipboard_write(text: String) -> Result<(), String> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         tokio::task::spawn_blocking(move || {
             arboard::Clipboard::new()
-                .and_then(|mut c| c.set_text(_text))
+                .and_then(|mut c| c.set_text(text))
                 .map_err(|e| format!("写入本机剪贴板失败:{e}"))
         })
         .await
@@ -1385,6 +1385,7 @@ pub async fn local_clipboard_write(_text: String) -> Result<(), String> {
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
+        let _ = text;
         Err("移动端请直接使用系统剪贴板".into())
     }
 }

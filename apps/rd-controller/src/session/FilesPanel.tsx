@@ -110,7 +110,7 @@ export function FilesPanel(props: Props) {
     try {
       // path 必须以被控端回传的规范化绝对路径为准（H1）：空请求返回主目录
       // 的绝对路径，用它拼接子路径；用相对名请求会被 Agent 拒绝
-      const result = await fileList(p);
+      const result = await fileList(deviceId, p);
       setEntries(result.entries);
       setPath(result.path);
       setInputValue(result.path);
@@ -119,7 +119,7 @@ export function FilesPanel(props: Props) {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [deviceId]);
 
   // 首次打开列主目录
   useEffect(() => {

@@ -52,7 +52,7 @@ const PUNCH_WINDOW: Duration = Duration::from_secs(6);
 /// 避免 380ms 海外中继在 ~600ms 率先完成握手时直接掐死正在进行中的 P2P 打洞（2026-11-27 实测根因）。
 /// 一旦打洞在这段时间内成功，直接丢弃中继连接、切到 15~35ms 的 P2P 直连；否则零等待复用已建好的中继连接。
 #[cfg_attr(test, allow(dead_code))]
-const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(2000);
+const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(600);
 /// 探测发包间隔（控制端侧，兼作 recv 轮询周期；80ms 高频覆盖 NAT 开洞窗口）。
 const PROBE_INTERVAL: Duration = Duration::from_millis(80);
 /// 被控端中继保活周期（< 家宽/运营商 NAT 30s UDP 超时，且远小于中继 60s 会话回收阈值）。
@@ -938,7 +938,18 @@ pub async fn connect_via_relay_punch(
         let extra = &direct_addrs[1..];
         let punch_fut =
             punch_over_dial_sock(sock, relay, &direct_addrs[..1], punch_grace_after_relay());
-        let cand_fut = race_extra_candidates(extra, id, expected);
+        // 额外候选同样受限于极短宽限期（600ms），绝不再阻塞 6s；建连后仍由 RelayUdpSocket 后台异步热升级 P2P
+        let cand_fut = async {
+            match tokio::time::timeout(
+                punch_grace_after_relay(),
+                race_extra_candidates(extra, id, expected),
+            )
+            .await
+            {
+                Ok(res) => res,
+                Err(_) => Err(anyhow::anyhow!("额外直连候选宽限期超时，转中继首屏")),
+            }
+        };
         tokio::pin!(punch_fut, cand_fut);
         let mut cand_done = extra.is_empty();
         let mut returned_sock: Option<UdpSocket> = None;

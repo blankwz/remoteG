@@ -2131,7 +2131,11 @@ fn encode_loop(run: PipeRun) {
         if now >= next_tick {
             next_tick = now + TILE_TICK;
             applied_kbps = retune_pipeline(&mut pipe, &target_kbps, applied_kbps);
-            if in_flight_frames.load(Ordering::Relaxed) == 0 && backlog.load(Ordering::Relaxed) == 0
+            // 低码率跨网/高延迟中继下自动停发 QOI 无损瓦片，避免瓦片突发流量与主视频流抢占中继带宽
+            let allow_tiles = is_lan || applied_kbps > 2_200;
+            if allow_tiles
+                && in_flight_frames.load(Ordering::Relaxed) == 0
+                && backlog.load(Ordering::Relaxed) == 0
             {
                 let budget = tile_budget_bytes(applied_kbps);
                 let focus = decode_focus_xy(focus_xy.load(Ordering::Relaxed));
@@ -3661,27 +3665,39 @@ fn apply_rate(
 
     let (eff_kbps, eff_fps) = if is_lan {
         (dec.kbps, dec.fps)
+    } else if rtt_ms >= 250 {
+        // 超高延迟 / 海外中继极限流畅档位（RTT >= 250ms）：
+        // 撤除 3.2Mbps/2.08Mbps 清晰度硬下限，允许码控器按实际吞吐平滑降码率到 400kbps，
+        // 宁可短时降低画质也不让大帧在 300~400ms 中继上排队卡顿（对标 RustDesk/Parsec 弱网策略）。
+        let kbps_out = dec.kbps.clamp(400, 2_200);
+        let fps_out = if queued > 48 * 1024 || lost_ratio > 0.05 {
+            dec.fps.min(18)
+        } else {
+            dec.fps.min(24)
+        }
+        .max(12);
+        (kbps_out, fps_out)
     } else if rtt_ms >= 150 {
-        // 海外高延迟抗抖动档位（RTT >= 150ms）：
-        // 稳帧在 24~30 fps，把全部可用带宽集中供给每帧画质（防 50fps 碎包加剧排队与糊屏）。
+        // 中高延迟抗抖动档位（150ms <= RTT < 250ms）：
+        // 降低保底门槛至 800kbps，允许拥塞时顺滑降画质保流畅，同时在链路干净时维持 24~30fps。
         let total_area: u64 = areas.iter().sum();
         let base_floor = if total_area >= 1_800_000 {
-            3_200
+            1_600
         } else if total_area >= 800_000 {
-            2_200
+            1_200
         } else {
-            1_400
+            800
         };
-        let clarity_floor = if lost_ratio > 0.10 {
-            (base_floor * 65 / 100).max(1_200)
+        let clarity_floor = if lost_ratio > 0.05 || queued > 64 * 1024 {
+            800
         } else {
             base_floor
         };
-        let kbps_out = dec.kbps.clamp(clarity_floor, 6_000);
-        let fps_out = if queued > 96 * 1024 || lost_ratio > 0.08 {
-            dec.fps.min(24)
+        let kbps_out = dec.kbps.clamp(clarity_floor, 4_500);
+        let fps_out = if queued > 64 * 1024 || lost_ratio > 0.05 {
+            dec.fps.min(20)
         } else {
-            dec.fps.min(30)
+            dec.fps.min(28)
         }
         .max(15);
         (kbps_out, fps_out)

@@ -486,6 +486,11 @@ fn open_encoder_with_options(
     let bit_rate = bitrate_kbps.saturating_mul(1000) as usize;
     enc.set_bit_rate(bit_rate);
     enc.set_max_bit_rate(bit_rate);
+    // 0.5 秒 VBV 缓冲区：防止关键帧在弱网/海外中继上瞬间打爆发送队列
+    unsafe {
+        (*enc.as_mut_ptr()).rc_buffer_size =
+            ((bit_rate as i64) / 2).clamp(256_000, 100_000_000) as i32;
+    }
     enc.set_gop(100_000);
     enc.set_frame_rate(Some(ffmpeg::Rational(fps as i32, 1)));
     enc.set_max_b_frames(0);

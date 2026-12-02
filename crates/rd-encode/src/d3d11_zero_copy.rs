@@ -862,6 +862,8 @@ fn try_open_d3d11_codec(
         let bit_rate = i64::from(bitrate_kbps).saturating_mul(1000);
         c.bit_rate = bit_rate;
         c.rc_max_rate = bit_rate;
+        // 0.5 秒 VBV 缓冲区：抑制高延迟中继下关键帧/动态帧突发尖峰，同时保留局域网 200Mbps 高刷余量
+        c.rc_buffer_size = (bit_rate / 2).clamp(256_000, 100_000_000) as i32;
         c.gop_size = 100_000;
         c.max_b_frames = 0;
         c.time_base = av::AVRational {

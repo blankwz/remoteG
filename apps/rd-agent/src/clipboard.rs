@@ -6,16 +6,31 @@
 //!
 //! 日志只记录操作与字节数,**绝不记录剪贴板内容**(DoD 同按键纪律)。
 
+/// 带短重试的 OpenClipboard（Windows 剪贴板为全局独占锁，短暂被其他进程占用时重试 8 次 × 15ms）。
+#[cfg(windows)]
+fn open_clipboard_with_retry() -> bool {
+    use windows::Win32::System::DataExchange::OpenClipboard;
+    for _ in 0..8 {
+        if unsafe { OpenClipboard(None) }.is_ok() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    false
+}
+
 /// 读本机剪贴板文本(CF_UNICODETEXT;打开失败/无文本/非 UTF-16 均返回 None)。
 #[cfg(windows)]
 pub fn read_text() -> Option<String> {
     use windows::Win32::Foundation::HGLOBAL;
-    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData};
     use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
     use windows::Win32::System::Ole::CF_UNICODETEXT;
 
+    if !open_clipboard_with_retry() {
+        return None;
+    }
     unsafe {
-        OpenClipboard(None).ok()?;
         let out = (|| {
             let h = GetClipboardData(u32::from(CF_UNICODETEXT.0)).ok()?;
             let p = GlobalLock(HGLOBAL(h.0)) as *const u16;
@@ -49,15 +64,15 @@ pub fn read_text() -> Option<String> {
 pub fn write_text(text: &str) -> bool {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+        CloseClipboard, EmptyClipboard, SetClipboardData,
     };
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     use windows::Win32::System::Ole::CF_UNICODETEXT;
 
+    if !open_clipboard_with_retry() {
+        return false;
+    }
     unsafe {
-        if OpenClipboard(None).is_err() {
-            return false;
-        }
         let ok = (|| {
             let _ = EmptyClipboard();
             let mut utf16: Vec<u16> = text.encode_utf16().collect();

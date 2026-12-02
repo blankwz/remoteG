@@ -32,8 +32,8 @@ export interface XferProgress {
 }
 
 /** 列被控端目录：path 为绝对路径，空串 = 被控端主目录。 */
-export function fileList(path: string): Promise<FileListResult> {
-  return call<FileListResult>("file_list", { path });
+export function fileList(deviceId: string, path: string): Promise<FileListResult> {
+  return call<FileListResult>("file_list", { deviceId, path });
 }
 
 /** 取消进行中的传输（xferId 来自进度事件）。 */

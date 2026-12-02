@@ -785,26 +785,18 @@ function readInitialSidebarOpen(): boolean {
       );
     }
   }
-  /** 安全屏待确认时刻（误触会让对方屏幕变黑，与锁屏同保护级别）。 */
-  const [privacyArmedAt, setPrivacyArmedAt] = useState(0);
-  /** 隐私屏（T-028 F9，Pro）：开关指令下发成功后置位（echo 链路由后端保证）。 */
+  /** 隐私屏（T-028 F9）：一键切换，顶部常驻醒目关闭胶囊防误操作（不再因菜单自动关闭导致 3s 二次确认点不到）。 */
   async function doPrivacy(on: boolean) {
-    if (on && Date.now() - privacyArmedAt > 3000) {
-      setPrivacyArmedAt(Date.now());
-      showToast("再次点击「安全屏」确认开启（对方屏幕将变黑）", false);
-      return;
-    }
-    setPrivacyArmedAt(0);
     try {
       const { setPrivacy } = await import("../api/session");
       await setPrivacy(deviceId, on);
       setPrivacyOn(on);
       showToast(
-        on ? "隐私屏指令已送达：对方屏幕即将黑屏" : "隐私屏已关闭，对方屏幕恢复显示",
+        on ? "隐私屏已开启：对方屏幕已黑屏（点顶部提示可随时恢复）" : "隐私屏已关闭，对方屏幕恢复显示",
         false,
       );
     } catch (e) {
-      showToast(`隐私屏指令没有送达：${errText(e)}`, true);
+      showToast(`隐私屏切换失败：${errText(e)}`, true);
     }
   }
   /** 录屏（T-028 F10）：启停由激活标签注册的控制器执行；REC 指示跨标签常驻。 */
