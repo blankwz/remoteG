@@ -244,12 +244,12 @@ describe("RD Geek Lab 极客操控台", () => {
     expect(screen.getByRole("heading", { name: "虚拟组网直连" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "轻量 / 无服务器穿透" })).toBeTruthy();
 
-    // 每个连接方式都有「流程说明」按钮，点开后清晰展示如何发现对方与各节点流转
+    // 每个连接方式都有「流程说明」按钮，点开后展示交互式 SVG 节点拓扑图与节点详细说明
     const flowBtns = screen.getAllByRole("button", { name: "流程说明" });
     expect(flowBtns.length).toBe(5);
     fireEvent.click(flowBtns[0]!);
-    expect(await screen.findByRole("dialog", { name: /局域网直连 · 连接流程说明/ })).toBeTruthy();
-    expect(screen.getByText(/如何发现 \/ 推测对方电脑/)).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: /局域网直连 · 节点拓扑流程说明/ })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "节点详细说明" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "关闭流程说明" }));
 
     // 切回概览页，验证自定义方案表单覆盖全部通道

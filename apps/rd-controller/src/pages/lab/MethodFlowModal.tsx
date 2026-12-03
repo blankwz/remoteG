@@ -1,289 +1,480 @@
 /**
- * 连接方式「流程说明」弹窗：
- * 清晰拆解每种连接方式「如何发现/推测对方电脑」「有哪些节点参与」「一步步如何建连」。
+ * 连接方式「节点拓扑图」与「流程说明」弹窗：
+ * 用「控制端 → 发现/信令服务 → NAT 打洞分支（直连 vs 中转保底）→ 目标端」可视化 SVG 节点图
+ * 替代大段文字，悬停或点击任意节点即显示该节点的职责与故障排查建议。
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { SchemeFamilyId } from "./schemes";
 import styles from "../Lab.module.css";
 
-export interface FlowNodeSpec {
-  name: string;
-  role: string;
-  selfHost: string;
-  desc: string;
-}
+export type TopoNodeKey = "ctrl" | "service" | "punch" | "target";
 
-export interface FlowStepSpec {
-  step: number;
-  title: string;
-  route: string;
-  detail: string;
-}
-
-export interface MethodFlowSpec {
-  id: SchemeFamilyId;
-  title: string;
+export interface TopoNodeInfo {
+  label: string;
+  sub: string;
   badge: string;
-  howDiscover: string;
-  nodes: FlowNodeSpec[];
-  steps: FlowStepSpec[];
-  fallback: string;
+  role: string;
+  what: string;
+  fix: string;
 }
 
-export const METHOD_FLOWS: Record<SchemeFamilyId, MethodFlowSpec> = {
-  lan: {
-    id: "lan",
-    title: "局域网直连 · 连接流程说明",
-    badge: "零中转 · < 2ms · 4K@144Hz",
-    howDiscover:
-      "通过同局域网 UDP 广播 / mDNS 发现：被控端在路由器内网定期喊话广播自己的主机名与内网 IP，控制端直接监听即可发现，完全不需要任何外部服务器。",
-    nodes: [
-      {
-        name: "控制端（你的电脑）",
-        role: "发起方",
-        selfHost: "无需服务器",
-        desc: "监听局域网广播，或直接拨号你输入的内网 IP（如 192.168.1.10）。",
+export interface MethodTopologySpec {
+  id: SchemeFamilyId;
+  shortName: string;
+  title: string;
+  formula: string;
+  signalLabel: string;
+  punchLabel: string;
+  fallbackLabel: string;
+  consoleDirectName: string;
+  consoleRelayName: string;
+  hasRelayFallback: boolean;
+  isTunnelOnly?: boolean;
+  nodes: Record<TopoNodeKey, TopoNodeInfo>;
+}
+
+export const METHOD_TOPOLOGIES: Record<SchemeFamilyId, MethodTopologySpec> = {
+  relay: {
+    id: "relay",
+    shortName: "自建中转 + 打洞",
+    title: "自建中转 (rd-relay) · 先中转秒连 + 后台打洞热升级",
+    formula: "控制端 ──► 自建 rd-relay (9位ID撮合) ──► [STUN 体检 + 生日攻击打洞] ──► 目标端",
+    signalLabel: "自建 rd-relay（9 位 ID 挂号）",
+    punchLabel: "同口直打 / 步长预测 / 生日攻击",
+    fallbackLabel: "自建 rd-relay 转发（100% 可达）",
+    consoleDirectName: "自建中转 (rd-relay) · P2P 直连（打洞成功）",
+    consoleRelayName: "自建中转 (rd-relay) · 中转保底（打洞未通）",
+    hasRelayFallback: true,
+    nodes: {
+      ctrl: {
+        label: "控制端",
+        sub: "你的电脑",
+        badge: "发起方",
+        role: "发起连接 · 后台驱动打洞",
+        what: "输入对方 9 位 ID 发起连接；先接收中转画面实现 0.3 秒秒开，同时在后台自动用 STUN 体检并执行双向打洞。",
+        fix: "连不上中转：检查本机能否访问中转 VPS 的 21118 端口，或核对对方 9 位 ID 是否输错。",
       },
-      {
-        name: "局域网路由器 / Wi-Fi",
-        role: "内网交换",
-        selfHost: "现有网络",
-        desc: "直接在内网转发 UDP/QUIC 数据包，不经过公网，带宽跑满千兆/Wi-Fi 6。",
+      service: {
+        label: "自建 rd-relay",
+        sub: "9位ID媒人 + 保底中转",
+        badge: "信令 / 中转",
+        role: "找人撮合 & 0.3 秒保底转发",
+        what: "记录被控端在线 9 位 ID，互相下发对方公网 IP:端口 与 IPv6 候选；打洞成功前先转发视频流，绝不黑屏。",
+        fix: "部署后超时：请在云服务器安全组放行 UDP 21118 端口（SSH 一键部署已自动放行本机防火墙）。",
       },
-      {
-        name: "被控端（对方电脑）",
-        role: "被控主机",
-        selfHost: "无需服务器",
-        desc: "监听 21118 端口并广播在线信息；首次连接核验 6 位配对码后即可直接控屏。",
+      punch: {
+        label: "NAT 体检 & 打洞",
+        sub: "后台 STUN + 生日攻击",
+        badge: "穿透分支",
+        role: "核心分支判定节点",
+        what: "后台自动用 2 个 STUN 测出 NAT 类型：锥形精准单口打洞；递增对称按步长扫射；移动随机 CGNAT 0ms 立即启动 64 口生日攻击。",
+        fix: "全部打洞方案失败（走中转保底）：说明两端均为严格企业防火墙或禁 UDP 互访，系统已自动平稳走中转兜底，可在控制中心查看具体原因。",
       },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: "局域网广播发现",
-        route: "被控端 ──(UDP 广播)──► 局域网内所有设备",
-        detail: "被控端定时广播主机名与内网 IP:21118，控制端点「扫描局域网」即可直接列出对方。",
+      target: {
+        label: "目标端",
+        sub: "被控电脑 (rd-agent)",
+        badge: "目标电脑",
+        role: "开机挂号 & 配合开洞",
+        what: "开机后自动向自建中转注册 9 位 ID；收到呼叫后配合双向打洞，打通后直接向控制端直发视频流。",
+        fix: "提示对方离线：确认被控端软件已启动，且两端填写的是同一个自建中转地址。",
       },
-      {
-        step: 2,
-        title: "点对点 QUIC 握手",
-        route: "控制端 ──(QUIC 直连 192.168.x.x:21118)──► 被控端",
-        detail: "跳过 STUN 与中转，直接建立端到端加密通道；首次连接输入 6 位配对码建立长期信任。",
-      },
-      {
-        step: 3,
-        title: "极限画质直传",
-        route: "被控端 ════(200Mbps+ 视频流)════► 控制端",
-        detail: "视频、音频、键鼠与文件全走内网直传，稳定跑满 4K@144Hz。",
-      },
-    ],
-    fallback: "若跨网段/开隔离（如公司访客 Wi-Fi 禁止设备互访），系统会提示改用「自建中转」或「虚拟组网」。",
+    },
   },
   p2p: {
     id: "p2p",
-    title: "P2P 打洞直连 · 连接流程说明",
-    badge: "零自建服务器 · Iroh 公钥 / 双向打洞",
-    howDiscover:
-      "通过一次性口令（rd-iroh:// 公钥或 rd-p2p:// 公网洞口码）交换身份：Iroh 模式下控制端拿着对方公钥向 Iroh 公共引导/中继网查询对方最新地址；传统打洞则直接解析口令里的公网 IP:端口。",
-    nodes: [
-      {
-        name: "控制端（你的电脑）",
+    shortName: "Iroh P2P 打洞",
+    title: "P2P 打洞直连 · Iroh 公共引导服务 + 自动穿透",
+    formula: "控制端 ──► Iroh 公共引导网 (公钥查址) ──► [QUIC NAT 打洞] ──► 目标端",
+    signalLabel: "Iroh 公钥 DHT / 公共引导网",
+    punchLabel: "Iroh QUIC 多路打洞 + 后台 STUN",
+    fallbackLabel: "Iroh 公共 DERP 中继（海外）",
+    consoleDirectName: "Iroh P2P 服务 · P2P 直连（打洞成功）",
+    consoleRelayName: "Iroh P2P 服务 · 公共中继保底（打洞未通）",
+    hasRelayFallback: true,
+    nodes: {
+      ctrl: {
+        label: "控制端",
+        sub: "粘贴 rd-iroh:// 口令",
+        badge: "发起方",
         role: "发起方",
-        selfHost: "无需服务器",
-        desc: "粘贴对方发来的一次性口令，后台自动测出本机 NAT 类型并向对方发起穿透。",
+        what: "粘贴对方一次性公钥口令，零自建服务器、免回执码，直接向 Iroh 网络发起穿透拨号。",
+        fix: "提示口令无效：确认完整复制了 rd-iroh:// 开头的整段口令，前后无多余空格。",
       },
-      {
-        name: "Iroh 公共引导网 / 后台 STUN",
-        role: "地址发现 & NAT 体检",
-        selfHost: "免费公共节点（全自动）",
-        desc: "Iroh 引导网帮双方交换公钥对应地址并做短时中继保底；后台 STUN 自动识别 NAT 类型（锥形/对称）以决定打洞策略。",
+      service: {
+        label: "Iroh 公共引导网",
+        sub: "公钥寻址 + 海外中继",
+        badge: "公共信令",
+        role: "零自建寻址 & 兜底中继",
+        what: "按 Ed25519 公钥查找对方最新网络地址并协助交换候选；若打洞不通则由公共中继兜底转发。",
+        fix: "延迟高或卡顿：公共中继位于海外，未打洞成功时延迟较高；国内长期使用推荐切「自建中转 + 打洞」。",
       },
-      {
-        name: "被控端（对方电脑）",
+      punch: {
+        label: "QUIC NAT 打洞",
+        sub: "并发多路热升级",
+        badge: "穿透分支",
+        role: "核心分支判定节点",
+        what: "拿到对方公网/IPv6/内网候选后并发开洞，打通后立刻甩开海外中继切为点对点直连。",
+        fix: "一直停留在公共中继：常见于移动 4G/5G 严格对称 NAT，建议改用带生日攻击的「自建中转」或「虚拟组网」。",
+      },
+      target: {
+        label: "目标端",
+        sub: "生成 Iroh 口令",
+        badge: "目标电脑",
         role: "被控主机",
-        selfHost: "无需服务器",
-        desc: "点击生成一次性口令并保持洞口保活，收到控制端握手后升级为点对点直连。",
+        what: "在被控端点击生成 Iroh 口令，自动向引导网注册当前地址，发给控制端即可。",
+        fix: "重启或换网后口令可能变更，重新生成并发送一次即可。",
       },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: "被控端生成一次性口令",
-        route: "被控端 ──(注册公钥 / 探测公网洞口)──► 生成 rd-iroh:// 口令",
-        detail: "推荐 Iroh 口令（免回执只粘一次）；把口令通过微信/聊天发给控制端。",
-      },
-      {
-        step: 2,
-        title: "查寻地址 + 后台 STUN NAT 体检",
-        route: "控制端 ──► Iroh 引导网 / STUN ──► 获取对方候选地址",
-        detail: "控制端拿到对方公网/IPv6/内网候选地址；后台 STUN 自动判断本机是锥形还是随机 CGNAT，决定精准直打还是 0ms 生日攻击。",
-      },
-      {
-        step: 3,
-        title: "双向打洞并热升级直连",
-        route: "控制端 ◄════(P2P 加密直连)════► 被控端",
-        detail: "双方同时向对方洞口发包撞开路由器防火墙，打通后直接点对点传画面。",
-      },
-    ],
-    fallback: "若双方均处于严格对称 NAT 且 UDP 被封，Iroh 会自动回落公共中继保底；长期稳定跨网推荐「自建中转」或「虚拟组网」。",
-  },
-  relay: {
-    id: "relay",
-    title: "自建中转 · 9 位 ID 连接流程说明",
-    badge: "9位ID秒连 · 后台热升级 P2P · 100% 可达",
-    howDiscover:
-      "通过你自建的 rd-relay 中转服务器当「媒人」：被控端开机后自动用自己的 9 位数字 ID 向中转报到；控制端输入同一个 9 位 ID，中转服务器立刻把两台电脑撮合到一起。",
-    nodes: [
-      {
-        name: "控制端（你的电脑）",
-        role: "发起方",
-        selfHost: "配置同一中转地址",
-        desc: "输入对方 9 位 ID 点连接，先通过中转秒出画面，同时后台自动打洞升级直连。",
-      },
-      {
-        name: "自建 rd-relay 服务器（媒人）",
-        role: "找人 + 0.3秒保底转发",
-        selfHost: "支持 SSH 一键部署",
-        desc: "维护在线 9 位 ID 表、互相下发对方公网地址与 IPv6 候选；打洞成功前先转发视频流保证不黑屏。",
-      },
-      {
-        name: "后台 STUN（照妖镜）",
-        role: "全自动 NAT 体检",
-        selfHost: "后台自动优选（零操作）",
-        desc: "热升级打洞前 140ms 自动识别路由 NAT 类型：锥形直打 / 递增步长预测 / 移动 CGNAT 零等待生日攻击。",
-      },
-      {
-        name: "被控端（对方电脑）",
-        role: "在线挂号主机",
-        selfHost: "配置同一中转地址",
-        desc: "开机常驻注册 9 位 ID 到中转服务器，随时等待被呼叫并配合双向打洞。",
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: "被控端开机挂号",
-        route: "被控端 ──(注册 9 位 ID + 候选地址)──► 自建 rd-relay",
-        detail: "被控端上线后自动向你的中转服务器报到，记录 9 位 ID 与当前公网出口。",
-      },
-      {
-        step: 2,
-        title: "按 9 位 ID 撮合 + 0.3 秒先出画面",
-        route: "控制端 ◄──(中转转发)──► rd-relay ◄──► 被控端",
-        detail: "输入 9 位 ID 后中转立刻桥接双方先出画面（绝不干等），同时下发双方公网 IP:端口。",
-      },
-      {
-        step: 3,
-        title: "后台 STUN 体检 + 生日攻击打洞",
-        route: "控制端 ──► STUN 体检 ──► 双向撞开 NAT 洞口",
-        detail: "后台自动用 STUN 测出 NAT 类型，针对移动随机端口 CGNAT 在 0ms 立即发起生日攻击（实测 ~239ms 穿透）。",
-      },
-      {
-        step: 4,
-        title: "无感热升级为 P2P 直连",
-        route: "控制端 ◄════(点对点直连，零中转流量)════► 被控端",
-        detail: "打通后不断流无缝切直连，延迟骤降至个位数毫秒；此后不再消耗中转服务器带宽。",
-      },
-    ],
-    fallback: "哪怕两端都在严格企业防火墙后完全打不通 P2P，也会持续平稳走自建中转保底，画面不断线。",
+    },
   },
   mesh: {
     id: "mesh",
-    title: "虚拟组网（EasyTier / Tailscale / ZeroTier）· 流程说明",
-    badge: "跨网变局域网 · 虚拟 IP 直连",
-    howDiscover:
-      "通过组网房间口令（EasyTier）或同一账号（Tailscale / ZeroTier）把多台异地电脑拉进同一个虚拟局域网，由组网内核维护成员名单并分配固定虚拟 IP（如 10.126.126.x / 100.x.x.x）。",
-    nodes: [
-      {
-        name: "控制端（你的电脑）",
-        role: "组网成员",
-        selfHost: "一键装 EasyTier 内核",
-        desc: "加入同一组网房间后获得本机虚拟 IP，直接扫描在线成员列表点击连接。",
+    shortName: "虚拟组网 Mesh",
+    title: "虚拟组网 (EasyTier / Tailscale / ZeroTier) · 引导协调 + 内核打洞",
+    formula: "控制端 ──► 组网引导节点 (房间/账号) ──► [内核自动打洞] ──► 虚拟 IP ──► 目标端",
+    signalLabel: "EasyTier 引导 / Tailscale 控制面",
+    punchLabel: "组网内核自带双向打洞 (UDP/TCP/QUIC)",
+    fallbackLabel: "组网公共中继 / 自建引导转发",
+    consoleDirectName: "EasyTier / Tailscale · Mesh P2P 直连",
+    consoleRelayName: "EasyTier / Tailscale · Mesh 中继转发",
+    hasRelayFallback: true,
+    nodes: {
+      ctrl: {
+        label: "控制端",
+        sub: "虚拟 IP (10.126.x.1)",
+        badge: "组网成员",
+        role: "虚拟网成员",
+        what: "加入同一房间口令或账号后，直接像在同局域网一样拨号对方的虚拟 IP。",
+        fix: "扫不到对方：确认两端粘贴的是同一个 rd-et:// 房间口令，且 EasyTier 状态为「运行中」。",
       },
-      {
-        name: "组网引导 / 协调节点",
-        role: "成员发现 & 打洞协调",
-        selfHost: "可用公共节点或 SSH 自建",
-        desc: "负责让同房间成员互相看到对方的虚拟 IP，并协调底层多协议打洞/中继。",
+      service: {
+        label: "组网引导 / 协调节点",
+        sub: "EasyTier 引导 / TS DERP",
+        badge: "引导 / 中继",
+        role: "成员发现 & 兜底转发",
+        what: "维护同房间全部在线电脑的虚拟 IP 名单并协调打洞；打不通时自动承担中继转发。",
+        fix: "公共引导拥堵或掉线：在「节点与部署」用 SSH 1 分钟把 EasyTier 引导节点部署到自己的 VPS。",
       },
-      {
-        name: "被控端（对方电脑）",
-        role: "组网成员",
-        selfHost: "粘贴同一房间口令",
-        desc: "加入同一房间后拿到专属虚拟 IP，像在同一局域网一样直接响应 21118 端口连接。",
+      punch: {
+        label: "组网内核打洞",
+        sub: "多协议自动穿透",
+        badge: "穿透分支",
+        role: "核心分支判定节点",
+        what: "EasyTier / Tailscale 内核自动探测并打通端到端隧道，成功后不消耗引导节点带宽。",
+        fix: "一直显示走中继：检查系统防火墙是否放行 easytier-core.exe 的 UDP 出入站。",
       },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: "双端加入同一虚拟网房间",
-        route: "控制端 & 被控端 ──(rd-et:// 口令)──► 引导节点",
-        detail: "一端创建房间复制 rd-et:// 口令，另一端粘贴加入，免重启自动拉起虚拟网。",
+      target: {
+        label: "目标端",
+        sub: "虚拟 IP (10.126.x.2)",
+        badge: "目标电脑",
+        role: "同网被控主机",
+        what: "加入虚拟网拿到固定虚拟 IP，rd-agent 直接在该虚拟网段响应 21118 端口加密连接。",
+        fix: "首次连接需核验 6 位一次性配对码，信任后永久免输。",
       },
-      {
-        step: 2,
-        title: "自动发现同网在线成员",
-        route: "控制端 ──(查询虚拟网路由表)──► 列出对方虚拟 IP",
-        detail: "点「刷新在线组网设备」即可自动读出 EasyTier / Tailscale / ZeroTier 中的全部在线电脑。",
+    },
+  },
+  lan: {
+    id: "lan",
+    shortName: "局域网直连",
+    title: "局域网直连 (LAN QUIC) · 零外部服务 · 4K@144Hz 极限画质",
+    formula: "控制端 ──► 路由器内网 (mDNS 广播发现) ──► QUIC 原生直连 ──► 目标端",
+    signalLabel: "局域网 UDP 广播 / mDNS",
+    punchLabel: "无需打洞（同网段原生直达）",
+    fallbackLabel: "无中转（跨网请切中转/组网）",
+    consoleDirectName: "局域网直连 (LAN) · 原生直连（零中转）",
+    consoleRelayName: "不经过中转",
+    hasRelayFallback: false,
+    nodes: {
+      ctrl: {
+        label: "控制端",
+        sub: "192.168.x.x",
+        badge: "发起方",
+        role: "发起方",
+        what: "自动接收局域网广播列出同网段电脑，或直接输入内网 IP 建立 200Mbps+ 高刷直连。",
+        fix: "扫描不到对方：确认两台电脑连在同一路由器，且未开启「访客网络 / AP 隔离」。",
       },
-      {
-        step: 3,
-        title: "像局域网一样直连虚拟 IP",
-        route: "控制端 ◄════(加密虚拟隧道直达)════► 被控端",
-        detail: "底层组网内核自动优选 P2P 直连（打不通自动走多跳/中继），上层直接连虚拟 IP 进桌面。",
+      service: {
+        label: "局域网路由器",
+        sub: "内网交换 · 零公网",
+        badge: "本地网络",
+        role: "广播发现 & 高速内网交换",
+        what: "仅在家庭/办公室内网直接转发，完全不经过任何外部服务器，延迟通常 < 2ms。",
+        fix: "同路由器仍连不上：检查被控端 Windows 防火墙是否拦截 UDP 21118 端口。",
       },
-    ],
-    fallback: "若公共引导节点偶发拥堵，可在「节点与部署」里用 SSH 1 分钟把 EasyTier 引导节点部署到自己的 VPS。",
+      punch: {
+        label: "原生直达（免打洞）",
+        sub: "QUIC 4K@144Hz",
+        badge: "高速直连",
+        role: "零中转直连通道",
+        what: "内网无 NAT 阻隔，直接跑满千兆网卡或 Wi-Fi 6，支持 4K@144Hz + QOI 文字无损。",
+        fix: "若不在同一局域网，请改用「自建中转 + 打洞」或「虚拟组网」。",
+      },
+      target: {
+        label: "目标端",
+        sub: "192.168.x.y:21118",
+        badge: "目标电脑",
+        role: "同网被控主机",
+        what: "定时广播主机名与内网 IP，收到连接后直接推流编码画面。",
+        fix: "建议有线网口或 5GHz Wi-Fi 以获得最稳定的 144Hz 帧率。",
+      },
+    },
   },
   tunnel: {
     id: "tunnel",
-    title: "轻量 / 无服务器穿透（frp / CF Workers / DERP）· 流程说明",
-    badge: "复用已有公网映射 / 免费边缘节点",
-    howDiscover:
-      "不依赖自动发现：你直接指定一个固定的公网入口地址（frp 公网映射端口、Cloudflare Workers 域名或 DERP 地址），控制端直接连这个固定入口即可找到背后的被控端。",
-    nodes: [
-      {
-        name: "控制端（你的电脑）",
+    shortName: "固定隧道穿透",
+    title: "轻量 / 无服务器穿透 (frp / CF Workers / DERP) · 固定公网入口",
+    formula: "控制端 ──► 固定公网入口 (frps / CF / DERP) ──► 加密隧道转发 ──► 目标端",
+    signalLabel: "固定域名 / 映射端口",
+    punchLabel: "不打洞（纯隧道转发）",
+    fallbackLabel: "全程走固定公网入口转发",
+    consoleDirectName: "纯隧道模式（不走打洞）",
+    consoleRelayName: "固定穿透隧道 (frp/CF/DERP) · 端到端加密转发",
+    hasRelayFallback: true,
+    isTunnelOnly: true,
+    nodes: {
+      ctrl: {
+        label: "控制端",
+        sub: "直连固定公网入口",
+        badge: "发起方",
         role: "发起方",
-        selfHost: "填入固定入口地址",
-        desc: "直接向你填写的 frp 公网地址或 Workers/DERP URL 发起加密连接。",
+        what: "直接拨号你配置的 frp 公网端口、Cloudflare Workers 域名或 DERP 地址。",
+        fix: "连不上：先点击卡片里的「测试连通性」，检查域名或端口在当前网络是否可达。",
       },
-      {
-        name: "边缘穿透入口（frps / CF Workers / DERP）",
-        role: "固定公网转发口",
-        selfHost: "复用已有 frp 或免费 CF 账号",
-        desc: "拥有固定公网 IP/域名，把来自控制端的加密流量原样转发给已连上来的被控端。",
+      service: {
+        label: "固定公网入口",
+        sub: "frps / CF Workers / DERP",
+        badge: "公网入口",
+        role: "固定转发枢纽",
+        what: "具备公网 IP 或 443/HTTPS 域名，把控制端的加密流量原样转发给已挂载的被控端。",
+        fix: "带宽受限：取决于 frps 服务器带宽或 CF 免费线路；日常高画质优先用「自建中转 + 打洞」。",
       },
-      {
-        name: "被控端（对方电脑）",
-        role: "内网映射主机",
-        selfHost: "运行 frpc 或配置同一节点",
-        desc: "主动与公网入口保持长连接，收到转发过来的加密流后在本地解密控屏。",
+      punch: {
+        label: "纯隧道转发（不打洞）",
+        sub: "穿透 443 严格防火墙",
+        badge: "强兼容",
+        role: "端到端加密隧道",
+        what: "不依赖 UDP 打洞，专治只放行 443/HTTPS 的严格公司内网；画面全程端到端加密。",
+        fix: "中间节点无法解密画面与键鼠内容，安全性与直连一致。",
       },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: "被控端打通到公网入口",
-        route: "被控端 ──(长连接注册)──► frps / CF Workers / DERP",
-        detail: "被控端通过 frpc 映射 21118 端口，或连接到同一个 Cloudflare Workers / DERP 地址。",
+      target: {
+        label: "目标端",
+        sub: "内网长连接挂载",
+        badge: "目标电脑",
+        role: "被控主机",
+        what: "通过 frpc 映射 21118 端口或连接同一 Workers/DERP 地址常驻待命。",
+        fix: "确认被控端 frpc 或对应中继地址配置一致且运行正常。",
       },
-      {
-        step: 2,
-        title: "控制端直连固定入口",
-        route: "控制端 ──► frps / CF Workers / DERP ──► 被控端",
-        detail: "控制端只需记住这个固定的公网域名/端口即可直接连接，不挑任何复杂 NAT 环境。",
-      },
-      {
-        step: 3,
-        title: "端到端加密串流",
-        route: "控制端 ◄════(端到端加密，入口不可见画面)════► 被控端",
-        detail: "即使流量经过第三方边缘节点，视频与键鼠全程端到端加密，中间节点无法解密。",
-      },
-    ],
-    fallback: "适合公司内网仅放行 443/HTTPS 端口的极端受限环境；日常追求最低延迟优先推荐「自建中转」或「虚拟组网」。",
+    },
   },
 };
+
+export function ConnectionTopologyDiagram({
+  familyId,
+  compact = false,
+}: {
+  familyId: SchemeFamilyId;
+  compact?: boolean;
+}) {
+  const spec = METHOD_TOPOLOGIES[familyId];
+  const [selectedNode, setSelectedNode] = useState<TopoNodeKey>("punch");
+  const [branch, setBranch] = useState<"all" | "direct" | "relay">("all");
+
+  useEffect(() => {
+    setSelectedNode("punch");
+    setBranch("all");
+  }, [familyId]);
+
+  const showDirect = branch === "all" || branch === "direct";
+  const showRelay = spec.hasRelayFallback && (branch === "all" || branch === "relay");
+  const directOpacity = showDirect ? 1 : 0.16;
+  const relayOpacity = showRelay ? 1 : 0.16;
+  const info = spec.nodes[selectedNode];
+
+  const renderNode = (key: TopoNodeKey, x: number, y: number, w: number, h: number, color: string) => {
+    const n = spec.nodes[key];
+    const active = selectedNode === key;
+    return (
+      <g
+        key={key}
+        style={{ cursor: "pointer" }}
+        onClick={() => setSelectedNode(key)}
+        onMouseEnter={() => setSelectedNode(key)}
+      >
+        <rect
+          x={x}
+          y={y}
+          width={w}
+          height={h}
+          rx={12}
+          fill="#161d2e"
+          stroke={active ? "#38bdf8" : color}
+          strokeWidth={active ? 2.5 : 1.5}
+        />
+        <text x={x + w / 2} y={y + 24} textAnchor="middle" fill="#f8fafc" fontSize="13" fontWeight="700">
+          {n.label}
+        </text>
+        <text x={x + w / 2} y={y + 44} textAnchor="middle" fill="#94a3b8" fontSize="11">
+          {n.sub}
+        </text>
+        <rect x={x + 14} y={y + h - 24} width={w - 28} height={18} rx={9} fill="#0b1120" />
+        <text x={x + w / 2} y={y + h - 12} textAnchor="middle" fill={color} fontSize="10" fontWeight="600">
+          {n.badge}
+        </text>
+      </g>
+    );
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <div style={{ fontSize: 12, fontFamily: "var(--rd-font-mono)", color: "#7dd3fc" }}>
+          {spec.formula}
+        </div>
+        {spec.hasRelayFallback && !spec.isTunnelOnly && (
+          <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+            <span style={{ color: "#94a3b8" }}>分支演示：</span>
+            {(
+              [
+                ["all", "全部路径"],
+                ["direct", "打洞成功"],
+                ["relay", "打洞失败(中转)"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                className={branch === k ? `${styles.btn} ${styles.btnPrimary}` : styles.btnGhost}
+                style={{ padding: "2px 8px", fontSize: 11 }}
+                onClick={() => setBranch(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* SVG 节点连线图（悬停/点击节点切换下方 Tooltip 详情） */}
+      <div
+        style={{
+          width: "100%",
+          overflowX: "auto",
+          borderRadius: 10,
+          background: "#0b1120",
+          border: "1px solid rgba(148,163,184,0.2)",
+          padding: compact ? "6px" : "10px",
+        }}
+      >
+        <svg viewBox="0 0 880 282" style={{ width: "100%", minWidth: 640, height: "auto", display: "block" }}>
+          <defs>
+            <marker id={`arr-b-${familyId}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker id={`arr-g-${familyId}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+            </marker>
+            <marker id={`arr-a-${familyId}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+            </marker>
+          </defs>
+
+          {/* 主线：控制端 -> 服务/信令 -> 打洞决策 */}
+          <line x1="168" y1="136" x2="236" y2="136" stroke="#38bdf8" strokeWidth="2" markerEnd={`url(#arr-b-${familyId})`} />
+          <text x="202" y="125" textAnchor="middle" fill="#38bdf8" fontSize="10">① 找人/查址</text>
+
+          <line x1="408" y1="136" x2="476" y2="136" stroke="#38bdf8" strokeWidth="2" markerEnd={`url(#arr-b-${familyId})`} />
+          <text x="442" y="125" textAnchor="middle" fill="#38bdf8" fontSize="10">② 交换候选</text>
+
+          {/* 上方绿色分支：打洞成功直连 */}
+          {!spec.isTunnelOnly && (
+            <g opacity={directOpacity}>
+              <path
+                d="M 565 96 C 565 36, 745 36, 775 92"
+                fill="none"
+                stroke="#34d399"
+                strokeWidth="2.5"
+                strokeDasharray="6 4"
+                markerEnd={`url(#arr-g-${familyId})`}
+              />
+              <rect x="588" y="20" width="178" height="22" rx="11" fill="rgba(16,185,129,0.16)" stroke="#34d399" strokeWidth="1" />
+              <text x="677" y="35" textAnchor="middle" fill="#34d399" fontSize="11" fontWeight="700">
+                ✓ 打洞成功：P2P 直连直飞
+              </text>
+            </g>
+          )}
+
+          {/* 下方琥珀色分支：打洞失败走中转保底 */}
+          {spec.hasRelayFallback ? (
+            <g opacity={relayOpacity}>
+              <path
+                d="M 565 176 C 565 242, 325 246, 325 180"
+                fill="none"
+                stroke="#fbbf24"
+                strokeWidth="2"
+                strokeDasharray="5 5"
+                markerEnd={`url(#arr-a-${familyId})`}
+              />
+              <path
+                d="M 355 180 C 420 264, 725 264, 775 180"
+                fill="none"
+                stroke="#fbbf24"
+                strokeWidth="2.2"
+                strokeDasharray="5 5"
+                markerEnd={`url(#arr-a-${familyId})`}
+              />
+              <rect x="458" y="238" width="228" height="22" rx="11" fill="rgba(245,158,11,0.14)" stroke="#fbbf24" strokeWidth="1" />
+              <text x="572" y="253" textAnchor="middle" fill="#fbbf24" fontSize="11" fontWeight="700">
+                {spec.isTunnelOnly
+                  ? "全程经固定公网入口端到端加密转发"
+                  : "✗ 打洞全部失败：自动走中转服务器保底"}
+              </text>
+            </g>
+          ) : (
+            <g opacity={directOpacity}>
+              <line x1="650" y1="136" x2="704" y2="136" stroke="#34d399" strokeWidth="2.5" markerEnd={`url(#arr-g-${familyId})`} />
+            </g>
+          )}
+
+          {renderNode("ctrl", 18, 96, 150, 80, "#38bdf8")}
+          {renderNode("service", 240, 96, 168, 80, "#fbbf24")}
+          {renderNode("punch", 480, 96, 170, 80, "#34d399")}
+          {renderNode("target", 708, 96, 154, 80, "#a78bfa")}
+        </svg>
+      </div>
+
+      {/* 节点 Tooltip 详情面板（鼠标悬停或点击上方任意节点实时更新） */}
+      <div
+        role="region"
+        aria-label="节点详细说明"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+          gap: 12,
+          padding: "12px 14px",
+          borderRadius: 10,
+          background: "var(--rd-bg-deep)",
+          border: "1px solid var(--rd-border)",
+          fontSize: 12,
+        }}
+      >
+        <div>
+          <div style={{ fontSize: 11, color: "var(--rd-text-dim)" }}>当前节点（悬停/点击图上节点切换）</div>
+          <div style={{ fontWeight: 700, fontSize: 13, marginTop: 3 }}>
+            {info.label} · {info.sub}
+          </div>
+          <div style={{ fontSize: 11, color: "#38bdf8", marginTop: 2 }}>{info.role}</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 11, color: "var(--rd-text-dim)" }}>它是干什么的</div>
+          <p style={{ margin: "3px 0 0", lineHeight: 1.55, color: "var(--rd-text)" }}>{info.what}</p>
+        </div>
+        <div>
+          <div style={{ fontSize: 11, color: "var(--rd-text-dim)" }}>碰到问题如何解决</div>
+          <p style={{ margin: "3px 0 0", lineHeight: 1.55, color: "#fbbf24" }}>{info.fix}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface MethodFlowModalProps {
   familyId: SchemeFamilyId | null;
@@ -301,28 +492,26 @@ export function MethodFlowModal({ familyId, onClose }: MethodFlowModalProps) {
   }, [familyId, onClose]);
 
   if (!familyId) return null;
-  const spec = METHOD_FLOWS[familyId];
+  const spec = METHOD_TOPOLOGIES[familyId];
 
   return (
     <div
       className={styles.flowModalBackdrop}
       role="dialog"
       aria-modal="true"
-      aria-label={spec.title}
+      aria-label={`${spec.shortName} · 节点拓扑流程说明`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={styles.flowModalCard}>
+      <div className={styles.flowModalCard} style={{ width: "min(860px, 100%)" }}>
         <div className={styles.flowModalHead}>
           <div>
             <div className={styles.flowModalTitleRow}>
               <h3 className={styles.flowModalTitle}>{spec.title}</h3>
-              <span className={styles.modeTag}>{spec.badge}</span>
             </div>
             <p className={styles.flowDiscoverBox}>
-              <strong>如何发现 / 推测对方电脑：</strong>
-              {spec.howDiscover}
+              核心原则：<strong>中转/服务的最终目的是帮双方打洞直连</strong>；悬停或点击下方任意节点可查看职责与故障解法。
             </p>
           </div>
           <button type="button" className={styles.btnGhost} onClick={onClose} aria-label="关闭流程说明">
@@ -331,44 +520,7 @@ export function MethodFlowModal({ familyId, onClose }: MethodFlowModalProps) {
         </div>
 
         <div className={styles.flowModalBody}>
-          <div className={styles.flowSection}>
-            <div className={styles.flowSectionTitle}>一、参与节点与职责</div>
-            <div className={styles.flowNodesGrid}>
-              {spec.nodes.map((node) => (
-                <div key={node.name} className={styles.flowNodeCard}>
-                  <div className={styles.flowNodeTop}>
-                    <strong>{node.name}</strong>
-                    <span className={styles.flowNodeRole}>{node.role}</span>
-                  </div>
-                  <div className={styles.flowNodeMeta}>{node.selfHost}</div>
-                  <p className={styles.flowNodeDesc}>{node.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.flowSection}>
-            <div className={styles.flowSectionTitle}>二、连接与数据流转步骤</div>
-            <ol className={styles.flowStepsList}>
-              {spec.steps.map((s) => (
-                <li key={s.step} className={styles.flowStepItem}>
-                  <div className={styles.flowStepBadge}>STEP {s.step}</div>
-                  <div className={styles.flowStepContent}>
-                    <div className={styles.flowStepHead}>
-                      <strong>{s.title}</strong>
-                      <code className={styles.flowRouteTag}>{s.route}</code>
-                    </div>
-                    <p className={styles.flowStepDetail}>{s.detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div className={styles.flowFallbackNote}>
-            <strong>保底与切换建议：</strong>
-            {spec.fallback}
-          </div>
+          <ConnectionTopologyDiagram familyId={familyId} />
         </div>
       </div>
     </div>

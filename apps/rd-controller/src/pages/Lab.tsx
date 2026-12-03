@@ -66,7 +66,11 @@ import {
 } from "../api/relayDeploy";
 import { GeekTuningDeck } from "./lab/GeekTuningDeck";
 import { EasyTierInstallModal } from "./lab/EasyTierInstallModal";
-import { MethodFlowModal } from "./lab/MethodFlowModal";
+import {
+  ConnectionTopologyDiagram,
+  METHOD_TOPOLOGIES,
+  MethodFlowModal,
+} from "./lab/MethodFlowModal";
 import { RouteSpeedtestPanel } from "./lab/RouteSpeedtestPanel";
 import {
   buildSmartStarterPlans,
@@ -111,8 +115,8 @@ const ALL_MODES: readonly RemotePlanMode[] = [
   "derp",
 ];
 
-/** 实验室左侧导航分区：概览 + 统一连接方式页 + 工具。 */
-type LabSection = "overview" | "methods" | "speedtest" | "servers" | "tuning" | "logs";
+/** 实验室左侧导航分区：统一连接方式页 + 架构全景图 + 概览 + 工具。 */
+type LabSection = "overview" | "methods" | "atlas" | "speedtest" | "servers" | "tuning" | "logs";
 
 /** 工具类分区（左侧精简 4 大核心分区中的后 3 项）。 */
 const TOOL_SECTIONS: readonly { id: LabSection; title: string }[] = [
@@ -165,6 +169,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
    */
   const [section, setSection] = useState<LabSection>(drawer ? "tuning" : "methods");
   const [flowModalFamily, setFlowModalFamily] = useState<SchemeFamilyId | null>(null);
+  const [atlasFamily, setAtlasFamily] = useState<SchemeFamilyId>("relay");
   const setActiveGuide = useCallback((g: SchemeFamilyId) => {
     setSection("methods");
     window.setTimeout(() => {
@@ -1809,7 +1814,9 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
           ? { tone: "ok", text: `${savedSites.length} 个常用站点` }
           : { tone: "idle", text: "站点 · 历史 · 寻优" };
       case "methods":
-        return { tone: "ok", text: `${SCHEME_FAMILIES.length} 种方式 · 含流程说明` };
+        return { tone: "ok", text: `${SCHEME_FAMILIES.length} 种方式 · 含节点图` };
+      case "atlas":
+        return { tone: "ok", text: "链路分类 · 节点连线" };
       case "speedtest":
         return { tone: "idle", text: "多线路真机对比" };
       case "servers":
@@ -2076,10 +2083,11 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       </header>
 
       <div className={styles.labBody}>
-        {/* ── 左侧导航：精简 4 大核心分区 ── */}
+        {/* ── 左侧导航：连接与架构 + 工具 ── */}
         <nav className={styles.sideNav} aria-label="实验室导航">
           <span className={styles.navGroupLabel}>连接</span>
           {renderNavItem("methods", "全部连接方式")}
+          {renderNavItem("atlas", "架构全景图")}
           <span className={styles.navGroupLabel}>工具</span>
           {TOOL_SECTIONS.map((t) => renderNavItem(t.id, t.title))}
         </nav>
@@ -2656,6 +2664,91 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                 ) : (
                   renderPlanList(activePlans)
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* ── 分区：架构全景图（控制端 → 服务/信令 → 打洞决策 → 目标端 统一分类连线） ── */}
+          {section === "atlas" && (
+            <div className={styles.centerBody}>
+              <div className={styles.planListCard}>
+                <div className={styles.sectionHeadRow}>
+                  <div className={styles.hintTextCol}>
+                    <h2 className={styles.sectionHeading}>连接方式架构全景图</h2>
+                    <span className={styles.stepHint}>
+                      所有跨网方案本质都是「控制端 → 发现/信令服务 → 打洞（成功直连 / 失败中转保底）→ 目标端」。悬停节点即可查看职责与排障方法。
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnPrimary}`}
+                    onClick={() => setActiveGuide(atlasFamily)}
+                  >
+                    去配置「{METHOD_TOPOLOGIES[atlasFamily].shortName}」→
+                  </button>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+                  {(["relay", "p2p", "mesh", "lan", "tunnel"] as const).map((fid) => (
+                    <button
+                      key={fid}
+                      type="button"
+                      className={atlasFamily === fid ? `${styles.btn} ${styles.btnPrimary}` : styles.btn}
+                      onClick={() => setAtlasFamily(fid)}
+                    >
+                      {METHOD_TOPOLOGIES[fid].shortName}
+                    </button>
+                  ))}
+                </div>
+
+                <ConnectionTopologyDiagram familyId={atlasFamily} />
+              </div>
+
+              <div className={styles.planListCard}>
+                <div className={styles.sectionHeadRow}>
+                  <h2 className={styles.sectionHeading}>五大方案组成与控制台名称对照</h2>
+                  <span className={styles.stepHint}>点击任意行切换上方节点连线图</span>
+                </div>
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ borderBottom: "1px solid var(--rd-border)", color: "var(--rd-text-dim)", textAlign: "left" }}>
+                        <th style={{ padding: "8px 10px" }}>方案</th>
+                        <th style={{ padding: "8px 10px" }}>找人 / 信令服务</th>
+                        <th style={{ padding: "8px 10px" }}>打洞技术</th>
+                        <th style={{ padding: "8px 10px" }}>打不通时保底</th>
+                        <th style={{ padding: "8px 10px" }}>控制中心显示名称</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(["relay", "p2p", "mesh", "lan", "tunnel"] as const).map((fid) => {
+                        const s = METHOD_TOPOLOGIES[fid];
+                        const on = atlasFamily === fid;
+                        return (
+                          <tr
+                            key={fid}
+                            onClick={() => setAtlasFamily(fid)}
+                            style={{
+                              cursor: "pointer",
+                              borderBottom: "1px solid var(--rd-border)",
+                              background: on ? "var(--rd-bg-deep)" : "transparent",
+                            }}
+                          >
+                            <td style={{ padding: "8px 10px", fontWeight: 600, color: "var(--rd-accent)", whiteSpace: "nowrap" }}>
+                              {s.shortName}
+                            </td>
+                            <td style={{ padding: "8px 10px" }}>{s.signalLabel}</td>
+                            <td style={{ padding: "8px 10px" }}>{s.punchLabel}</td>
+                            <td style={{ padding: "8px 10px", color: "var(--rd-text-dim)" }}>{s.fallbackLabel}</td>
+                            <td style={{ padding: "8px 10px", fontFamily: "var(--rd-font-mono)", fontSize: 11 }}>
+                              {s.isTunnelOnly ? s.consoleRelayName : s.consoleDirectName}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
