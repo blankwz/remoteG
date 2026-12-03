@@ -24,7 +24,10 @@ jobs:
         run: |
           $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
           $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest' -Headers @{ 'User-Agent' = 'remoteG-release' }
-          $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n\d+\.\d+-latest-win64-lgpl-shared-.*\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n8\.\d+-latest-win64-lgpl-shared-.*\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          if (-not $asset) {
+            $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n\d+\.\d+-latest-win64-lgpl-shared-.*\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          }
           if (-not $asset) {
             $asset = $rel.assets | Where-Object { $_.name -eq 'ffmpeg-master-latest-win64-lgpl-shared.zip' } | Select-Object -First 1
           }
@@ -96,7 +99,10 @@ jobs:
         run: |
           $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
           $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest' -Headers @{ 'User-Agent' = 'remoteG-release' }
-          $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n\d+\.\d+-latest-win64-lgpl-shared-.*\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n8\.\d+-latest-win64-lgpl-shared-.*\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          if (-not $asset) {
+            $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n\d+\.\d+-latest-win64-lgpl-shared-.*\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          }
           if (-not $asset) {
             $asset = $rel.assets | Where-Object { $_.name -eq 'ffmpeg-master-latest-win64-lgpl-shared.zip' } | Select-Object -First 1
           }
