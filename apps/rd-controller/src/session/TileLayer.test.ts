@@ -212,10 +212,12 @@ describe("dispatchFrame", () => {
     dispatchFrame(surfaces, videoFrame(100n));
     expect(a.decoder.push).toHaveBeenCalledTimes(1);
     expect(b.decoder.push).not.toHaveBeenCalled();
-    // push 的输入自偏移 1 起（25B 头 + AU）
+    // 零拷贝视图：直接透传原始缓冲 + byteOffset=1（跳过首字节类型前缀）
     const pushed = a.decoder.push.mock.calls[0]?.[0] as ArrayBuffer;
-    expect(pushed.byteLength).toBe(29);
-    expect(parseTileHeader(pushed, 0).windowId).toBe(100n);
+    const offset = (a.decoder.push.mock.calls[0]?.[1] as number | undefined) ?? 0;
+    expect(offset).toBe(1);
+    expect(pushed.byteLength - offset).toBe(29);
+    expect(parseTileHeader(pushed, offset).windowId).toBe(100n);
   });
 
   it("瓦片帧路由到 tile.handleTile 并携带 RGBA 视图", () => {

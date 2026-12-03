@@ -23,8 +23,10 @@ use tauri::State;
 use crate::commands::session::parse_window_id;
 use crate::conn::{ConnManager, DeviceConn};
 
-/// datagram 帧类型：鼠标移动（05_api §3）。
+/// datagram 帧类型：绝对鼠标移动（05_api §3）。
 const DATAGRAM_TYPE_MOUSE_MOVE: u8 = 1;
+/// datagram 帧类型：相对鼠标增量移动（Pointer Lock / 3D / FPS，±10000 钳制）。
+const DATAGRAM_TYPE_MOUSE_MOVE_RELATIVE: u8 = 2;
 
 /// datagram 帧长：`u8 + u64 + i32 + i32 + u32`。
 const MOVE_DATAGRAM_LEN: usize = 1 + 8 + 4 + 4 + 4;
@@ -84,6 +86,33 @@ pub fn mouse_move(
         .map_err(|e| format!("发送鼠标移动失败：{e:#}"))
 }
 
+/// 编码 `type=2` 相对鼠标移动 datagram：`[u8 2][u64 window_id][i32 dx][i32 dy][u32 seq]`。
+pub fn encode_mouse_move_relative(window_id: u64, dx: i32, dy: i32, seq: u32) -> Vec<u8> {
+    let mut buf = bytes::BytesMut::with_capacity(MOVE_DATAGRAM_LEN);
+    buf.put_u8(DATAGRAM_TYPE_MOUSE_MOVE_RELATIVE);
+    buf.put_u64_le(window_id);
+    buf.put_i32_le(dx.clamp(-10_000, 10_000));
+    buf.put_i32_le(dy.clamp(-10_000, 10_000));
+    buf.put_u32_le(seq);
+    buf.freeze().to_vec()
+}
+
+/// 相对鼠标移动：QUIC datagram，供 Pointer Lock / 3D / FPS 无限视角转动。
+#[tauri::command]
+pub fn mouse_move_relative(
+    device_id: String,
+    window_id: String,
+    dx: i32,
+    dy: i32,
+    state: State<'_, ConnManager>,
+) -> Result<(), String> {
+    let win = parse_window_id(&window_id)?;
+    let conn = get_conn(&state, &device_id)?;
+    let seq = next_seq(&device_id);
+    conn.send_datagram(encode_mouse_move_relative(win, dx, dy, seq).into())
+        .map_err(|e| format!("发送相对鼠标移动失败：{e:#}"))
+}
+
 /// 鼠标按键（0 左 / 1 右 / 2 中 / 3 X1 / 4 X2）：控制流可靠单向。
 #[tauri::command]
 pub async fn mouse_button(
@@ -132,7 +161,7 @@ pub async fn mouse_wheel(
     .map_err(|e| format!("发送滚轮失败：{e:#}"))
 }
 
-/// 键盘事件：PS/2 Set 1 基本扫描码 + extended 标志 + modifiers 位图透传。
+/// 键盘事件：PS/2 Set 1 扫描码 + extended + modifiers + noVNC 双通道 keysym/lock_state。
 #[tauri::command]
 pub async fn key_event(
     device_id: String,
@@ -140,6 +169,8 @@ pub async fn key_event(
     extended: bool,
     down: bool,
     modifiers: u32,
+    keysym: Option<u32>,
+    lock_state: Option<u32>,
     state: State<'_, ConnManager>,
 ) -> Result<(), String> {
     let conn = get_conn(&state, &device_id)?;
@@ -148,6 +179,8 @@ pub async fn key_event(
         extended,
         down,
         modifiers,
+        keysym: keysym.unwrap_or(0),
+        lock_state: lock_state.unwrap_or(0),
     }))
     .await
     .map_err(|e| format!("发送按键失败：{e:#}"))

@@ -481,12 +481,51 @@ function readInitialSidebarOpen(): boolean {
         const { sendClipboard } = await import("../api/session");
         const { fileSend } = await import("../api/files");
 
+        const { CursorCache } = await import("../input/CursorCache");
+        const cursorCache = new CursorCache();
+
         const u1 = await listen<{ deviceId: string; css: string }>("remote-cursor-shape", (ev) => {
           if (alive && ev.payload.deviceId === deviceId && ev.payload.css) {
             setRemoteCursor(ev.payload.css);
           }
         });
         unsubs.push(u1);
+
+        const uCursorData = await listen<{
+          deviceId: string;
+          id: string;
+          hotx: number;
+          hoty: number;
+          width: number;
+          height: number;
+          rgba: number[];
+        }>("remote-cursor-data", (ev) => {
+          if (!alive || ev.payload.deviceId !== deviceId) return;
+          const entry = cursorCache.putFromRgba(
+            ev.payload.id,
+            ev.payload.hotx,
+            ev.payload.hoty,
+            ev.payload.width,
+            ev.payload.height,
+            ev.payload.rgba,
+          );
+          if (entry) {
+            setRemoteCursor(entry.cssValue);
+          }
+        });
+        unsubs.push(uCursorData);
+
+        const uCursorId = await listen<{ deviceId: string; id: string }>(
+          "remote-cursor-id",
+          (ev) => {
+            if (!alive || ev.payload.deviceId !== deviceId) return;
+            const hit = cursorCache.get(ev.payload.id);
+            if (hit) {
+              setRemoteCursor(hit.cssValue);
+            }
+          },
+        );
+        unsubs.push(uCursorId);
 
         const u2 = await listen<{ deviceId: string; text: string }>("remote-clipboard-push", (ev) => {
           if (!alive || ev.payload.deviceId !== deviceId) return;

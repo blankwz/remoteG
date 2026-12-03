@@ -753,6 +753,14 @@ async fn dispatch_loop(
             envelope::Msg::FileXferAck(m) => {
                 tracing::debug!(name = %ctx.peer_name, xfer = m.xfer_id, ok = m.ok, "忽略反向 FileXferAck");
             }
+            envelope::Msg::FrameAck(m) => {
+                crate::window_session::record_frame_ack(
+                    m.window_id,
+                    m.last_rendered_seq,
+                    m.decode_queue,
+                    m.decode_ms,
+                );
+            }
             // 其余消息:静默/记录,不打断会话
             envelope::Msg::Stats(m) => {
                 tracing::debug!(name = %ctx.peer_name, fps = m.fps, rtt_ms = m.rtt_ms, kbps = m.kbps, "控制端统计(码率自适应 T-016 接入)");

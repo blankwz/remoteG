@@ -75,6 +75,11 @@ pub const kCGMouseButtonCenter: u32 = 2;
 pub const kCGScrollEventUnitPixel: u32 = 0;
 pub const kCGScrollEventUnitLine: u32 = 1;
 
+pub const kCGMouseEventClickState: u32 = 1;
+pub const kCGMouseEventButtonNumber: u32 = 3;
+pub const kCGMouseEventDeltaX: u32 = 4;
+pub const kCGMouseEventDeltaY: u32 = 5;
+
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
     pub fn CFRelease(cf: CFTypeRef);
@@ -151,6 +156,7 @@ extern "C" {
         stringLength: usize,
         unicodeString: *const u16,
     );
+    pub fn CGEventSetIntegerValueField(event: CGEventRef, field: u32, value: i64);
     pub fn CGEventPost(tap: u32, event: CGEventRef);
 }
 

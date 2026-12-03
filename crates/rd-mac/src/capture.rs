@@ -135,7 +135,9 @@ impl WindowCapture {
         display_id: isize,
         opts: CaptureOptions,
     ) -> Result<(Self, Receiver<CapturedFrame>)> {
-        let (tx, rx) = bounded::<CapturedFrame>(2);
+        // 丢旧保新 1 帧覆盖槽：对齐 Moonlight-qt 零缓冲理念，满时先弹掉旧帧再写入最新帧
+        let (tx, rx) = bounded::<CapturedFrame>(1);
+        let rx_drain = rx.clone();
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stop_clone = Arc::clone(&stop_flag);
         let fps = opts.max_fps.clamp(1, 144);
@@ -145,10 +147,17 @@ impl WindowCapture {
             .name(format!("rd-mac-mon-{display_id}"))
             .spawn(move || {
                 #[cfg(target_os = "macos")]
-                capture_loop(None, Some(display_id as u32), interval, &stop_clone, &tx);
+                capture_loop(
+                    None,
+                    Some(display_id as u32),
+                    interval,
+                    &stop_clone,
+                    &tx,
+                    &rx_drain,
+                );
                 #[cfg(not(target_os = "macos"))]
                 {
-                    let _ = (display_id, interval, stop_clone, tx);
+                    let _ = (display_id, interval, stop_clone, tx, rx_drain);
                 }
             })?;
 
@@ -166,7 +175,8 @@ impl WindowCapture {
         window_id: isize,
         opts: CaptureOptions,
     ) -> Result<(Self, Receiver<CapturedFrame>)> {
-        let (tx, rx) = bounded::<CapturedFrame>(2);
+        let (tx, rx) = bounded::<CapturedFrame>(1);
+        let rx_drain = rx.clone();
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stop_clone = Arc::clone(&stop_flag);
         let fps = opts.max_fps.clamp(1, 144);
@@ -176,10 +186,17 @@ impl WindowCapture {
             .name(format!("rd-mac-cap-{window_id}"))
             .spawn(move || {
                 #[cfg(target_os = "macos")]
-                capture_loop(Some(window_id as u32), None, interval, &stop_clone, &tx);
+                capture_loop(
+                    Some(window_id as u32),
+                    None,
+                    interval,
+                    &stop_clone,
+                    &tx,
+                    &rx_drain,
+                );
                 #[cfg(not(target_os = "macos"))]
                 {
-                    let _ = (window_id, interval, stop_clone, tx);
+                    let _ = (window_id, interval, stop_clone, tx, rx_drain);
                 }
             })?;
 
@@ -216,6 +233,7 @@ fn capture_loop(
     interval: Duration,
     stop: &AtomicBool,
     tx: &crossbeam_channel::Sender<CapturedFrame>,
+    rx_drain: &crossbeam_channel::Receiver<CapturedFrame>,
 ) {
     use crate::ffi::*;
 
@@ -299,12 +317,24 @@ fn capture_loop(
             }
         };
 
-        if let Some(frame) = frame_opt {
+        if let Some(mut frame) = frame_opt {
             let was_resized = frame.resized;
             match tx.try_send(frame) {
                 Ok(()) => pending_resized = false,
-                Err(crossbeam_channel::TrySendError::Full(_)) => {
-                    pending_resized |= was_resized;
+                Err(crossbeam_channel::TrySendError::Full(latest)) => {
+                    // 丢旧保新：先弹出槽内陈旧帧，再放入最新帧，避免旧帧滞留增加端到端延迟
+                    if let Ok(stale) = rx_drain.try_recv() {
+                        pending_resized |= stale.resized;
+                    }
+                    frame = latest;
+                    frame.resized |= pending_resized;
+                    match tx.try_send(frame) {
+                        Ok(()) => pending_resized = false,
+                        Err(crossbeam_channel::TrySendError::Full(_)) => {
+                            pending_resized |= was_resized;
+                        }
+                        Err(crossbeam_channel::TrySendError::Disconnected(_)) => break,
+                    }
                 }
                 Err(crossbeam_channel::TrySendError::Disconnected(_)) => break,
             }

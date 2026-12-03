@@ -24,6 +24,8 @@ use crate::frame::RawFrame;
 pub const FMT_QOI: u8 = 0;
 /// 瓦片格式：zstd 压缩的裸 BGRA（紧凑行距）。
 pub const FMT_ZSTD_BGRA: u8 = 1;
+/// 瓦片格式：Guacamole 风格纯色快路径（4 字节 BGRA `[b, g, r, a]`，零 QOI/IPC 拷贝）。
+pub const FMT_SOLID: u8 = 2;
 /// 瓦片格式：失效清除（`data` 为空）。
 pub const FMT_INVALIDATE: u8 = 255;
 
@@ -158,6 +160,73 @@ impl TileRefiner {
             .collect()
     }
 
+    /// GPU 零拷贝帧活动通知（无 CPU 像素读回时调用）：
+    /// - 立即将 `hint`（或整屏）覆盖的 `Refined` 块置脏并产出 `FMT_INVALIDATE`，彻底根治零拷贝残影；
+    /// - 同步刷新对应 `Dirty` 块时间戳，防止动态期误判为静止而重复编码旧缓存帧。
+    pub fn on_gpu_activity(
+        &mut self,
+        frame_w: u32,
+        frame_h: u32,
+        hint: Option<&[Rect]>,
+        now: Instant,
+    ) -> Vec<TileOut> {
+        let cols = self.grid.cols();
+        let rows = self.grid.rows();
+        let total = (cols * rows) as usize;
+        if cols == 0 || rows == 0 || self.states.len() != total {
+            return Vec::new();
+        }
+
+        let mut invalid: Vec<u32> = Vec::new();
+        let mut mark_block = |idx: u32| {
+            if let Some(st) = self.states.get_mut(idx as usize) {
+                match st {
+                    BlockState::Refined => {
+                        invalid.push(idx);
+                        *st = BlockState::Dirty { since: now };
+                    }
+                    BlockState::Dirty { since } => *since = now,
+                }
+            }
+        };
+
+        if let Some(rects) = hint {
+            for r in rects {
+                if r.w == 0 || r.h == 0 {
+                    continue;
+                }
+                let x0 = (r.x / BLOCK).min(cols - 1);
+                let y0 = (r.y / BLOCK).min(rows - 1);
+                let x1 = ((r.x.saturating_add(r.w).saturating_sub(1)) / BLOCK).min(cols - 1);
+                let y1 = ((r.y.saturating_add(r.h).saturating_sub(1)) / BLOCK).min(rows - 1);
+                for by in y0..=y1 {
+                    for bx in x0..=x1 {
+                        mark_block(by * cols + bx);
+                    }
+                }
+            }
+        } else {
+            for idx in 0..total as u32 {
+                mark_block(idx);
+            }
+        }
+
+        if invalid.is_empty() {
+            return Vec::new();
+        }
+        let runs = runs_from_blocks(&invalid, cols, frame_w, frame_h);
+        runs.into_iter()
+            .map(|r| TileOut {
+                x: r.rect.x as u16,
+                y: r.rect.y as u16,
+                w: r.rect.w as u16,
+                h: r.rect.h as u16,
+                fmt: FMT_INVALIDATE,
+                data: Vec::new(),
+            })
+            .collect()
+    }
+
     /// 精修一 tick：把静止满 `still` 的脏块在预算内编码下发。
     ///
     /// - 候选块按行内合并成瓦片矩形（≤256 像素宽）；
@@ -199,7 +268,11 @@ impl TileRefiner {
 
         let mut out = Vec::new();
         let mut remaining = budget_bytes;
+        let cols = self.grid.cols();
         for r in &runs {
+            if remaining == 0 {
+                break;
+            }
             let tile = match encode_tile(f, &r.rect) {
                 Ok(t) => t,
                 Err(e) => {
@@ -212,11 +285,33 @@ impl TileRefiner {
             };
             if tile.data.len() <= remaining {
                 remaining -= tile.data.len();
-                let cols = self.grid.cols();
                 for bx in r.c0..=r.c1 {
                     self.states[(r.row * cols + bx) as usize] = BlockState::Refined;
                 }
                 out.push(tile);
+            } else if r.c1 > r.c0 {
+                // 多块合并后的复杂纹理瓦片超出单 tick 预算时，自动退化拆分为单 64×64 块重试，
+                // 彻底避免大瓦片永久饥饿与每 50ms 重复编码丢弃导致的 CPU 空转。
+                for bx in r.c0..=r.c1 {
+                    if remaining == 0 {
+                        break;
+                    }
+                    let x = bx * BLOCK;
+                    let y = r.row * BLOCK;
+                    let sub_rect = Rect::new(
+                        x,
+                        y,
+                        BLOCK.min(f.width.saturating_sub(x)),
+                        BLOCK.min(f.height.saturating_sub(y)),
+                    );
+                    if let Ok(sub_tile) = encode_tile(f, &sub_rect) {
+                        if sub_tile.data.len() <= remaining {
+                            remaining -= sub_tile.data.len();
+                            self.states[(r.row * cols + bx) as usize] = BlockState::Refined;
+                            out.push(sub_tile);
+                        }
+                    }
+                }
             }
         }
         out
@@ -275,10 +370,45 @@ pub fn extract_bgra(f: &RawFrame, rect: &Rect) -> Vec<u8> {
     out
 }
 
-/// 编码一张瓦片：QOI 单格式（D-013 包4/E2：与 zstd-BGRA 双格式相比，压缩率
-/// 收益仅个位数百分比，却让解码/测试矩阵翻倍——fmt=1 不再产出；解码端
-/// `decode_tile` 保留 fmt=1 分支以兼容旧流量）。
+/// 快速检测矩形区域是否为单一纯色（Guacamole 纯色优化）：
+/// 任意像素与首像素不同立即短路返回 `None`；全部相同时返回 `[b, g, r, a]`（零堆分配）。
+fn detect_solid_bgra(f: &RawFrame, rect: &Rect) -> Option<[u8; 4]> {
+    if rect.w == 0 || rect.h == 0 {
+        return None;
+    }
+    let stride = f.stride as usize;
+    let first_off = rect.y as usize * stride + rect.x as usize * 4;
+    if first_off + 4 > f.data.len() {
+        return None;
+    }
+    let first: [u8; 4] = f.data[first_off..first_off + 4].try_into().ok()?;
+    let row_len = rect.w as usize * 4;
+    for row in 0..rect.h as usize {
+        let start = (rect.y as usize + row) * stride + rect.x as usize * 4;
+        let row_bytes = f.data.get(start..start + row_len)?;
+        for px in row_bytes.chunks_exact(4) {
+            if px != first {
+                return None;
+            }
+        }
+    }
+    Some(first)
+}
+
+/// 编码一张瓦片：
+/// - 纯色区域（IDE/终端/桌面纯色背景）直接走 4 字节 `FMT_SOLID` 快路径（带宽趋近 0）；
+/// - 其余区域走 QOI 单格式（D-013 包4/E2）。
 fn encode_tile(f: &RawFrame, rect: &Rect) -> anyhow::Result<TileOut> {
+    if let Some(bgra4) = detect_solid_bgra(f, rect) {
+        return Ok(TileOut {
+            x: rect.x as u16,
+            y: rect.y as u16,
+            w: rect.w as u16,
+            h: rect.h as u16,
+            fmt: FMT_SOLID,
+            data: bgra4.to_vec(),
+        });
+    }
     let bgra = extract_bgra(f, rect);
     let qoi_bytes = qoi::encode_to_vec(&bgra, rect.w, rect.h)
         .with_context(|| format!("QOI 编码失败 ({}x{})", rect.w, rect.h))?;
@@ -299,6 +429,21 @@ fn encode_tile(f: &RawFrame, rect: &Rect) -> anyhow::Result<TileOut> {
 pub fn decode_tile(tile: &TileOut) -> anyhow::Result<DecodedTile> {
     let expect_len = usize::from(tile.w) * usize::from(tile.h) * 4;
     match tile.fmt {
+        FMT_SOLID => {
+            if tile.data.len() != 4 {
+                bail!("纯色瓦片负载长度异常：期望 4 字节，实际 {}", tile.data.len());
+            }
+            let px: [u8; 4] = tile.data[..4].try_into().unwrap();
+            let mut bgra = Vec::with_capacity(expect_len);
+            for _ in 0..(usize::from(tile.w) * usize::from(tile.h)) {
+                bgra.extend_from_slice(&px);
+            }
+            Ok(DecodedTile {
+                width: u32::from(tile.w),
+                height: u32::from(tile.h),
+                bgra,
+            })
+        }
         FMT_QOI => {
             let (hdr, px) = qoi::decode_to_vec(&tile.data)
                 .with_context(|| format!("QOI 解码失败 ({}x{})", tile.w, tile.h))?;
@@ -411,5 +556,64 @@ mod tests {
             ..bad
         };
         assert!(decode_tile(&inv).is_err());
+    }
+
+    #[test]
+    fn gpu_activity_invalidates_refined_blocks_and_resets_still_timer() {
+        let mut r = TileRefiner::new(128, 64, 100);
+        let f = RawFrame::new(128, 64, 0);
+        let t0 = Instant::now();
+        assert!(r.on_frame(&f, None, t0).is_empty());
+        let t1 = t0 + Duration::from_millis(120);
+        let tiles = r.tick(&f, t1, 1024 * 1024, None);
+        assert!(!tiles.is_empty(), "静止满 still_ms 应产出无损瓦片");
+
+        // 纯 GPU 帧仅更新左半区 (0,0,64,64)：必须立即发出 FMT_INVALIDATE，且该块重置静止计时
+        let t2 = t1 + Duration::from_millis(10);
+        let inv = r.on_gpu_activity(128, 64, Some(&[Rect::new(0, 0, 64, 64)]), t2);
+        assert_eq!(inv.len(), 1);
+        assert_eq!(inv[0].fmt, FMT_INVALIDATE);
+        assert_eq!(inv[0].x, 0);
+        assert_eq!(inv[0].w, 64);
+
+        // 距离 t2 不足 100ms，tick 不应提前重发该块
+        let t3 = t2 + Duration::from_millis(50);
+        assert!(r.tick(&f, t3, 1024 * 1024, None).is_empty());
+    }
+
+    #[test]
+    fn tick_splits_oversized_merged_run_instead_of_starving() {
+        let mut r = TileRefiner::new(256, 64, 50);
+        // 构造 256×64（4 块合并）高熵伪随机帧，使 4 块合并 QOI 大于预算，但单 64×64 块小于预算
+        let mut f = RawFrame::new(256, 64, 0);
+        let mut x: u32 = 0x1234_5678;
+        for b in &mut f.data {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            *b = (x & 0xFF) as u8;
+        }
+        let full_len = encode_tile(&f, &Rect::new(0, 0, 256, 64))
+            .unwrap()
+            .data
+            .len();
+        let single_len = encode_tile(&f, &Rect::new(0, 0, 64, 64))
+            .unwrap()
+            .data
+            .len();
+        assert!(full_len > single_len);
+
+        let t0 = Instant::now();
+        r.on_frame(&f, None, t0);
+        let t1 = t0 + Duration::from_millis(60);
+        // 预算设为刚好容纳 1~2 个单块，但小于 4 块合并体积
+        let budget = single_len + 512;
+        assert!(budget < full_len);
+        let out = r.tick(&f, t1, budget, None);
+        assert!(
+            !out.is_empty(),
+            "合并 run 超预算时应自动拆分为单 64×64 块装填，避免永久饥饿"
+        );
+        assert_eq!(out[0].w, 64);
     }
 }

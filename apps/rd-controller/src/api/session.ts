@@ -127,6 +127,34 @@ export function requestKeyframe(deviceId: string, windowId: string): Promise<voi
   return call("request_keyframe", { deviceId, windowId });
 }
 
+/** FreeRDP 风格帧级反压与 QoE 上报（解码/渲染完成时节流调用）。 */
+export function reportFrameAck(
+  deviceId: string,
+  windowId: string,
+  lastRenderedSeq: number,
+  decodeQueue: number,
+  decodeMs: number,
+  renderMs = 0,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    void deviceId;
+    void windowId;
+    void lastRenderedSeq;
+    void decodeQueue;
+    void decodeMs;
+    void renderMs;
+    return Promise.resolve();
+  }
+  return call("report_frame_ack", {
+    deviceId,
+    windowId,
+    lastRenderedSeq,
+    decodeQueue,
+    decodeMs,
+    renderMs,
+  });
+}
+
 /** SessionState（v0.1）：Agent 会话级状态通知。 */
 export interface SessionStateDto {
   /** proto SessionState.Kind：1=AGENT_CLOSING 2=PAUSED 3=RESUMED 4=LOCKED 5=UNLOCKED */

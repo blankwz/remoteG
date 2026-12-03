@@ -848,11 +848,14 @@ async fn handle_dial(
             }
         }
     };
-    // 打洞协调：告知被控端「控制端在中继处的地址」（尽力送达；
-    // 旧 agent 不认识 type 5 会静默丢弃，退化为纯中继路径）
+    // 打洞协调：告知被控端「控制端在中继处的地址」；连发 2 次降低弱网单包丢失导致打洞沉默概率
+    // （旧 agent 不认识 type 5 会静默丢弃，退化为纯中继路径）
     if let Some((pkt, agent_addr)) = punch_to_agent {
-        if let Err(err) = sock.try_send_to(&pkt, agent_addr) {
-            tracing::debug!(%agent_addr, "PUNCH_NOTIFY 发送失败(尽力送达): {err}");
+        for attempt in 0..2 {
+            if let Err(err) = sock.try_send_to(&pkt, agent_addr) {
+                tracing::debug!(%agent_addr, attempt, "PUNCH_NOTIFY 发送失败(尽力送达): {err}");
+                break;
+            }
         }
     }
     Some(reply)

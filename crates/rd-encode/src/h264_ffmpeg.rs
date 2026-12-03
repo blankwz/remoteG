@@ -528,10 +528,12 @@ fn open_encoder_with_options(
     let bit_rate = bitrate_kbps.saturating_mul(1000) as usize;
     enc.set_bit_rate(bit_rate);
     enc.set_max_bit_rate(bit_rate);
-    // 0.5 秒 VBV 缓冲区：防止关键帧在弱网/海外中继上瞬间打爆发送队列
+    // 对标 Sunshine 低延迟配方：2 帧 VBV 缓冲区（替代原 0.5s = 72 帧@144Hz 巨型缓冲），
+    // 兼顾局域网 4K@144Hz 突发细节与弱网/中继防打爆队列。
     unsafe {
-        (*enc.as_mut_ptr()).rc_buffer_size =
-            ((bit_rate as i64) / 2).clamp(256_000, 100_000_000) as i32;
+        let max_vbv = ((bit_rate as i64) / 4).max(128_000);
+        let two_frame_vbv = (bit_rate as i64) * 2 / i64::from(fps.max(1));
+        (*enc.as_mut_ptr()).rc_buffer_size = two_frame_vbv.clamp(128_000, max_vbv) as i32;
     }
     enc.set_gop(100_000);
     enc.set_frame_rate(Some(ffmpeg::Rational(fps as i32, 1)));
@@ -645,11 +647,28 @@ pub(crate) fn ensure_annexb_param_sets(
     data
 }
 
-/// 各硬编编码器的低延迟高画质私有选项候选集（按画质与兼容性降序排列）。
+/// 各硬编编码器的低延迟高画质私有选项候选集（对标 Sunshine 零缓冲超低延迟配方，按画质与兼容性降序排列）。
 pub(crate) fn codec_option_candidates(codec_name: &str) -> Vec<Vec<(&'static str, &'static str)>> {
     match codec_name {
         "h264_nvenc" | "hevc_nvenc" | "av1_nvenc" => vec![
-            // 首选：p3 平衡速度与细节 + spatial-aq 保护文字锐度与暗部层次 + VBR 避免静止浪费/复杂起块
+            // 首选：对标 Sunshine 低延迟配方（rc-lookahead=0 / no-scenecut=1 / strict_gop=1 / multipass=disabled / repeat-headers=1）
+            // 叠加 spatial-aq 保护代码文字锐度
+            vec![
+                ("preset", "p3"),
+                ("tune", "ll"),
+                ("zerolatency", "1"),
+                ("delay", "0"),
+                ("rc", "cbr"),
+                ("rc-lookahead", "0"),
+                ("no-scenecut", "1"),
+                ("strict_gop", "1"),
+                ("multipass", "disabled"),
+                ("repeat-headers", "1"),
+                ("spatial-aq", "1"),
+                ("aq-strength", "8"),
+                ("forced-idr", "1"),
+            ],
+            // 次选：驱动不支持部分新选项时回退基础超低延迟组合
             vec![
                 ("preset", "p3"),
                 ("tune", "ll"),
@@ -660,7 +679,7 @@ pub(crate) fn codec_option_candidates(codec_name: &str) -> Vec<Vec<(&'static str
                 ("aq-strength", "8"),
                 ("forced-idr", "1"),
             ],
-            // 兜底：旧版驱动不支持 spatial-aq / zerolatency 选项时回落基础低延迟配置
+            // 兜底：旧版驱动回落最简低延迟配置
             vec![
                 ("preset", "p1"),
                 ("tune", "ll"),
@@ -671,6 +690,14 @@ pub(crate) fn codec_option_candidates(codec_name: &str) -> Vec<Vec<(&'static str
         ],
         "h264_qsv" | "hevc_qsv" | "av1_qsv" => vec![
             vec![
+                ("preset", "veryfast"),
+                ("async_depth", "1"),
+                ("look_ahead", "0"),
+                ("low_delay_brc", "1"),
+                ("forced_idr", "1"),
+                ("low_power", "0"),
+            ],
+            vec![
                 ("preset", "medium"),
                 ("async_depth", "1"),
                 ("low_power", "0"),
@@ -678,6 +705,16 @@ pub(crate) fn codec_option_candidates(codec_name: &str) -> Vec<Vec<(&'static str
             vec![("async_depth", "1"), ("low_power", "0")],
         ],
         "h264_amf" | "hevc_amf" | "av1_amf" => vec![
+            vec![
+                ("usage", "ultralowlatency"),
+                ("quality", "balanced"),
+                ("preanalysis", "false"),
+                ("filler_data", "false"),
+                ("header_insertion_mode", "idr"),
+                ("vbaq", "true"),
+                ("rc", "cbr"),
+                ("async_depth", "1"),
+            ],
             vec![
                 ("usage", "lowlatency"),
                 ("quality", "balanced"),

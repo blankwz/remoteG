@@ -21,6 +21,16 @@ export function mouseMove(
   return call("mouse_move", { deviceId, windowId, x, y });
 }
 
+/** 相对鼠标移动（datagram type=2，Pointer Lock / 3D / FPS 无限视角转动）。 */
+export function mouseMoveRelative(
+  deviceId: string,
+  windowId: string,
+  dx: number,
+  dy: number,
+): Promise<void> {
+  return call("mouse_move_relative", { deviceId, windowId, dx, dy });
+}
+
 /** 鼠标按键（控制流可靠）。`button` 为协议编号：0 左 / 1 右 / 2 中 / 3 X1 / 4 X2。 */
 export function mouseButton(
   deviceId: string,

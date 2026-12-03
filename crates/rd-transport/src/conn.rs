@@ -82,6 +82,25 @@ impl Server {
     }
 }
 
+/// 判断目标 IP 是否为纯局域网/回环地址（排除 100.64.0.0/10 Tailscale/CGNAT 隧道网段）：
+/// 纯 LAN 路径可安全开启 QUIC PMTUD（自动升至 1452B），释放 4K@144Hz 200Mbps 吞吐。
+fn is_lan_direct_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            if v4.is_loopback() {
+                return true;
+            }
+            let [a, b, _, _] = v4.octets();
+            // 排除 Tailscale/CGNAT 100.64.0.0/10（MTU 1280）
+            if a == 100 && (64..=127).contains(&b) {
+                return false;
+            }
+            v4.is_private()
+        }
+        std::net::IpAddr::V6(v6) => v6.is_loopback(),
+    }
+}
+
 /// 控制端拨号：连接 `addr`，`expected` 为 Some 时对端指纹必须匹配，否则握手失败。
 pub async fn connect(
     addr: SocketAddr,
@@ -89,7 +108,11 @@ pub async fn connect(
     expected: Option<Fingerprint>,
 ) -> anyhow::Result<Conn> {
     let mut endpoint = quinn::Endpoint::client("0.0.0.0:0".parse::<SocketAddr>()?)?;
-    endpoint.set_default_client_config(client_config(id, expected)?);
+    endpoint.set_default_client_config(client_config_for_path(
+        id,
+        expected,
+        is_lan_direct_ip(addr.ip()),
+    )?);
     let conn = Conn::new(endpoint.connect(addr, SERVER_NAME)?.await?)?;
     verify_fingerprint(&conn, expected)?;
     Ok(conn)
@@ -169,10 +192,19 @@ fn server_config(id: &Identity) -> anyhow::Result<quinn::ServerConfig> {
     Ok(config)
 }
 
-/// 指纹钉扎的客户端 TLS+QUIC 配置。
+/// 指纹钉扎的客户端 TLS+QUIC 配置（默认跨网安全 MTU 1200）。
 pub(crate) fn client_config(
     id: &Identity,
     expected: Option<Fingerprint>,
+) -> anyhow::Result<quinn::ClientConfig> {
+    client_config_for_path(id, expected, false)
+}
+
+/// 指纹钉扎的客户端 TLS+QUIC 配置（按路径选择 LAN PMTUD 或安全 1200B MTU）。
+fn client_config_for_path(
+    id: &Identity,
+    expected: Option<Fingerprint>,
+    enable_lan_pmtud: bool,
 ) -> anyhow::Result<quinn::ClientConfig> {
     let (certs, key) = id.rustls_identity()?;
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
@@ -187,7 +219,9 @@ pub(crate) fn client_config(
     let quic_client = QuicClientConfig::try_from(std::sync::Arc::new(tls))
         .map_err(|e| anyhow::anyhow!("quic client config: {e}"))?;
     let mut config = quinn::ClientConfig::new(std::sync::Arc::new(quic_client));
-    config.transport_config(std::sync::Arc::new(transport_config()));
+    config.transport_config(std::sync::Arc::new(transport_config_with_mtu(
+        enable_lan_pmtud,
+    )));
     Ok(config)
 }
 
@@ -204,6 +238,10 @@ fn verify_fingerprint(conn: &Conn, expected: Option<Fingerprint>) -> anyhow::Res
 }
 
 fn transport_config() -> TransportConfig {
+    transport_config_with_mtu(false)
+}
+
+fn transport_config_with_mtu(enable_lan_pmtud: bool) -> TransportConfig {
     let mut tc = TransportConfig::default();
     tc.keep_alive_interval(Some(KEEP_ALIVE_INTERVAL));
     tc.max_idle_timeout(Some(
@@ -211,13 +249,16 @@ fn transport_config() -> TransportConfig {
     ));
     tc.datagram_receive_buffer_size(Some(DATAGRAM_BUFFER_SIZE));
     tc.datagram_send_buffer_size(DATAGRAM_BUFFER_SIZE);
-    // MTU 钳制（D-013 包5，2026-10-23 B 机日志实测）：Tailscale 接口 MTU
-    // 1280，quinn 的 MTU 发现曾在 LAN 探测升 MTU，切 tailnet 路径后
-    // sendmsg 报 WSAEMSGSIZE(10040) 重传降速。统一钳到 QUIC 保证值 1200
-    // （IPv6 最小 MTU 1280 也安全）并关闭发现——跨路径确定性优先。
+    // 分路径 MTU：
+    // - 纯局域网直连：开启 QUIC PMTUD（自动升至 1452B），释放 4K@144Hz 200Mbps 吞吐并降低 PPS；
+    // - 跨网/中继/Tailscale(1280)：钳制安全 1200B 并关闭发现，彻底防 WSAEMSGSIZE 分片重传。
     tc.initial_mtu(1200);
     tc.min_mtu(1200);
-    tc.mtu_discovery_config(None);
+    if enable_lan_pmtud {
+        tc.mtu_discovery_config(Some(quinn::MtuDiscoveryConfig::default()));
+    } else {
+        tc.mtu_discovery_config(None);
+    }
     // 调大流控窗口与 BBR 初始拥塞窗口（对标 Sunshine/Parsec 低延迟流媒体）：
     // quinn 默认初始窗口仅 ~12KB，导致首帧 IDR 需 3~4 个 RTT 慢启动；
     // 64KB 初始窗口（默认值的 5.3 倍）兼顾局域网首帧秒出，同时避免 256KB 突发瞬间
@@ -253,6 +294,19 @@ pub struct Conn {
     peer_fingerprint: Fingerprint,
     /// 若本连接由中继后台热升级为 P2P 直连，记录命中的对端直连地址（供 UI 实时刷新路线徽标）。
     upgraded_peer: Option<Arc<std::sync::Mutex<Option<std::net::SocketAddr>>>>,
+}
+
+/// QUIC 流优先级映射（对标 FreeRDP DVC 多路复用防队头阻塞）：
+/// 数值越大优先级越高（quinn `SendStream::set_priority` 约定）。
+/// 控制流（键鼠/RPC/PLI）最高，其次交互终端、无损文字瓦片，大体积视频主流最低。
+const PRIORITY_CONTROL: i32 = 100;
+
+fn stream_priority(kind: StreamKind) -> i32 {
+    match kind {
+        StreamKind::Terminal => 80,
+        StreamKind::Tile => 20,
+        StreamKind::Video => 0,
+    }
 }
 
 impl Conn {
@@ -306,6 +360,7 @@ impl Conn {
     /// 打开双向控制流（客户端调用；服务端对应 [`Conn::accept_control`]）。
     pub async fn open_control(&self) -> anyhow::Result<(ControlTx, ControlRx)> {
         let (tx, rx) = self.conn.open_bi().await?;
+        let _ = tx.set_priority(PRIORITY_CONTROL);
         Ok((ControlTx { stream: tx }, ControlRx { stream: rx }))
     }
 
@@ -316,12 +371,14 @@ impl Conn {
     /// 并发推进（各自 spawn / join），不要先串行等 accept 再让客户端发。
     pub async fn accept_control(&self) -> anyhow::Result<(ControlTx, ControlRx)> {
         let (tx, rx) = self.conn.accept_bi().await?;
+        let _ = tx.set_priority(PRIORITY_CONTROL);
         Ok((ControlTx { stream: tx }, ControlRx { stream: rx }))
     }
 
     /// 打开单向数据流（视频/瓦片：Agent→控制端）。
     pub async fn open_data(&self, kind: StreamKind) -> anyhow::Result<DataTx> {
         let mut stream = self.conn.open_uni().await?;
+        let _ = stream.set_priority(stream_priority(kind));
         stream
             .write_all(&[kind.as_u8()])
             .await
@@ -340,6 +397,7 @@ impl Conn {
     /// 打开双向数据流（终端）。
     pub async fn open_bidi(&self, kind: StreamKind) -> anyhow::Result<(DataTx, DataRx)> {
         let (mut tx, rx) = self.conn.open_bi().await?;
+        let _ = tx.set_priority(stream_priority(kind));
         tx.write_all(&[kind.as_u8()])
             .await
             .map_err(std::io::Error::from)?;
@@ -350,6 +408,7 @@ impl Conn {
     pub async fn accept_bidi(&self) -> anyhow::Result<(StreamKind, u64, DataTx, DataRx)> {
         let (tx, mut rx) = self.conn.accept_bi().await?;
         let kind = read_kind(&mut rx).await?;
+        let _ = tx.set_priority(stream_priority(kind));
         let stream_id = u64::from(rx.id());
         Ok((
             kind,

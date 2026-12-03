@@ -180,6 +180,7 @@ pub fn run() {
             commands::session::open_window,
             commands::session::close_window,
             commands::session::request_keyframe,
+            commands::session::report_frame_ack,
             commands::session::set_viewport,
             commands::session::set_quality,
             commands::session::set_privacy,
@@ -187,6 +188,7 @@ pub fn run() {
             commands::session::subscribe_session_state,
             // T-022：输入
             commands::input::mouse_move,
+            commands::input::mouse_move_relative,
             commands::input::mouse_button,
             commands::input::mouse_wheel,
             commands::touch::touch_gesture,

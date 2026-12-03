@@ -66,6 +66,14 @@ impl Injector {
         mouse::send(&[mouse::build_move(abs)])
     }
 
+    /// 相对鼠标增量移动（3D/FPS/Pointer Lock 模式，±10000 钳制）。
+    pub fn mouse_move_relative(&mut self, dx: i32, dy: i32) -> anyhow::Result<()> {
+        if dx == 0 && dy == 0 {
+            return Ok(());
+        }
+        mouse::send(&[mouse::build_move_relative(dx, dy)])
+    }
+
     /// 在 `hwnd` 客户区 `(x, y)` 处按下/抬起鼠标按钮（先移动到位再按键）。
     pub fn mouse_button(
         &mut self,

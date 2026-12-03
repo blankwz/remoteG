@@ -22,6 +22,9 @@ export const FRAME_TILE = 2;
 /** 前端帧类型前缀：`[3][TileHeader]` 失效清除。 */
 export const FRAME_INVALIDATE = 3;
 
+/** 瓦片格式：纯色快路径（4 字节 RGBA，Guacamole 优化）。 */
+export const TILE_FMT_SOLID = 2;
+
 /** 瓦片帧头字段（小端，05_api §3）。u64 字段用 bigint 保留精度。 */
 export interface TileHeader {
   windowId: bigint;
@@ -30,6 +33,8 @@ export interface TileHeader {
   y: number;
   w: number;
   h: number;
+  /** 瓦片格式（0=QOI 已解码 RGBA，1=zstd 已解码 RGBA，2=纯色 4B RGBA）。 */
+  fmt?: number;
 }
 
 /** 解析 25 字节瓦片帧头（自 offset 起，默认 0）。过短抛错。 */
@@ -47,12 +52,13 @@ export function parseTileHeader(buf: ArrayBuffer, offset = 0): TileHeader {
     y: view.getUint16(14, true),
     w: view.getUint16(16, true),
     h: view.getUint16(18, true),
+    fmt: view.getUint8(20),
   };
 }
 
-/** 瓦片 RGBA 负载字节数（w*h*4）。 */
-export function tilePayloadLen(t: Pick<TileHeader, "w" | "h">): number {
-  return t.w * t.h * 4;
+/** 瓦片负载字节数（纯色 fmt=2 仅 4 字节 RGBA，否则 w*h*4）。 */
+export function tilePayloadLen(t: Pick<TileHeader, "w" | "h" | "fmt">): number {
+  return t.fmt === TILE_FMT_SOLID ? 4 : t.w * t.h * 4;
 }
 
 /** 矩形（画布像素坐标）。 */
@@ -83,6 +89,8 @@ export function clipRect(r: Rect, boundsW: number, boundsH: number): Rect | null
 export interface TileSurface {
   /** rgba 为完整 tileRect 的像素数据（w*h*4），clip 为其中实际绘制的子区域。 */
   putTile(tileRect: Rect, clip: Rect, rgba: Uint8ClampedArray<ArrayBuffer>): void;
+  /** Guacamole 纯色快路径：直接 fillRect 填充单色矩形，零 ImageData 分配。 */
+  fillSolid?(clip: Rect, r: number, g: number, b: number, a: number): void;
   clearRegion(r: Rect): void;
   clearAll(): void;
   /** 画布物理尺寸（与视频对齐；改变即清层）。 */
@@ -155,6 +163,26 @@ export class TileLayer {
     if (clip === null) {
       return false;
     }
+    if (header.fmt === TILE_FMT_SOLID) {
+      const r = rgba[0] ?? 0;
+      const g = rgba[1] ?? 0;
+      const b = rgba[2] ?? 0;
+      const a = rgba[3] ?? 255;
+      if (this.surface.fillSolid) {
+        this.surface.fillSolid(clip, r, g, b, a);
+      } else {
+        // 兼容无 fillSolid 的测试替身：展开回标准 RGBA
+        const full = new Uint8ClampedArray(tileRect.w * tileRect.h * 4);
+        for (let i = 0; i < full.length; i += 4) {
+          full[i] = r;
+          full[i + 1] = g;
+          full[i + 2] = b;
+          full[i + 3] = a;
+        }
+        this.surface.putTile(tileRect, clip, full);
+      }
+      return true;
+    }
     this.surface.putTile(tileRect, clip, rgba);
     return true;
   }
@@ -183,19 +211,28 @@ export class TileLayer {
 /** 浏览器实现：把瓦片画到 <canvas>（与视频画布 1:1 像素对齐）。 */
 export class CanvasTileSurface implements TileSurface {
   private readonly canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+  }
+
+  private getCtx(): CanvasRenderingContext2D | null {
+    if (this.ctx === null) {
+      this.ctx = this.canvas.getContext("2d");
+    }
+    return this.ctx;
   }
 
   resize(w: number, h: number): void {
     // 赋值 width/height 会重置画布内容（透明），与整层清空语义一致
     this.canvas.width = w;
     this.canvas.height = h;
+    this.ctx = null;
   }
 
   putTile(tileRect: Rect, clip: Rect, rgba: Uint8ClampedArray<ArrayBuffer>): void {
-    const ctx = this.canvas.getContext("2d");
+    const ctx = this.getCtx();
     if (!ctx) {
       return;
     }
@@ -212,13 +249,20 @@ export class CanvasTileSurface implements TileSurface {
     );
   }
 
+  fillSolid(clip: Rect, r: number, g: number, b: number, a: number): void {
+    const ctx = this.getCtx();
+    if (!ctx) {
+      return;
+    }
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+    ctx.fillRect(clip.x, clip.y, clip.w, clip.h);
+  }
+
   clearRegion(r: Rect): void {
-    this.canvas.getContext("2d")?.clearRect(r.x, r.y, r.w, r.h);
+    this.getCtx()?.clearRect(r.x, r.y, r.w, r.h);
   }
 
   clearAll(): void {
-    this.canvas
-      .getContext("2d")
-      ?.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.getCtx()?.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 }

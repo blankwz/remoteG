@@ -862,8 +862,11 @@ fn try_open_d3d11_codec(
         let bit_rate = i64::from(bitrate_kbps).saturating_mul(1000);
         c.bit_rate = bit_rate;
         c.rc_max_rate = bit_rate;
-        // 0.5 秒 VBV 缓冲区：抑制高延迟中继下关键帧/动态帧突发尖峰，同时保留局域网 200Mbps 高刷余量
-        c.rc_buffer_size = (bit_rate / 2).clamp(256_000, 100_000_000) as i32;
+        // 对标 Sunshine 低延迟配方：2 帧 VBV 缓冲区（替代原 0.5s = 72 帧@144Hz 巨型缓冲），
+        // 抑制高延迟中继突发尖峰，同时保留局域网 4K@144Hz 200Mbps 高刷余量
+        let max_vbv = (bit_rate / 4).max(128_000);
+        let two_frame_vbv = bit_rate * 2 / i64::from(fps.max(1));
+        c.rc_buffer_size = two_frame_vbv.clamp(128_000, max_vbv) as i32;
         c.gop_size = 100_000;
         c.max_b_frames = 0;
         c.time_base = av::AVRational {

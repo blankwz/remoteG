@@ -321,6 +321,30 @@ pub async fn request_keyframe(
     .map_err(|e| format!("请求关键帧失败：{e:#}"))
 }
 
+/// FreeRDP 风格帧级反压与 QoE 上报（解码/渲染完成时节流触发，驱动 Agent 端真实未确认帧门控）。
+#[tauri::command]
+pub async fn report_frame_ack(
+    device_id: String,
+    window_id: String,
+    last_rendered_seq: u32,
+    decode_queue: u32,
+    decode_ms: u32,
+    render_ms: u32,
+    state: State<'_, ConnManager>,
+) -> Result<(), String> {
+    let root = parse_window_id(&window_id)?;
+    let conn = get_conn(&state, &device_id)?;
+    conn.send(envelope::Msg::FrameAck(rd_proto::v0::FrameAck {
+        window_id: root,
+        last_rendered_seq,
+        decode_queue,
+        decode_ms,
+        render_ms,
+    }))
+    .await
+    .map_err(|e| format!("上报 FrameAck 失败：{e:#}"))
+}
+
 /// 关闭窗口会话：撤销帧路由 → 单向 `CloseWindow`（Agent 不回包）。
 ///
 /// 窗口未打开时 Agent 静默忽略，因此重复关闭安全；连接已断时报错但不影响

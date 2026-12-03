@@ -39,6 +39,7 @@ import { call, listenStub } from "../api/bridge";
 import {
   closeWindow,
   openWindow,
+  reportFrameAck,
   requestClipboard,
   requestKeyframe,
   saveFileToDownloads,
@@ -52,6 +53,7 @@ import {
   hitWindow,
   InputMapper,
   loadCmdToCtrl,
+  loadKeyboardInputMode,
   mapButton,
   mapGroupPoint,
   MouseMovePacer,
@@ -196,7 +198,7 @@ export interface FrameSink {
   readonly paused?: boolean;
   /** 最近一帧关键帧（25B 头 + AU），供 ack.codec 晚于首帧到达重建解码器时零延迟回放。 */
   onKeyframe?: (slice: ArrayBuffer) => void;
-  decoder: { push(buf: ArrayBuffer): void } | null;
+  decoder: { push(buf: ArrayBuffer, byteOffset?: number): void } | null;
   tile: {
     handleTile(
       header: TileHeader,
@@ -245,20 +247,19 @@ export function dispatchFrame(
     if (buf.byteLength < 1 + VIDEO_HEADER_LEN) {
       return;
     }
-    const videoSlice = buf.slice(1);
-    const header = parseVideoHeader(videoSlice);
+    const header = parseVideoHeader(buf, 1);
     const sink = surfaces.get(header.windowId.toString());
     if (sink === undefined) {
       return;
     }
-    if (header.keyframe) {
-      sink.onKeyframe?.(videoSlice);
+    if (header.keyframe && sink.onKeyframe) {
+      sink.onKeyframe(buf.slice(1));
     }
     if (sink.paused === true) {
       return;
     }
     sink.tile?.onVideoSeq?.(header.seq);
-    sink.decoder?.push(videoSlice);
+    sink.decoder?.push(buf, 1);
   } else if (type === FRAME_TILE) {
     const header = parseTileHeader(buf, 1);
     const len = tilePayloadLen(header);
@@ -297,7 +298,10 @@ interface WindowSurfaceProps {
   /** WebCodecs codec string（按 ack.codec 选定，组内窗口一致）。 */
   codec: string;
   /** 解码器缺首帧 / 错误重建 / 重置时主动请求 Agent 补发 IDR。 */
+  /** 仅作用于有损 videoCanvas 的色彩/锐化滤镜，避免对无损 tileCanvas 二次卷积产生振铃白边。 */
+  videoFilter?: string;
   onNeedKeyframe?: () => void;
+  onFrameAck?: (ack: { lastRenderedSeq: number; decodeQueue: number; decodeMs: number; renderMs: number }) => void;
   /** 会话重开代数：变更时注销旧处理面并重建（重连成功后帧路由随之恢复）。 */
   sessionEpoch: number;
 }
@@ -311,7 +315,9 @@ function WindowSurface({
   effDpr,
   pixelated,
   codec,
+  videoFilter,
   onNeedKeyframe,
+  onFrameAck,
   sessionEpoch,
 }: WindowSurfaceProps) {
   const videoRef = useRef<HTMLCanvasElement>(null);
@@ -330,6 +336,10 @@ function WindowSurface({
   useEffect(() => {
     onNeedKeyframeRef.current = onNeedKeyframe;
   }, [onNeedKeyframe]);
+  const onFrameAckRef = useRef(onFrameAck);
+  useEffect(() => {
+    onFrameAckRef.current = onFrameAck;
+  }, [onFrameAck]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -364,6 +374,9 @@ function WindowSurface({
         codec,
         () => {
           onNeedKeyframeRef.current?.();
+        },
+        (ack) => {
+          onFrameAckRef.current?.(ack);
         },
       );
       // 若首帧 IDR 早于 OpenWindowAck 到达（因 codec 变更触发本次重建），立即回放该 IDR 防黑屏
@@ -404,7 +417,7 @@ function WindowSurface({
       <canvas
         ref={videoRef}
         className={styles.videoCanvas}
-        style={{ imageRendering: rendering }}
+        style={{ imageRendering: rendering, filter: videoFilter }}
       />
       <canvas
         ref={tileRef}
@@ -582,7 +595,7 @@ export function WindowGroupView({
           sendInput(textInput(deviceIdRef.current, t));
         },
       },
-      { cmdToCtrl, keyboardMode: "character" },
+      { cmdToCtrl, keyboardMode: loadKeyboardInputMode() },
     );
   }
   useEffect(() => {
@@ -592,12 +605,17 @@ export function WindowGroupView({
     }
   }, [cmdToCtrl]);
 
-  /** 鼠标移动 rAF 合并器（任务卡步骤 3；卸载丢弃挂起帧）。 */
+  /** 鼠标移动 144Hz 首沿直发 + rAF 合并器（卸载丢弃挂起帧）。 */
   const pacerRef = useRef<MouseMovePacer | null>(null);
   if (pacerRef.current === null) {
-    pacerRef.current = new MouseMovePacer((m) => {
-      sendInput(mouseMove(deviceIdRef.current, m.windowId, m.x, m.y));
-    });
+    pacerRef.current = new MouseMovePacer(
+      (m) => {
+        sendInput(mouseMove(deviceIdRef.current, m.windowId, m.x, m.y));
+      },
+      undefined,
+      undefined,
+      true,
+    );
   }
   useEffect(
     () => () => {
@@ -1447,7 +1465,11 @@ export function WindowGroupView({
       ? Math.max(0.05, Math.min(containerSize.w / cssW, containerSize.h / cssH))
       : 1;
   const scale = scaled ? fitScale * (snapshot.fit === "SCALE" ? snapshot.zoom : 1) : 1;
-  const pixelated = scaled ? Number.isInteger(scale) : Number.isInteger(snapshot.zoom);
+  // 仅当最终物理像素缩放比为整数倍（≥1）时开启 pixelated；
+  // Windows 125%/150% 分数 DPI 下保持平滑滤波，避免文字笔画破碎锯齿。
+  const physScale = (scaled ? scale : 1) * (dpr / effDpr);
+  const pixelated =
+    physScale >= 1 && Math.abs(physScale - Math.round(physScale)) < 1e-3;
   const sharpenFilterId = `rd-sharpen-${windowId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const canvasFilter = buildCanvasFilter(picture, sharpenFilterId);
   // 物理像素对齐：消除 125%/150% DPI 与非整数 SCALE 缩放导致的 0.5px 亚像素整体发虚
@@ -1457,7 +1479,6 @@ export function WindowGroupView({
     width: cssW > 0 ? `${snapPx(scaled ? cssW * scale : cssW)}px` : undefined,
     height: cssH > 0 ? `${snapPx(scaled ? cssH * scale : cssH)}px` : undefined,
     overflow: scaled && cssW > 0 ? "hidden" : undefined,
-    filter: canvasFilter,
   };
   const scaleInnerStyle: CSSProperties | undefined = scaled
     ? {
@@ -1473,6 +1494,21 @@ export function WindowGroupView({
   const onNeedKeyframe = useCallback(() => {
     void requestKeyframe(deviceIdRef.current, windowId).catch(() => undefined);
   }, [windowId]);
+
+  // FreeRDP 风格帧级反压与 QoE 上报：驱动 Agent 真实未确认帧门控
+  const onFrameAck = useCallback(
+    (ack: { lastRenderedSeq: number; decodeQueue: number; decodeMs: number; renderMs: number }) => {
+      void reportFrameAck(
+        deviceIdRef.current,
+        windowId,
+        ack.lastRenderedSeq,
+        ack.decodeQueue,
+        ack.decodeMs,
+        ack.renderMs,
+      ).catch(() => undefined);
+    },
+    [windowId],
+  );
 
   useEffect(() => {
     if (phase !== "open" || rootStats !== null) {
@@ -1510,7 +1546,9 @@ export function WindowGroupView({
       pixelated={pixelated}
       style={{ left: 0, top: 0 }}
       codec={decoderCodec}
+      videoFilter={canvasFilter}
       onNeedKeyframe={onNeedKeyframe}
+      onFrameAck={onFrameAck}
       sessionEpoch={epoch}
     />
   );
@@ -1670,6 +1708,7 @@ export function WindowGroupView({
           top: `${off.y / effDpr}px`,
         }}
         codec={decoderCodec}
+        videoFilter={canvasFilter}
         sessionEpoch={epoch}
       />
     );

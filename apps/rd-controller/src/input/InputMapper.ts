@@ -276,10 +276,11 @@ export class InputMapper {
     if (isReservedCombo(k)) {
       return "reserved";
     }
+    // 字符模式：可打印单字符直接走 Unicode text_input（允许 macOS Option 生成的扩展字符，
+    // 但 Ctrl/Meta 组合快捷键仍坚持走 scancode）。
     if (
       this.keyboardMode === "character" &&
       !k.ctrlKey &&
-      !k.altKey &&
       !k.metaKey &&
       typeof k.key === "string" &&
       k.key.length === 1
@@ -389,20 +390,32 @@ export interface PendingMove {
 }
 
 /**
- * 默认调度：固定 16ms 定时器（60Hz，兼顾流畅跟手与跨网/中继防 Datagram 洪泛丢包）。node 测试注入替身。
+ * 默认调度：浏览器环境优先使用 requestAnimationFrame（自适应 60/120/144/240Hz 刷新率），
+ * 非浏览器测试环境回退 8ms（125Hz）定时器。node 测试可注入替身。
  */
-const defaultSchedule = (cb: () => void): unknown => setTimeout(cb, 16);
+const defaultSchedule = (cb: () => void): unknown =>
+  typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame(() => cb())
+    : setTimeout(cb, 8);
 
 const defaultCancel = (handle: unknown): void => {
-  clearTimeout(handle as ReturnType<typeof setTimeout>);
+  if (typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(handle as number);
+  } else {
+    clearTimeout(handle as ReturnType<typeof setTimeout>);
+  }
 };
 
 /**
- * 移动节流：submit 只保留最新一条；每个动画帧最多发送一次；cancel 丢弃
- * 未发送的挂起（卸载 / 断连），不发送尾帧。
+ * 移动节流：
+ * - `leading = true`（真实会话 144Hz 跟手模式）：静止后首次移动 0ms 立即直发，
+ *   同一动画帧内的后续移动合并到下一帧（rAF）发送，彻底消除首包 +16ms 粘滞感；
+ * - 连续相同 `(windowId, x, y)` 自动去重，避免重复发包；
+ * - `cancel()` 丢弃未发送的挂起帧（卸载 / 断连）。
  */
 export class MouseMovePacer {
   private pending: PendingMove | null = null;
+  private lastSent: PendingMove | null = null;
   private scheduled = false;
   private handle: unknown = null;
 
@@ -410,9 +423,40 @@ export class MouseMovePacer {
     private readonly send: (m: PendingMove) => void,
     private readonly schedule: (cb: () => void) => unknown = defaultSchedule,
     private readonly cancelHandle: (handle: unknown) => void = defaultCancel,
+    private readonly leading = false,
   ) {}
 
+  private isDuplicate(m: PendingMove): boolean {
+    return (
+      this.lastSent !== null &&
+      this.lastSent.windowId === m.windowId &&
+      this.lastSent.x === m.x &&
+      this.lastSent.y === m.y
+    );
+  }
+
   submit(m: PendingMove): void {
+    if (this.leading && !this.scheduled) {
+      if (this.isDuplicate(m)) {
+        return;
+      }
+      this.lastSent = m;
+      this.send(m);
+      // 占用本帧窗口：同帧内后续移动落入 pending，在下一 rAF 发出
+      this.scheduled = true;
+      this.handle = this.schedule(() => {
+        this.scheduled = false;
+        this.handle = null;
+        const p = this.pending;
+        this.pending = null;
+        if (p !== null && !this.isDuplicate(p)) {
+          this.lastSent = p;
+          this.send(p);
+        }
+      });
+      return;
+    }
+
     this.pending = m;
     if (this.scheduled) {
       return;
@@ -424,6 +468,7 @@ export class MouseMovePacer {
       const p = this.pending;
       this.pending = null;
       if (p !== null) {
+        this.lastSent = p;
         this.send(p);
       }
     });
@@ -432,6 +477,7 @@ export class MouseMovePacer {
   /** 丢弃挂起帧并取消已排定的回调（卸载 / 断连时调用）。 */
   cancel(): void {
     this.pending = null;
+    this.lastSent = null;
     if (this.scheduled && this.handle !== null) {
       this.cancelHandle(this.handle);
     }

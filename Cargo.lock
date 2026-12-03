@@ -5411,6 +5411,7 @@ dependencies = [
  "windows",
  "winreg 0.10.1",
  "zip 2.6.1",
+ "zstd",
 ]
 
 [[package]]

@@ -479,6 +479,34 @@ describe("MouseMovePacer rAF 合并", () => {
     }
     expect(sent).toEqual([2, 3]);
   });
+
+  it("leading 模式（144Hz 跟手）：首包 0ms 直发，同帧后续合并，重复坐标去重", () => {
+    const sent: string[] = [];
+    const queue: Array<() => void> = [];
+    const pacer = new MouseMovePacer(
+      (m) => {
+        sent.push(`${m.windowId}:${m.x},${m.y}`);
+      },
+      (cb) => {
+        queue.push(cb);
+        return queue.length - 1;
+      },
+      () => undefined,
+      true,
+    );
+    // 静止后首包立即直发（不白等 16ms）
+    pacer.submit({ windowId: "r", x: 10, y: 20 });
+    expect(sent).toEqual(["r:10,20"]);
+    // 同帧内多次移动仅保留最后一条，在 rAF flush 时发出
+    pacer.submit({ windowId: "r", x: 11, y: 21 });
+    pacer.submit({ windowId: "r", x: 15, y: 25 });
+    expect(sent).toEqual(["r:10,20"]);
+    queue.shift()?.();
+    expect(sent).toEqual(["r:10,20", "r:15,25"]);
+    // 重复相同坐标自动去重
+    pacer.submit({ windowId: "r", x: 15, y: 25 });
+    expect(sent).toEqual(["r:10,20", "r:15,25"]);
+  });
 });
 
 // ---------------------------------------------------------------------------

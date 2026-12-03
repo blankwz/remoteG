@@ -87,8 +87,10 @@ pub struct RateController {
     baseline_rtt: Option<f32>,
     /// 连续坏样本数（驱动降帧率确认）。
     bad_streak: u32,
-    /// 连续好样本数（驱动快恢复/帧率恢复）。
+    /// 连续好样本数（驱动快恢复）。
     good_streak: u32,
+    /// 连续好样本数（独立驱动帧率恢复，不受 good_streak 归零影响）。
+    fps_recover_streak: u32,
     /// 帧率已被降档（恢复需更长的干净期）。
     fps_capped: bool,
     /// 爬坡剩余配额（好样本数）。
@@ -108,6 +110,7 @@ impl RateController {
             baseline_rtt: None,
             bad_streak: 0,
             good_streak: 0,
+            fps_recover_streak: 0,
             fps_capped: false,
             warmup_left: WARMUP_GOOD,
             backlog_streak: 0,
@@ -138,11 +141,13 @@ impl RateController {
             self.kbps = clamp_kbps(self.kbps * SEVERE_NUM / SEVERE_DEN);
             self.bad_streak = self.bad_streak.saturating_add(1);
             self.good_streak = 0;
+            self.fps_recover_streak = 0;
         } else if bad {
             // 拥塞：先降码率（×0.7）；码率到底且 3 连坏才降帧率
             self.kbps = clamp_kbps(self.kbps * DROP_NUM / DROP_DEN);
             self.bad_streak = self.bad_streak.saturating_add(1);
             self.good_streak = 0;
+            self.fps_recover_streak = 0;
             if self.bad_streak >= BAD_STREAK_FOR_FPS && self.kbps <= MIN_KBPS * 12 / 10 {
                 self.fps_capped = true;
             }
@@ -150,6 +155,7 @@ impl RateController {
             // 好样本：基线渐进适应 + 恢复
             self.baseline_rtt = Some(baseline * (1.0 - BASELINE_ADAPT) + rtt * BASELINE_ADAPT);
             self.good_streak = self.good_streak.saturating_add(1);
+            self.fps_recover_streak = self.fps_recover_streak.saturating_add(1);
             self.bad_streak = 0;
             if self.warmup_left > 0 && self.kbps < self.start_kbps {
                 // 爬坡：低于起始码率时 ×1.3 快速恢复（封顶 start_kbps）
@@ -159,8 +165,9 @@ impl RateController {
                 self.kbps = clamp_kbps(self.kbps * GROW_NUM / GROW_DEN);
                 self.good_streak = 0;
             }
-            if self.fps_capped && self.good_streak >= GOOD_STREAK_FPS_RECOVER {
+            if self.fps_capped && self.fps_recover_streak >= GOOD_STREAK_FPS_RECOVER {
                 self.fps_capped = false;
+                self.fps_recover_streak = 0;
             }
         }
 
@@ -397,5 +404,40 @@ mod tests {
         // warmup 条件 kbps<start 恒假，直接走好样本稳态。
         let mut rc = RateController::new(8000, 60);
         assert_eq!(rc.update(good()).kbps, 8000, "首样本即起始码率");
+    }
+
+    #[test]
+    fn 弱网降帧后_即使warmup耗尽也能恢复144fps() {
+        // 回归测试：此前 good_streak 在达 GOOD_STREAK_GROW(2) 时清零，
+        // 导致 warmup_left==0 后 fps_capped 永远无法到达 GOOD_STREAK_FPS_RECOVER(6)。
+        let mut rc = RateController::new(2000, 144);
+        rc.update(good());
+        // 先触发一次拥塞并耗尽 warmup_left
+        let mild_bad = RateInput {
+            rtt_ms: 35,
+            queued_bytes: 0,
+            lost_ratio: 0.05,
+        };
+        for _ in 0..8 {
+            rc.update(mild_bad);
+        }
+        assert_eq!(rc.update(mild_bad).fps, 30, "连续拥塞码率触底应触发降帧");
+        for _ in 0..20 {
+            rc.update(good());
+        }
+        // 再次降帧（此时 warmup_left 已耗尽）
+        for _ in 0..10 {
+            rc.update(mild_bad);
+        }
+        assert_eq!(rc.update(mild_bad).fps, 30, "二次拥塞应再次触发降帧");
+        // 连续恢复好样本，必须能够解除 fps_capped 并恢复至 144fps
+        let mut recovered = 0;
+        for _ in 0..30 {
+            recovered = rc.update(good()).fps;
+            if recovered == 144 {
+                break;
+            }
+        }
+        assert_eq!(recovered, 144, "网络恢复后帧率不应永久锁死在 30fps");
     }
 }

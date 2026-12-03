@@ -253,6 +253,63 @@ pub fn force_idr_all() {
     }
 }
 
+/// FreeRDP 风格端到端帧级反压状态（由控制端 `FrameAck` 更新）。
+#[derive(Clone, Copy, Debug)]
+struct FrameAckSnapshot {
+    last_rendered_seq: u32,
+    decode_queue: u32,
+    decode_ms: u32,
+    updated_at: Instant,
+}
+
+static FRAME_ACKS: std::sync::OnceLock<Mutex<HashMap<u64, FrameAckSnapshot>>> =
+    std::sync::OnceLock::new();
+
+fn frame_acks() -> &'static Mutex<HashMap<u64, FrameAckSnapshot>> {
+    FRAME_ACKS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 记录控制端上报的 `FrameAck`（FreeRDP ENDFRAME→FRAMEACK 反压 + QoE 遥测）。
+pub(crate) fn record_frame_ack(
+    window_id: u64,
+    last_rendered_seq: u32,
+    decode_queue: u32,
+    decode_ms: u32,
+) {
+    let mut map = frame_acks().lock().unwrap_or_else(lock_poisoned);
+    map.insert(
+        window_id,
+        FrameAckSnapshot {
+            last_rendered_seq,
+            decode_queue,
+            decode_ms,
+            updated_at: Instant::now(),
+        },
+    );
+}
+
+/// 检查是否应因控制端真实解码/渲染积压而触发帧级反压（穿透 QUIC 4MB 发送窗口盲区）。
+fn frame_ack_backpressured(window_id: u64, current_seq: u32, is_lan: bool) -> bool {
+    let snap = {
+        let map = frame_acks().lock().unwrap_or_else(lock_poisoned);
+        map.get(&window_id).copied()
+    };
+    let Some(s) = snap else {
+        return false;
+    };
+    // 超过 2s 未收到 ack 视为老旧客户端或暂停态，不强拦
+    if s.updated_at.elapsed() > Duration::from_secs(2) {
+        return false;
+    }
+    if s.decode_queue >= 3 || s.decode_ms > 80 {
+        return true;
+    }
+    let unacked = current_seq.wrapping_sub(s.last_rendered_seq);
+    let max_unacked = if is_lan { 10 } else { 6 };
+    // 防 u32 回绕误判：仅当 0 < unacked < 10_000 时视为有效领先帧数
+    unacked > max_unacked && unacked < 10_000
+}
+
 /// 记录窗口最近一次鼠标/交互焦点坐标（客户区像素坐标），供无损瓦片精修
 /// 按到焦点的距离升序装填——让用户视线和鼠标指向的文字第一时间变清晰。
 pub(crate) fn record_focus_point(window_id: u64, x: i32, y: i32) {
@@ -2131,13 +2188,17 @@ fn encode_loop(run: PipeRun) {
         if now >= next_tick {
             next_tick = now + TILE_TICK;
             applied_kbps = retune_pipeline(&mut pipe, &target_kbps, applied_kbps);
-            // 低码率跨网/高延迟中继下自动停发 QOI 无损瓦片，避免瓦片突发流量与主视频流抢占中继带宽
-            let allow_tiles = is_lan || applied_kbps > 2_200;
-            if allow_tiles
-                && in_flight_frames.load(Ordering::Relaxed) == 0
+            // 弱网（≤2.2 Mbps）不关闭无损精修，而是收紧至 15% 焦点文字小预算，
+            // 让低码率跨网看代码/终端文字依然锐利（高优先级焦点优先装填）。
+            if in_flight_frames.load(Ordering::Relaxed) == 0
                 && backlog.load(Ordering::Relaxed) == 0
             {
-                let budget = tile_budget_bytes(applied_kbps);
+                let base_budget = tile_budget_bytes(applied_kbps);
+                let budget = if is_lan || applied_kbps > 2_200 {
+                    base_budget
+                } else {
+                    (base_budget * 3 / 10).max(8 * 1024)
+                };
                 let focus = decode_focus_xy(focus_xy.load(Ordering::Relaxed));
                 if let Some((seq, raw)) = last.as_ref() {
                     for t in pipe.tick(raw, now, budget, focus) {
@@ -2188,7 +2249,8 @@ fn encode_loop(run: PipeRun) {
                     && !pipe.force_key
                     && !frame.resized
                     && (in_flight_frames.load(Ordering::Acquire) >= max_inflight
-                        || backlog.load(Ordering::Relaxed) > max_backlog_bytes)
+                        || backlog.load(Ordering::Relaxed) > max_backlog_bytes
+                        || frame_ack_backpressured(window_id, frame_seq, is_lan))
                 {
                     continue;
                 }
@@ -2232,15 +2294,9 @@ fn encode_loop(run: PipeRun) {
                         if let Some(ctrl) = zc_ctrl.as_ref() {
                             if pipe.is_zero_copy() {
                                 ctrl.set_gpu_zero_copy(true);
-                                // 无损文字瓦片开启时每 500ms 按需采样 1 帧 CPU 像素（动态操作期保持 100% 纯 GPU 零拷贝零卡顿，
-                                // 静止后由 QOI 瓦片补齐像素级无损清晰度）。
-                                if pipe.refine
-                                    && now.duration_since(last_tile_readback)
-                                        >= Duration::from_millis(500)
-                                {
-                                    last_tile_readback = now;
-                                    ctrl.request_cpu_readback();
-                                }
+                                // 动态期 0 同步 GPU→CPU 读回（彻底消除 500ms 周期性 5~15ms Map 尖峰），
+                                // 仅重置静止读回时间戳，待画面进入静止期后在 Timeout 分支按需触发单次读回。
+                                last_tile_readback = now;
                             } else {
                                 ctrl.set_gpu_zero_copy(false);
                             }
@@ -2288,6 +2344,22 @@ fn encode_loop(run: PipeRun) {
                     continue;
                 }
                 let now = Instant::now();
+                // 零拷贝静止期按需单次 CPU 读回：画面停止更新 ≥ still_ms 后请求 1 帧像素供 QOI 瓦片精修，
+                // 随后拉长冷却至 2s 避免反复触发，彻底兼顾运动期零抖动与静止期像素级锐利。
+                #[cfg(windows)]
+                if let Some(ctrl) = zc_ctrl.as_ref() {
+                    let still_dur = Duration::from_millis(u64::from(
+                        lab_state().tile_still_ms.load(Ordering::Relaxed).max(120),
+                    ));
+                    if pipe.is_zero_copy()
+                        && pipe.refine
+                        && now.duration_since(last_tile_readback) >= still_dur
+                        && last_encode.is_some_and(|t| now.duration_since(t) >= still_dur)
+                    {
+                        last_tile_readback = now + Duration::from_secs(2);
+                        ctrl.request_cpu_readback();
+                    }
+                }
                 let mut need_idr = drop_to_idr.swap(false, Ordering::AcqRel);
                 if let Some(t_idr) = confirm_idr_at {
                     if now >= t_idr && in_flight_frames.load(Ordering::Relaxed) == 0 {
@@ -2635,7 +2707,9 @@ impl FramePipeline {
             }
         }
 
-        // 静止判定：有 CPU 像素数据时由 refiner 精确块比对；纯 GPU 零拷贝帧退回 WGC 脏矩形判定。
+        // 静止判定：有 CPU 像素数据时由 refiner 精确块比对；
+        // 纯 GPU 零拷贝帧通过 on_gpu_activity 立即失效覆盖区域的旧无损瓦片并刷新静止计时，
+        // 彻底消除零拷贝模式下的永久残影与动态期假静止 CPU 空转。
         let mut invalidates: Vec<TileOut> = Vec::new();
         let has_cpu = !raw.data.is_empty();
         let changed = match (self.refiner.as_mut(), has_cpu) {
@@ -2643,7 +2717,14 @@ impl FramePipeline {
                 invalidates = r.on_frame(raw, dirty, now);
                 r.changed() > 0
             }
-            _ => !dirty.is_some_and(|d| d.is_empty()),
+            (Some(r), false) => {
+                let is_changed = !dirty.is_some_and(|d| d.is_empty());
+                if is_changed {
+                    invalidates = r.on_gpu_activity(raw.width, raw.height, dirty, now);
+                }
+                is_changed
+            }
+            (None, _) => !dirty.is_some_and(|d| d.is_empty()),
         };
         if !changed && !size_changed && !self.need_feed && !self.force_key {
             return Ok(FrameStep {
@@ -2893,12 +2974,9 @@ async fn video_send_task(
                             fec.set_overhead_pct(
                                 lab_state().fec_overhead_pct.load(Ordering::Relaxed),
                             );
-                            // T-027：fec 无接收端 IDR 请求（v0.2），每 120 帧（≈2s）
-                            // 兜底一个关键帧，限制画面卡死的最大时长
+                            // 丢帧已由控制端 fec_video_pump 即时发 RequestKeyframe (PLI) 闭环触发，
+                            // 不再每 120 帧（144fps 下 0.83s）盲插 IDR 制造周期性大帧尖峰。
                             let fid = next_fid.fetch_add(1, Ordering::Relaxed);
-                            if fid % 120 == 0 {
-                                drop_to_idr.store(true, Ordering::Relaxed);
-                            }
                             let mut payload =
                                 Vec::with_capacity(VIDEO_HEADER_LEN + au.data.len());
                             payload
@@ -3664,17 +3742,19 @@ fn apply_rate(
 
     let areas: Vec<u64> = slots.iter().map(|s| s.area).collect();
     let is_lan = is_lan_direct_conn(&ctx.conn);
-    // 动态 RS-FEC 冗余自适应（海外高丢包抗抖动模式）：
-    // 按实测丢包率实时调整冗余比例，12%+ 跨境丢包下用 35% 冗余把帧恢复率拉到 >99.5%。
+    // crossdesk 风格 0%–25% 真自适应 RS-FEC：
+    // 0 丢包（<0.5%）时 overhead=0 零带宽浪费；出现丢包按实测比例平滑抬升至 25%（极端丢包封顶 35%）。
     if ctx.media_fec {
-        let adaptive_fec = if lost_ratio > 0.12 {
-            35
-        } else if lost_ratio > 0.05 {
+        let adaptive_fec = if lost_ratio < 0.005 {
+            0
+        } else if lost_ratio < 0.03 {
+            10
+        } else if lost_ratio < 0.08 {
+            18
+        } else if lost_ratio <= 0.15 {
             25
-        } else if !is_lan && rtt_ms >= 150 {
-            22
         } else {
-            15
+            35
         };
         ls.fec_overhead_pct.store(adaptive_fec, Ordering::Relaxed);
     }

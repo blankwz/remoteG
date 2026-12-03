@@ -48,11 +48,50 @@ const HANDSHAKE_RETRY: Duration = Duration::from_millis(500);
 /// 打洞窗口：等被控端探测包的最长时间（内含控制端侧持续探测保活）。
 #[cfg_attr(test, allow(dead_code))] // 测试用 punch_window() 缩短，常量仅生产构建引用
 const PUNCH_WINDOW: Duration = Duration::from_secs(6);
-/// 中继率先建连后，额外等待直连/打洞的黄金宽限期：
-/// 避免 380ms 海外中继在 ~600ms 率先完成握手时直接掐死正在进行中的 P2P 打洞（2026-11-27 实测根因）。
-/// 一旦打洞在这段时间内成功，直接丢弃中继连接、切到 15~35ms 的 P2P 直连；否则零等待复用已建好的中继连接。
+/// 中继率先建连前的极短抢跑宽限期（对标 MeshCentral / crossdesk 先中继秒连后升级）：
+/// 仅给局域网/低 RTT 直连留 350ms 极速抢跑窗口，绝不再让跨网首屏干等 1.8s；
+/// 未命中则立即零开销复用 DIAL socket 走中继首屏出图，同时由 RelayUdpSocket 后台持续 30s 周期热升级 P2P。
 #[cfg_attr(test, allow(dead_code))]
-const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(1800);
+const PUNCH_GRACE_AFTER_RELAY: Duration = Duration::from_millis(350);
+
+/// 双向连通验证探针（14 字节：`b"RDPING"` / `b"RDPONG"` + 8 字节 nonce），
+/// 与老协议 `PUNCH_PROBE` 完全向后兼容。
+const PUNCH_PING_PREFIX: &[u8; 6] = b"RDPING";
+const PUNCH_PONG_PREFIX: &[u8; 6] = b"RDPONG";
+/// 直连热升级后的黑洞判定超时：超过 3.5s 无直连收包则自动无感回退中继（防单向通/NAT 超时断线）。
+const DIRECT_BLACKHOLE_TIMEOUT: Duration = Duration::from_millis(3500);
+/// crossdesk 风格：后台热升级的常规重探周期（30s 持续保活尝试，不再 45s 后永久放弃）。
+const BG_UPGRADE_PERIODIC: Duration = Duration::from_secs(30);
+
+fn encode_punch_ping(nonce: u64) -> [u8; 14] {
+    let mut out = [0u8; 14];
+    out[..6].copy_from_slice(PUNCH_PING_PREFIX);
+    out[6..14].copy_from_slice(&nonce.to_le_bytes());
+    out
+}
+
+fn encode_punch_pong(nonce: u64) -> [u8; 14] {
+    let mut out = [0u8; 14];
+    out[..6].copy_from_slice(PUNCH_PONG_PREFIX);
+    out[6..14].copy_from_slice(&nonce.to_le_bytes());
+    out
+}
+
+fn decode_punch_ping(pkt: &[u8]) -> Option<u64> {
+    if pkt.len() == 14 && &pkt[..6] == PUNCH_PING_PREFIX {
+        Some(u64::from_le_bytes(pkt[6..14].try_into().ok()?))
+    } else {
+        None
+    }
+}
+
+fn decode_punch_pong(pkt: &[u8]) -> Option<u64> {
+    if pkt.len() == 14 && &pkt[..6] == PUNCH_PONG_PREFIX {
+        Some(u64::from_le_bytes(pkt[6..14].try_into().ok()?))
+    } else {
+        None
+    }
+}
 
 /// 生日攻击（Birthday Paradox）随机端口生成器（对标 Tailscale Hard-NAT / UU 远程）：
 /// 针对中国移动 CGNAT 等随机端口对称型 NAT，通过 xorshift64 快速生成 `count` 个
@@ -647,42 +686,88 @@ impl RelayUdpSocket {
             });
         }
 
-        // 会话期后台热升级直连探测：仅在控制端退回中继且存在直连候选时启动
-        // 前 6 轮高频（500ms）+ 对称 NAT 端口预测扫洞，迅速把中继会话无感拉回 P2P 直连；后续转低频保底
+        // 会话期后台热升级直连探测 + 黑洞健康看门狗（对标 crossdesk 30s 周期探测 + 无感回退）：
+        // 1) 未升级时：前 6 轮高频 500ms + 对称 NAT 端口预测，随后转 30s 周期持续探测（不再永久停止）；
+        //    同时发出带 nonce 的 PUNCH_PING 与兼容老被控端的 PUNCH_PROBE；
+        // 2) 已升级直连时：每 1.5s 发直连保活探测，若超过 DIRECT_BLACKHOLE_TIMEOUT(3.5s) 无直连收包，
+        //    立即清空 upgraded_peer 无感回退中继，彻底根治单向通/NAT 过期黑洞断线！
         let upgrade_enabled = !upgrade_targets.is_empty();
+        let last_direct_rx: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+        let expected_nonce: Arc<std::sync::atomic::AtomicU64> =
+            Arc::new(std::sync::atomic::AtomicU64::new(0));
         if upgrade_enabled {
             let weak_sock = Arc::downgrade(&inner);
             let upgraded_slot = Arc::clone(&upgraded_peer);
+            let rx_ts = Arc::clone(&last_direct_rx);
+            let nonce_slot = Arc::clone(&expected_nonce);
             let targets = upgrade_targets;
             tokio::spawn(async move {
-                for round in 0..20u32 {
-                    let sleep_dur = if cfg!(test) {
+                let mut round: u32 = 0;
+                loop {
+                    let active_peer = *upgraded_slot.lock().expect("upgraded_peer");
+                    let sleep_dur = if active_peer.is_some() {
+                        Duration::from_millis(1500)
+                    } else if cfg!(test) {
                         bg_upgrade_interval()
                     } else if round < 6 {
                         Duration::from_millis(500)
-                    } else {
+                    } else if round < 12 {
                         bg_upgrade_interval()
+                    } else {
+                        BG_UPGRADE_PERIODIC
                     };
                     tokio::select! {
                         _ = tokio::time::sleep(sleep_dur) => {}
                         _ = stop_rx.changed() => break,
                     }
-                    if upgraded_slot.lock().expect("upgraded_peer").is_some() {
-                        break;
-                    }
                     let Some(sock) = weak_sock.upgrade() else {
                         break;
                     };
-                    for &t in &targets {
-                        let _ = sock.send_to(PUNCH_PROBE, t).await;
+
+                    // 已处于直连态：检查黑洞超时；仅当距上次直连收包 ≥ 1s 才发轻量保活探针
+                    let cur_peer = { *upgraded_slot.lock().expect("upgraded_peer") };
+                    if let Some(peer) = cur_peer {
+                        let elapsed = {
+                            rx_ts
+                                .lock()
+                                .expect("last_direct_rx")
+                                .map(|t| t.elapsed())
+                        };
+                        if elapsed.is_some_and(|e| e > DIRECT_BLACKHOLE_TIMEOUT) {
+                            *upgraded_slot.lock().expect("upgraded_peer") = None;
+                            *rx_ts.lock().expect("last_direct_rx") = None;
+                            tracing::warn!(
+                                %peer,
+                                "P2P 直连超过 3.5s 无收包（疑似 NAT 超时/黑洞），已自动无感回退至中继链路"
+                            );
+                            round = 0;
+                        } else if elapsed.is_none_or(|e| e >= Duration::from_secs(1)) {
+                            let n = nonce_slot
+                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                                .wrapping_add(1);
+                            let ping = encode_punch_ping(n);
+                            let _ = sock.send_to(&ping, peer).await;
+                        }
+                        continue;
                     }
-                    if matches!(round, 1 | 3 | 6) {
+
+                    // 未升级态：奇偶轮交替发送兼容老端 PUNCH_PROBE 与双向验证 PUNCH_PING（每轮每目标仅 1 包）
+                    let n = nonce_slot
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                        .wrapping_add(1);
+                    let ping = encode_punch_ping(n);
+                    let probe_pkt: &[u8] = if round % 2 == 0 { PUNCH_PROBE } else { &ping };
+                    for &t in &targets {
+                        let _ = sock.send_to(probe_pkt, t).await;
+                    }
+                    if matches!(round, 1 | 3 | 6) || (round >= 12 && round % 4 == 0) {
                         if let Some(&primary) = targets.first() {
                             for predicted in symmetric_port_spray(primary) {
-                                let _ = sock.send_to(PUNCH_PROBE, predicted).await;
+                                let _ = sock.send_to(probe_pkt, predicted).await;
                             }
                         }
                     }
+                    round = round.saturating_add(1);
                 }
             });
         }
@@ -691,6 +776,8 @@ impl RelayUdpSocket {
             let inner = Arc::clone(&inner);
             let events = punch_tx;
             let upgraded_slot = Arc::clone(&upgraded_peer);
+            let rx_ts = Arc::clone(&last_direct_rx);
+            let nonce_slot = Arc::clone(&expected_nonce);
             let birthday_slot = Arc::clone(&birthday_peers);
             let birthday_stop = stop_tx.subscribe();
             tokio::spawn(async move {
@@ -706,9 +793,31 @@ impl RelayUdpSocket {
                         Err(_) => break, // socket 关闭 → 泵退出
                     };
                     if from != relay {
-                        // 分支 1：控制端会话期后台热升级直连
+                        // 分支 1：控制端会话期后台热升级直连（支持新双向 PUNCH_PONG 与老 PUNCH_PROBE）
                         if upgrade_enabled {
+                            if let Some(pong_nonce) = decode_punch_pong(&buf[..n]) {
+                                let latest = nonce_slot.load(std::sync::atomic::Ordering::Relaxed);
+                                // 允许最近几轮 nonce 匹配（容忍乱序/迟到包）
+                                if pong_nonce > 0 && latest.saturating_sub(pong_nonce) <= 8 {
+                                    *rx_ts.lock().expect("last_direct_rx") = Some(Instant::now());
+                                    let mut slot = upgraded_slot.lock().expect("upgraded_peer");
+                                    if slot.is_none() {
+                                        *slot = Some(from);
+                                        tracing::info!(
+                                            %from,
+                                            "中继会话完成双向 PUNCH_PONG 验证，已在后台无感热升级为 P2P 直连！"
+                                        );
+                                    }
+                                }
+                                continue;
+                            }
+                            if let Some(ping_nonce) = decode_punch_ping(&buf[..n]) {
+                                let pong = encode_punch_pong(ping_nonce);
+                                let _ = inner.send_to(&pong, from).await;
+                                continue;
+                            }
                             if &buf[..n] == PUNCH_PROBE {
+                                *rx_ts.lock().expect("last_direct_rx") = Some(Instant::now());
                                 {
                                     let mut slot = upgraded_slot.lock().expect("upgraded_peer");
                                     if slot.is_none() {
@@ -724,6 +833,7 @@ impl RelayUdpSocket {
                                 .expect("upgraded_peer")
                                 .is_some_and(|p| p == from);
                             if is_upgraded_from {
+                                *rx_ts.lock().expect("last_direct_rx") = Some(Instant::now());
                                 // 对 quinn 保持逻辑地址 = self.relay，实现零断线热切换！
                                 if data_tx.send((relay, buf[..n].to_vec())).is_err() {
                                     break;
@@ -732,9 +842,18 @@ impl RelayUdpSocket {
                             }
                         }
 
-                        // 分支 2：被控端同端口打洞响应
+                        // 分支 2：被控端同端口打洞响应（同时响应新 PUNCH_PING 与老 PUNCH_PROBE）
                         let punch_active = events.as_ref().is_some_and(|tx| !tx.is_closed());
                         if !punch_active {
+                            continue;
+                        }
+                        if let Some(ping_nonce) = decode_punch_ping(&buf[..n]) {
+                            punched_peers.insert(from);
+                            if let Some(tx) = &events {
+                                let _ = tx.send(from);
+                            }
+                            let pong = encode_punch_pong(ping_nonce);
+                            let _ = inner.send_to(&pong, from).await;
                             continue;
                         }
                         if &buf[..n] == PUNCH_PROBE {

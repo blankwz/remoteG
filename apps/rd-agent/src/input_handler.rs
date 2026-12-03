@@ -136,8 +136,21 @@ fn uipi_blocked_now() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
     /// 本进程完整性 RID(进程生命周期内不变,一次缓存)。
-    static OWN_RID: LazyLock<Option<u32>> =
-        LazyLock::new(|| unsafe { integrity_rid(GetCurrentProcess()) });
+    static OWN_RID: LazyLock<Option<u32>> = LazyLock::new(|| unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_ACCESS_MASK(TOKEN_QUERY.0),
+            &mut token,
+        )
+        .is_err()
+        {
+            return None;
+        }
+        let rid = integrity_rid(token);
+        let _ = windows::Win32::Foundation::CloseHandle(token);
+        rid
+    });
 
     let Some(own) = *OWN_RID else {
         return false; // 自身完整性拿不到:宁可放行也不误报
@@ -157,7 +170,9 @@ fn uipi_blocked_now() -> bool {
             return false; // 打不开(权限/退出):无法判定,不拦
         };
         let mut token = HANDLE::default();
-        if OpenProcessToken(proc_h, TOKEN_ACCESS_MASK(TOKEN_QUERY.0), &mut token).is_err() {
+        let token_res = OpenProcessToken(proc_h, TOKEN_ACCESS_MASK(TOKEN_QUERY.0), &mut token);
+        let _ = windows::Win32::Foundation::CloseHandle(proc_h);
+        if token_res.is_err() {
             return false;
         }
         let fg_rid = integrity_rid(token);
@@ -442,16 +457,17 @@ fn handle_ctrl_alt_del(ctx: &SessionCtx) -> anyhow::Result<()> {
 /// datagram 帧长:`u8 type + u64 window_id + i32 x + i32 y + u32 seq`(小端)。
 const MOVE_DATAGRAM_LEN: usize = 1 + 8 + 4 + 4 + 4;
 
-/// 解析后的鼠标移动 datagram(type=1)。
+/// 解析后的鼠标移动 datagram（type=1 绝对坐标；type=2 相对增量 Pointer Lock）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MouseMove {
     pub window_id: u64,
     pub x: i32,
     pub y: i32,
     pub seq: u32,
+    pub relative: bool,
 }
 
-/// 解析 `type=1` 鼠标移动 datagram。定长帧:长度不符或 type 未知均报错。
+/// 解析 `type=1`（绝对）或 `type=2`（相对）鼠标移动 datagram。
 pub fn parse_mouse_move(bytes: &[u8]) -> anyhow::Result<MouseMove> {
     let raw: &[u8; MOVE_DATAGRAM_LEN] = bytes.try_into().map_err(|_| {
         anyhow::anyhow!(
@@ -459,14 +475,17 @@ pub fn parse_mouse_move(bytes: &[u8]) -> anyhow::Result<MouseMove> {
             bytes.len()
         )
     })?;
-    if raw[0] != 1 {
-        anyhow::bail!("未知 datagram type: {}", raw[0]);
-    }
+    let relative = match raw[0] {
+        1 => false,
+        2 => true,
+        other => anyhow::bail!("未知 datagram type: {other}"),
+    };
     Ok(MouseMove {
         window_id: u64::from_le_bytes(raw[1..9].try_into().expect("8 字节")),
         x: i32::from_le_bytes(raw[9..13].try_into().expect("4 字节")),
         y: i32::from_le_bytes(raw[13..17].try_into().expect("4 字节")),
         seq: u32::from_le_bytes(raw[17..21].try_into().expect("4 字节")),
+        relative,
     })
 }
 
@@ -530,6 +549,17 @@ pub fn on_datagram(ctx: &SessionCtx, bytes: &[u8]) -> anyhow::Result<()> {
     // 只看不控窗口丢弃移动(严格只读;datagram 高频只记 debug 防刷屏)
     if ctx.windows.is_view_only(mv.window_id) {
         return Ok(());
+    }
+    #[cfg(windows)]
+    ensure_input_desktop();
+    if mv.relative {
+        return ctx
+            .state
+            .injector
+            .lock()
+            .expect("injector 锁中毒")
+            .mouse_move_relative(mv.x, mv.y)
+            .map_err(|err| anyhow::anyhow!("注入相对鼠标移动失败: {err:#}"));
     }
     crate::window_session::record_focus_point(mv.window_id, mv.x, mv.y);
     if let Some(origin) = ctx.windows.desktop_origin(mv.window_id) {
@@ -658,6 +688,18 @@ mod tests {
                 x: -5,
                 y: 700,
                 seq: 42,
+                relative: false,
+            }
+        );
+        let rel = parse_mouse_move(&encode(2, 0x1234, -12, 18, 43)).expect("相对移动合法包");
+        assert_eq!(
+            rel,
+            MouseMove {
+                window_id: 0x1234,
+                x: -12,
+                y: 18,
+                seq: 43,
+                relative: true,
             }
         );
     }
@@ -676,7 +718,7 @@ mod tests {
     #[test]
     fn rejects_unknown_type() {
         assert!(parse_mouse_move(&encode(0, 1, 0, 0, 0)).is_err());
-        assert!(parse_mouse_move(&encode(2, 1, 0, 0, 0)).is_err());
+        assert!(parse_mouse_move(&encode(3, 1, 0, 0, 0)).is_err());
     }
 
     #[test]

@@ -132,6 +132,16 @@ pub(crate) fn build_move(abs: (i32, i32)) -> INPUT {
     )
 }
 
+/// 相对鼠标增量移动（对标 RustDesk mask=5 / Pointer Lock，±10000 钳制）。
+pub(crate) fn build_move_relative(dx: i32, dy: i32) -> INPUT {
+    mouse_input(
+        dx.clamp(-10_000, 10_000),
+        dy.clamp(-10_000, 10_000),
+        0,
+        MOUSEEVENTF_MOVE,
+    )
+}
+
 /// 鼠标按钮按下/抬起（协议按钮编号 0左/1右/2中/3X1/4X2）。
 pub(crate) fn build_button(button: u32, down: bool) -> Result<INPUT> {
     let (down_flag, up_flag) = match button {

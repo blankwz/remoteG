@@ -1,6 +1,7 @@
 //! macOS 键鼠输入注入（CoreGraphics `CGEventPost`，对齐 `rd-input-win` 契约）。
 
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
@@ -129,6 +130,10 @@ pub fn ps2_scancode_to_mac_keycode(scancode: u32, extended: bool) -> Option<u16>
 pub struct Injector {
     keys_down: HashSet<(u32, bool)>,
     buttons_down: HashSet<u32>,
+    /// 上次注入的屏幕坐标，用于计算 `kCGMouseEventDeltaX/Y` 及 `release_all` 抬键坐标。
+    last_pos: Option<(f64, f64)>,
+    /// 最近一次按下记录 `(button, time, x, y, click_state)`，用于合成 macOS 双击/三击。
+    last_click: Option<(u32, Instant, f64, f64, i64)>,
 }
 
 impl Injector {
@@ -136,30 +141,138 @@ impl Injector {
         Self::default()
     }
 
-    pub fn mouse_move(&mut self, hwnd: isize, x: i32, y: i32) -> Result<()> {
-        let (sx, sy) = self.to_screen(hwnd, x, y);
+    fn post_mouse_move_at(&mut self, sx: f64, sy: f64) {
+        let (dx, dy) = match self.last_pos {
+            Some((px, py)) => ((sx - px).round() as i64, (sy - py).round() as i64),
+            None => (0, 0),
+        };
+        self.last_pos = Some((sx, sy));
         #[cfg(target_os = "macos")]
         unsafe {
             use crate::ffi::*;
-            let ev_type = if self.buttons_down.contains(&MOUSE_BUTTON_LEFT) {
-                kCGEventLeftMouseDragged
-            } else if self.buttons_down.contains(&MOUSE_BUTTON_RIGHT) {
-                kCGEventRightMouseDragged
-            } else {
-                kCGEventMouseMoved
+            let (ev_type, cg_btn, other_btn_num) =
+                if self.buttons_down.contains(&MOUSE_BUTTON_LEFT) {
+                    (kCGEventLeftMouseDragged, kCGMouseButtonLeft, None)
+                } else if self.buttons_down.contains(&MOUSE_BUTTON_RIGHT) {
+                    (kCGEventRightMouseDragged, kCGMouseButtonRight, None)
+                } else if let Some(&other) = self
+                    .buttons_down
+                    .iter()
+                    .find(|&&b| b != MOUSE_BUTTON_LEFT && b != MOUSE_BUTTON_RIGHT)
+                {
+                    (
+                        kCGEventOtherMouseDragged,
+                        kCGMouseButtonCenter,
+                        Some(other as i64),
+                    )
+                } else {
+                    (kCGEventMouseMoved, kCGMouseButtonLeft, None)
+                };
+            let ev = CGEventCreateMouseEvent(
+                std::ptr::null(),
+                ev_type,
+                CGPoint { x: sx, y: sy },
+                cg_btn,
+            );
+            if !ev.is_null() {
+                CGEventSetIntegerValueField(ev, kCGMouseEventDeltaX, dx);
+                CGEventSetIntegerValueField(ev, kCGMouseEventDeltaY, dy);
+                if let Some(num) = other_btn_num {
+                    CGEventSetIntegerValueField(ev, kCGMouseEventButtonNumber, num);
+                }
+                CGEventPost(kCGHIDEventTap, ev);
+                CFRelease(ev);
+            }
+        }
+        let _ = (dx, dy);
+    }
+
+    fn next_click_state(&mut self, button: u32, sx: f64, sy: f64, down: bool) -> i64 {
+        const DOUBLE_CLICK_WINDOW: Duration = Duration::from_millis(500);
+        const DOUBLE_CLICK_DIST: f64 = 5.0;
+        let now = Instant::now();
+        if down {
+            let state = match self.last_click {
+                Some((prev_btn, prev_t, px, py, prev_state))
+                    if prev_btn == button
+                        && now.duration_since(prev_t) <= DOUBLE_CLICK_WINDOW
+                        && (sx - px).abs() <= DOUBLE_CLICK_DIST
+                        && (sy - py).abs() <= DOUBLE_CLICK_DIST =>
+                {
+                    (prev_state + 1).min(3)
+                }
+                _ => 1,
+            };
+            self.last_click = Some((button, now, sx, sy, state));
+            state
+        } else {
+            match self.last_click {
+                Some((prev_btn, _, _, _, prev_state)) if prev_btn == button => prev_state,
+                _ => 1,
+            }
+        }
+    }
+
+    fn post_mouse_button_at(&mut self, sx: f64, sy: f64, button: u32, down: bool) {
+        self.last_pos = Some((sx, sy));
+        let click_state = self.next_click_state(button, sx, sy, down);
+        #[cfg(target_os = "macos")]
+        unsafe {
+            use crate::ffi::*;
+            let (ev_type, cg_btn, other_btn_num) = match (button, down) {
+                (MOUSE_BUTTON_LEFT, true) => (kCGEventLeftMouseDown, kCGMouseButtonLeft, None),
+                (MOUSE_BUTTON_LEFT, false) => (kCGEventLeftMouseUp, kCGMouseButtonLeft, None),
+                (MOUSE_BUTTON_RIGHT, true) => (kCGEventRightMouseDown, kCGMouseButtonRight, None),
+                (MOUSE_BUTTON_RIGHT, false) => (kCGEventRightMouseUp, kCGMouseButtonRight, None),
+                (other, true) => (
+                    kCGEventOtherMouseDown,
+                    kCGMouseButtonCenter,
+                    Some(other as i64),
+                ),
+                (other, false) => (
+                    kCGEventOtherMouseUp,
+                    kCGMouseButtonCenter,
+                    Some(other as i64),
+                ),
             };
             let ev = CGEventCreateMouseEvent(
                 std::ptr::null(),
                 ev_type,
                 CGPoint { x: sx, y: sy },
-                kCGMouseButtonLeft,
+                cg_btn,
             );
             if !ev.is_null() {
+                CGEventSetIntegerValueField(ev, kCGMouseEventClickState, click_state);
+                if let Some(num) = other_btn_num {
+                    CGEventSetIntegerValueField(ev, kCGMouseEventButtonNumber, num);
+                }
                 CGEventPost(kCGHIDEventTap, ev);
                 CFRelease(ev);
             }
         }
-        let _ = (sx, sy);
+        let _ = click_state;
+        if down {
+            self.buttons_down.insert(button);
+        } else {
+            self.buttons_down.remove(&button);
+        }
+    }
+
+    pub fn mouse_move(&mut self, hwnd: isize, x: i32, y: i32) -> Result<()> {
+        let (sx, sy) = self.to_screen(hwnd, x, y);
+        self.post_mouse_move_at(sx, sy);
+        Ok(())
+    }
+
+    /// 相对鼠标增量移动（3D/FPS/Pointer Lock 模式，写入 CGEvent Delta ±10000 钳制）。
+    pub fn mouse_move_relative(&mut self, dx: i32, dy: i32) -> Result<()> {
+        if dx == 0 && dy == 0 {
+            return Ok(());
+        }
+        let cdx = dx.clamp(-10_000, 10_000) as f64;
+        let cdy = dy.clamp(-10_000, 10_000) as f64;
+        let (px, py) = self.last_pos.unwrap_or((0.0, 0.0));
+        self.post_mouse_move_at(px + cdx, py + cdy);
         Ok(())
     }
 
@@ -172,34 +285,7 @@ impl Injector {
         down: bool,
     ) -> Result<()> {
         let (sx, sy) = self.to_screen(hwnd, x, y);
-        #[cfg(target_os = "macos")]
-        unsafe {
-            use crate::ffi::*;
-            let (ev_type, cg_btn) = match (button, down) {
-                (MOUSE_BUTTON_LEFT, true) => (kCGEventLeftMouseDown, kCGMouseButtonLeft),
-                (MOUSE_BUTTON_LEFT, false) => (kCGEventLeftMouseUp, kCGMouseButtonLeft),
-                (MOUSE_BUTTON_RIGHT, true) => (kCGEventRightMouseDown, kCGMouseButtonRight),
-                (MOUSE_BUTTON_RIGHT, false) => (kCGEventRightMouseUp, kCGMouseButtonRight),
-                (_, true) => (kCGEventOtherMouseDown, kCGMouseButtonCenter),
-                (_, false) => (kCGEventOtherMouseUp, kCGMouseButtonCenter),
-            };
-            let ev = CGEventCreateMouseEvent(
-                std::ptr::null(),
-                ev_type,
-                CGPoint { x: sx, y: sy },
-                cg_btn,
-            );
-            if !ev.is_null() {
-                CGEventPost(kCGHIDEventTap, ev);
-                CFRelease(ev);
-            }
-        }
-        let _ = (sx, sy);
-        if down {
-            self.buttons_down.insert(button);
-        } else {
-            self.buttons_down.remove(&button);
-        }
+        self.post_mouse_button_at(sx, sy, button, down);
         Ok(())
     }
 
@@ -232,28 +318,7 @@ impl Injector {
     pub fn mouse_move_screen(&mut self, origin: (i32, i32), x: i32, y: i32) -> Result<()> {
         let sx = (origin.0 + x) as f64;
         let sy = (origin.1 + y) as f64;
-        #[cfg(target_os = "macos")]
-        unsafe {
-            use crate::ffi::*;
-            let ev_type = if self.buttons_down.contains(&MOUSE_BUTTON_LEFT) {
-                kCGEventLeftMouseDragged
-            } else if self.buttons_down.contains(&MOUSE_BUTTON_RIGHT) {
-                kCGEventRightMouseDragged
-            } else {
-                kCGEventMouseMoved
-            };
-            let ev = CGEventCreateMouseEvent(
-                std::ptr::null(),
-                ev_type,
-                CGPoint { x: sx, y: sy },
-                kCGMouseButtonLeft,
-            );
-            if !ev.is_null() {
-                CGEventPost(kCGHIDEventTap, ev);
-                CFRelease(ev);
-            }
-        }
-        let _ = (sx, sy);
+        self.post_mouse_move_at(sx, sy);
         Ok(())
     }
 
@@ -267,34 +332,7 @@ impl Injector {
     ) -> Result<()> {
         let sx = (origin.0 + x) as f64;
         let sy = (origin.1 + y) as f64;
-        #[cfg(target_os = "macos")]
-        unsafe {
-            use crate::ffi::*;
-            let (ev_type, cg_btn) = match (button, down) {
-                (MOUSE_BUTTON_LEFT, true) => (kCGEventLeftMouseDown, kCGMouseButtonLeft),
-                (MOUSE_BUTTON_LEFT, false) => (kCGEventLeftMouseUp, kCGMouseButtonLeft),
-                (MOUSE_BUTTON_RIGHT, true) => (kCGEventRightMouseDown, kCGMouseButtonRight),
-                (MOUSE_BUTTON_RIGHT, false) => (kCGEventRightMouseUp, kCGMouseButtonRight),
-                (_, true) => (kCGEventOtherMouseDown, kCGMouseButtonCenter),
-                (_, false) => (kCGEventOtherMouseUp, kCGMouseButtonCenter),
-            };
-            let ev = CGEventCreateMouseEvent(
-                std::ptr::null(),
-                ev_type,
-                CGPoint { x: sx, y: sy },
-                cg_btn,
-            );
-            if !ev.is_null() {
-                CGEventPost(kCGHIDEventTap, ev);
-                CFRelease(ev);
-            }
-        }
-        let _ = (sx, sy);
-        if down {
-            self.buttons_down.insert(button);
-        } else {
-            self.buttons_down.remove(&button);
-        }
+        self.post_mouse_button_at(sx, sy, button, down);
         Ok(())
     }
 
@@ -443,7 +481,12 @@ impl Injector {
         for (sc, ext) in keys {
             let _ = self.key(sc, ext, false);
         }
-        self.buttons_down.clear();
+        // 断连时主动向系统发送已按下鼠标键的抬起事件，避免远端永久按住左/右键
+        let buttons: Vec<u32> = self.buttons_down.drain().collect();
+        let (sx, sy) = self.last_pos.unwrap_or((0.0, 0.0));
+        for btn in buttons {
+            self.post_mouse_button_at(sx, sy, btn, false);
+        }
     }
 
     fn to_screen(&self, hwnd: isize, x: i32, y: i32) -> (f64, f64) {

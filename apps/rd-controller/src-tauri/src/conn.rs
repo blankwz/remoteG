@@ -198,6 +198,13 @@ pub fn decode_tile_to_rgba(h: &rd_transport::TileHeader, data: &[u8]) -> anyhow:
             }
             Ok(bgra)
         }
+        // Guacamole 纯色快路径（fmt=2）：4 字节 BGRA → 4 字节 RGBA，零 64KB IPC 拷贝
+        2 => {
+            if data.len() != 4 {
+                anyhow::bail!("solid tile 负载长度异常: {}", data.len());
+            }
+            Ok(vec![data[2], data[1], data[0], 255])
+        }
         other => anyhow::bail!("未知瓦片格式 fmt={other}"),
     }
 }
@@ -644,8 +651,8 @@ impl DeviceConn {
             let relay_addr = resolve_relay_socket(relay_raw)
                 .await
                 .context("中继地址无效")?;
-            let (_, c) =
-                rd_transport::connect_via_relay_punch(relay_addr, target_fp, identity, expected)
+            let c =
+                rd_transport::connect_via_relay_only(relay_addr, target_fp, identity, expected)
                     .await
                     .context("强制中继连接失败")?;
             active_route = format!("rd-relay ({relay_addr})");
@@ -1258,6 +1265,8 @@ async fn fec_video_pump(conn: Arc<Conn>, inner: Arc<Inner>) {
         )
         .await
         .expect("fec 视频泵绑定失败");
+    let mut last_window_id: Option<u64> = None;
+    let mut last_pli_at: Option<std::time::Instant> = None;
     loop {
         match src.next().await {
             Some(switchboard_core::stages::FrameIn::Complete { frame_id: _, data }) => {
@@ -1268,6 +1277,7 @@ async fn fec_video_pump(conn: Arc<Conn>, inner: Arc<Inner>) {
                 inner.fec_lost.store(snap.frames_lost, Ordering::Relaxed);
                 match rd_transport::framing::decode_video_header(&data) {
                     Ok((h, len)) => {
+                        last_window_id = Some(h.window_id);
                         let end = (VIDEO_HEADER_LEN + len as usize).min(data.len());
                         let au = &data[VIDEO_HEADER_LEN..end];
                         let frame = encode_video_frame(&h, au);
@@ -1278,12 +1288,36 @@ async fn fec_video_pump(conn: Arc<Conn>, inner: Arc<Inner>) {
                     }
                 }
             }
-            Some(switchboard_core::stages::FrameIn::Lost { .. }) => {
+            Some(switchboard_core::stages::FrameIn::Lost { frame_id }) => {
                 let snap = fec.stats_snapshot();
                 inner
                     .fec_recovered
                     .store(snap.frames_recovered, Ordering::Relaxed);
                 inner.fec_lost.store(snap.frames_lost, Ordering::Relaxed);
+                // FEC 无法恢复丢帧时立即节流（250ms）触发 PLI/RequestKeyframe，
+                // 避免干等发送端周期盲插 IDR 导致长达数秒的花屏。
+                if let Some(wid) = last_window_id {
+                    let should_pli = last_pli_at
+                        .map(|t| t.elapsed() >= std::time::Duration::from_millis(250))
+                        .unwrap_or(true);
+                    if should_pli {
+                        last_pli_at = Some(std::time::Instant::now());
+                        let env = Envelope {
+                            req_id: 0,
+                            msg: Some(envelope::Msg::RequestKeyframe(
+                                rd_proto::v0::RequestKeyframe { window_id: wid },
+                            )),
+                        };
+                        let mut tx = inner.ctrl_tx.lock().await;
+                        if let Err(e) = tx.send(&env).await {
+                            tracing::debug!(
+                                device = %inner.device_id,
+                                frame_id,
+                                "FEC 丢帧触发 PLI 发送失败: {e:#}"
+                            );
+                        }
+                    }
+                }
             }
             None => {
                 tracing::info!(device = %inner.device_id, "fec 视频泵结束");
@@ -1303,7 +1337,16 @@ async fn tile_pump(inner: Arc<Inner>, mut rx: DataRx) {
                     deliver_frame(&inner, h.window_id, encode_invalidate_frame(&h));
                     continue;
                 }
-                match decode_tile_to_rgba(&h, &data) {
+                // 纯色块 4 字节零解码直发；QOI/zstd CPU 解码迁入 spawn_blocking，不阻塞 tokio 网络 worker
+                let decoded = if h.fmt == 2 {
+                    decode_tile_to_rgba(&h, &data)
+                } else {
+                    let h_copy = h;
+                    tokio::task::spawn_blocking(move || decode_tile_to_rgba(&h_copy, &data))
+                        .await
+                        .unwrap_or_else(|e| Err(anyhow::anyhow!("tile join: {e}")))
+                };
+                match decoded {
                     Ok(rgba) => deliver_frame(&inner, h.window_id, encode_tile_frame(&h, &rgba)),
                     Err(e) => {
                         tracing::warn!(device = %inner.device_id, window = h.window_id, "tile decode: {e}")
@@ -1474,6 +1517,42 @@ impl ConnManager {
                             let _ = ev_app.emit(
                                 "remote-cursor-shape",
                                 serde_json::json!({ "deviceId": ev_dev_id, "css": cs.css }),
+                            );
+                        }
+                        Some(envelope::Msg::CursorData(cd)) => {
+                            let rgba = zstd::stream::decode_all(cd.rgba_zstd.as_slice())
+                                .unwrap_or(cd.rgba_zstd);
+                            let _ = ev_app.emit(
+                                "remote-cursor-data",
+                                serde_json::json!({
+                                    "deviceId": ev_dev_id,
+                                    "id": cd.id.to_string(),
+                                    "hotx": cd.hotx,
+                                    "hoty": cd.hoty,
+                                    "width": cd.width,
+                                    "height": cd.height,
+                                    "rgba": rgba,
+                                }),
+                            );
+                        }
+                        Some(envelope::Msg::CursorId(cid)) => {
+                            let _ = ev_app.emit(
+                                "remote-cursor-id",
+                                serde_json::json!({
+                                    "deviceId": ev_dev_id,
+                                    "id": cid.id.to_string(),
+                                }),
+                            );
+                        }
+                        Some(envelope::Msg::CursorPos(cp)) => {
+                            let _ = ev_app.emit(
+                                "remote-cursor-pos",
+                                serde_json::json!({
+                                    "deviceId": ev_dev_id,
+                                    "x": cp.x,
+                                    "y": cp.y,
+                                    "visible": cp.visible,
+                                }),
                             );
                         }
                         Some(envelope::Msg::Clipboard(cb))

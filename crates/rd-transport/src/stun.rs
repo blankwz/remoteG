@@ -187,30 +187,97 @@ pub async fn probe_server_rtt(server: &str, timeout: Duration) -> Option<u32> {
     Some(started.elapsed().as_millis().min(u32::MAX as u128) as u32)
 }
 
-/// 在 `DIAL` 同一 UDP socket 上用 2 个不同 STUN 节点快速探测本机 NAT 画像（总耗时 ≤ 260ms）。
+/// 在 `DIAL` 同一 UDP socket 上向多个 STUN 节点真正并发探测本机 NAT 画像（总耗时 ≤ 260ms）。
+///
+/// 相比串行逐个 `probe_one`（最差 4 × 260ms = 1040ms），本实现先并发解析前 4 个
+/// STUN 服务器地址并各自携带独立 `tx_id` 发出 Binding Request，随后在单个 `recv_from`
+/// 循环内限时 220ms 收齐任意 2 个不同节点的反射地址，将 NAT 画像延迟压低 4×。
 pub async fn probe_nat_on_socket(sock: &UdpSocket) -> NatProfile {
-    let servers = active_stun_servers();
+    let servers: Vec<String> = active_stun_servers().into_iter().take(4).collect();
     if servers.len() < 2 {
         return NatProfile::Unknown;
     }
-    let tx1: [u8; 12] = [0x52, 0x44, 0x53, 0x54, 0x01, 0x02, 0x03, 0x04, 0x11, 0x22, 0x33, 0x44];
-    let tx2: [u8; 12] = [0x52, 0x44, 0x53, 0x54, 0x05, 0x06, 0x07, 0x08, 0x55, 0x66, 0x77, 0x88];
 
-    let mut hits: Vec<SocketAddr> = Vec::with_capacity(2);
-    for (idx, srv) in servers.iter().take(4).enumerate() {
-        let tx = if idx % 2 == 0 { tx1 } else { tx2 };
-        if let Some(mapped) = probe_one(sock, srv, tx, Duration::from_millis(140)).await {
-            hits.push(mapped);
-            if hits.len() >= 2 {
-                break;
-            }
+    // 1) 并发 DNS 解析（每节点限时 120ms），避免串行阻塞。
+    let mut resolve_tasks = tokio::task::JoinSet::new();
+    for (idx, srv) in servers.into_iter().enumerate() {
+        resolve_tasks.spawn(async move {
+            let addr = tokio::time::timeout(
+                Duration::from_millis(120),
+                tokio::net::lookup_host(srv.as_str()),
+            )
+            .await
+            .ok()?
+            .ok()?
+            .find(|a| a.is_ipv4())?;
+            Some((idx, addr))
+        });
+    }
+    let mut targets: Vec<(usize, SocketAddr)> = Vec::with_capacity(4);
+    while let Some(res) = resolve_tasks.join_next().await {
+        if let Ok(Some(item)) = res {
+            targets.push(item);
         }
     }
-    if hits.len() < 2 {
+    targets.sort_by_key(|(idx, _)| *idx);
+    if targets.len() < 2 {
         return NatProfile::Unknown;
     }
-    let a = hits[0];
-    let b = hits[1];
+
+    // 2) 为每个目标分配独立 tx_id 并同时发出 Binding Request。
+    let mut tx_ids: Vec<[u8; 12]> = Vec::with_capacity(targets.len());
+    for (i, (_, addr)) in targets.iter().enumerate() {
+        let tx: [u8; 12] = [
+            0x52,
+            0x44,
+            0x53,
+            0x54,
+            0x01,
+            0x02,
+            0x03,
+            0x04,
+            0x10 + i as u8,
+            0x22,
+            0x33,
+            0x44,
+        ];
+        let req = build_binding_request(tx);
+        let _ = sock.send_to(&req, addr).await;
+        tx_ids.push(tx);
+    }
+
+    // 3) 统一单循环并发回收响应（限时 220ms），收满 2 个不同节点的映射地址即刻返回。
+    let mut hits: Vec<Option<SocketAddr>> = vec![None; tx_ids.len()];
+    let mut hit_count = 0usize;
+    let mut buf = [0u8; 256];
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(220);
+    while hit_count < 2 {
+        let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if rem.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(rem, sock.recv_from(&mut buf)).await {
+            Ok(Ok((n, _))) => {
+                for (i, tx) in tx_ids.iter().enumerate() {
+                    if hits[i].is_none() {
+                        if let Some(mapped) = parse_binding_response(&buf[..n], tx) {
+                            hits[i] = Some(mapped);
+                            hit_count += 1;
+                            break;
+                        }
+                    }
+                }
+            }
+            _ => break,
+        }
+    }
+
+    let resolved: Vec<SocketAddr> = hits.into_iter().flatten().collect();
+    if resolved.len() < 2 {
+        return NatProfile::Unknown;
+    }
+    let a = resolved[0];
+    let b = resolved[1];
     if a.port() == b.port() {
         NatProfile::Cone(a)
     } else {

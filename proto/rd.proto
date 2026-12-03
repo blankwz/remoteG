@@ -36,7 +36,37 @@ message Envelope { uint32 req_id = 1; oneof msg {
   // v0.5(极速体验升级):光标形态同步 + 远程音频流控制与帧数据
   CursorShape cursor_shape = 59;
   AudioControl audio_control = 60;
-  AudioFrame audio_frame = 61; } }
+  AudioFrame audio_frame = 61;
+  // v0.6(阶段四全满配):FreeRDP 帧级反压 QoE + RustDesk 光标分离双通道
+  FrameAck frame_ack = 62;
+  CursorData cursor_data = 63;
+  CursorId cursor_id = 64;
+  CursorPosition cursor_pos = 65; } }
+
+// 控制端→Agent(req_id=0):FreeRDP 风格帧级反压与 QoE 遥测，驱动发送端真实未确认帧门控与自适应码控。
+message FrameAck {
+  uint64 window_id = 1;
+  uint32 last_rendered_seq = 2;
+  uint32 decode_queue = 3;
+  uint32 decode_ms = 4;
+  uint32 render_ms = 5;
+}
+
+// Agent→控制端(req_id=0):RustDesk 风格自定义光标位图（内容寻址 id 去重，RGBA zstd 压缩）。
+message CursorData {
+  uint64 id = 1;
+  int32 hotx = 2;
+  int32 hoty = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+  bytes rgba_zstd = 6;
+}
+
+// Agent→控制端(req_id=0):光标位图命中客户端缓存时仅下发 8 字节 id。
+message CursorId { uint64 id = 1; }
+
+// Agent→控制端(req_id=0):远端光标屏幕位置同步（客户端 300ms 本地移动回声抑制）。
+message CursorPosition { int32 x = 1; int32 y = 2; bool visible = 3; }
 
 // Agent→控制端(req_id=0):远端鼠标光标形态变化时推送 CSS 标准名称(如 "default"/"text"/"pointer"/"ew-resize")。
 message CursorShape { string css = 1; }
@@ -105,7 +135,8 @@ message OpenWindowAck { uint64 window_id = 1; RenderLevel level = 2; uint32 vide
 message CloseWindow { uint64 window_id = 1; }
 message ViewportInfo { uint64 window_id = 1; uint32 css_w = 2; uint32 css_h = 3; float dpr = 4; }
 
-message KeyEvent { uint32 scancode = 1; bool extended = 2; bool down = 3; uint32 modifiers = 4; }
+// v0.6(noVNC 双通道):keysym 为 Unicode codepoint/X11 keysym，lock_state 为 Caps(1)|Num(2)|Scroll(4) 位图。
+message KeyEvent { uint32 scancode = 1; bool extended = 2; bool down = 3; uint32 modifiers = 4; uint32 keysym = 5; uint32 lock_state = 6; }
 message MouseButton { uint64 window_id = 1; int32 x = 2; int32 y = 3; uint32 button = 4; bool down = 5; }
 message MouseWheel { uint64 window_id = 1; int32 x = 2; int32 y = 3; int32 dx = 4; int32 dy = 5; }
 

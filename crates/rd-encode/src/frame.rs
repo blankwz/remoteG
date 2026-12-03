@@ -294,12 +294,12 @@ pub struct YuvPlanes {
 }
 
 impl YuvPlanes {
-    /// 分配并填充为 BT.601 有限范围黑色（Y=16，U=V=128）。
+    /// 分配并填充为 BT.709 Full Range 黑色（Y=0，U=V=128）。
     pub fn new(width: u32, height: u32) -> Self {
         Self {
             width,
             height,
-            y: vec![16; width as usize * height as usize],
+            y: vec![0; width as usize * height as usize],
             u: vec![128; (width as usize / 2) * (height as usize / 2)],
             v: vec![128; (width as usize / 2) * (height as usize / 2)],
         }

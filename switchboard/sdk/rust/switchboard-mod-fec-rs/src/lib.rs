@@ -30,8 +30,12 @@ pub const SHARD_SIZE: usize = 1024;
 pub const MAX_BLOCK_DATA: usize = 128;
 /// 乱序容忍窗（帧）。
 pub const HEADER: usize = 17;
-/// parity = ⌈k × ratio⌉，k==1 抬到 min_parity_single；上限 255-k。
+/// parity = ⌈k × ratio⌉，ratio ≤ 0.0 时返回 0（0% 丢包零冗余不浪费带宽）；
+/// ratio > 0 且 k == 1 时抬到 min_parity_single；上限 255-k。
 fn parity_count(cfg: FecRsConfig, k: usize) -> usize {
+    if cfg.overhead_ratio <= 0.0 {
+        return 0;
+    }
     if k == 1 {
         return (cfg.min_parity_single as usize).min(254);
     }
@@ -163,6 +167,7 @@ impl MediaAdapt for FecRs {
             frames: Arc::clone(&self.counters.frames_tx),
             lost: Arc::clone(&self.counters.frames_lost),
             overhead_pct: Arc::clone(&self.counters.overhead_pct),
+            rs_cache: HashMap::new(),
         };
         let rx = FecRsRx {
             ch: rx_side,
@@ -185,6 +190,8 @@ struct FecRsTx {
     frames: Arc<AtomicU32>,
     lost: Arc<AtomicU32>,
     overhead_pct: Arc<AtomicU32>,
+    /// 按 `(k, m)` 缓存 GF(256) RS 编码矩阵，避免每帧重复构造。
+    rs_cache: HashMap<(usize, usize), ReedSolomon>,
 }
 
 impl FecRsTx {
@@ -242,9 +249,8 @@ impl FrameSink for FecRsTx {
         let block_data = total.min(MAX_BLOCK_DATA);
         let mut active_cfg = self.cfg;
         active_cfg.overhead_ratio =
-            (self.overhead_pct.load(Ordering::Relaxed) as f32 / 100.0).clamp(0.01, 2.0);
+            (self.overhead_pct.load(Ordering::Relaxed) as f32 / 100.0).clamp(0.0, 2.0);
         let m = parity_count(active_cfg, block_data);
-        let rs: ReedSolomon = ReedSolomon::new(block_data, m).map_err(|_| MediaError::Closed)?;
 
         let mut block = vec![vec![0u8; s]; block_data];
         for (bi, bstart) in (0..total).step_by(block_data).enumerate() {
@@ -264,17 +270,22 @@ impl FrameSink for FecRsTx {
                     shard_buf[..src.len()].copy_from_slice(src);
                 }
             }
-            // RS 编码：k_here 数据 + m_here 校验（非满块重开编码器）
-            let rs_here = if k_here == block_data && m_here == m {
-                &rs
-            } else {
-                &ReedSolomon::new(k_here, m_here).map_err(|_| MediaError::Closed)?
-            };
             let mut shards: Vec<Vec<u8>> = block[..k_here].to_vec();
-            shards.resize(k_here + m_here, vec![0u8; s]);
-            rs_here
-                .encode(&mut shards)
-                .map_err(|_| MediaError::Closed)?;
+            if m_here > 0 {
+                // 缓存复用 (k_here, m_here) RS 编码器，消除逐帧重建 GF(256) 矩阵开销
+                if !self.rs_cache.contains_key(&(k_here, m_here)) {
+                    let rs = ReedSolomon::new(k_here, m_here).map_err(|_| MediaError::Closed)?;
+                    if self.rs_cache.len() >= 32 {
+                        self.rs_cache.clear();
+                    }
+                    self.rs_cache.insert((k_here, m_here), rs);
+                }
+                let rs_here = &self.rs_cache[&(k_here, m_here)];
+                shards.resize(k_here + m_here, vec![0u8; s]);
+                rs_here
+                    .encode(&mut shards)
+                    .map_err(|_| MediaError::Closed)?;
+            }
 
             // 发送数据片（idx=全局片序号，pidx=块号）
             for (i, shard_buf) in shards.iter().enumerate().take(k_here) {
