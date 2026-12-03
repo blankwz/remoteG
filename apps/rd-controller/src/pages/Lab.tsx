@@ -2055,7 +2055,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
             type="button"
             className={section === "overview" ? styles.btn : styles.btnGhost}
             onClick={() => setSection(section === "overview" ? "methods" : "overview")}
-            title="智能寻优、常用站点与历史记录"
+            title="按网络场景选型、常用站点与历史记录"
           >
             概览与站点
           </button>
@@ -2063,17 +2063,9 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
             type="button"
             className={section === "logs" ? styles.btn : styles.btnGhost}
             onClick={() => setSection(section === "logs" ? "methods" : "logs")}
-            title="查看实时探测与连接运行日志"
+            title="查看实时探测与连接日志，并支持一键复制完整排障报告给 AI"
           >
-            运行日志 ({eventLogs.length})
-          </button>
-          <button
-            type="button"
-            className={styles.btnGhost}
-            onClick={() => void handleCopyDiagnosticLog()}
-            title="复制本机网卡、NAT 类型、打洞收发数与后台日志，直接粘贴即可排障"
-          >
-            复制排障日志
+            日志与排障 ({eventLogs.length})
           </button>
           {drawer && onClose && (
             <button type="button" className={styles.btn} onClick={onClose}>
@@ -2136,9 +2128,50 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
             </div>
           )}
 
-          {/* ── 分区：概览与站点（默认） ── */}
+          {/* ── 分区：场景概览与站点 ── */}
           {section === "overview" && (
             <div className={styles.centerBody}>
+              {/* 场景化选型与开发者教学速查卡（零删减、按场景清晰归类） */}
+              <div
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  background: "rgba(30, 41, 59, 0.55)",
+                  border: "1px solid rgba(148, 163, 184, 0.22)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                  <strong style={{ fontSize: 13, color: "#f8fafc" }}>
+                    多方案场景选型指南（开发者教学 · 可复用底座）
+                  </strong>
+                  <span style={{ fontSize: 11, color: "#94a3b8" }}>
+                    所有打洞与中转能力均沉淀在独立 crate，后续将复用至端口映射与 SSH 隧道
+                  </span>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 8 }}>
+                  <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(15, 23, 42, 0.65)", border: "1px solid rgba(148,163,184,0.16)" }}>
+                    <div style={{ fontWeight: 600, color: "#38bdf8", marginBottom: 3 }}>1. 同局域网 / Wi-Fi</div>
+                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>首选 <b>LAN 直连</b>（4K@144Hz / 200Mbps），零中转延迟 ~1-3ms。参考 Sunshine + Moonlight。</div>
+                  </div>
+                  <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(15, 23, 42, 0.65)", border: "1px solid rgba(148,163,184,0.16)" }}>
+                    <div style={{ fontWeight: 600, color: "#4ade80", marginBottom: 3 }}>2. 跨网免服务器</div>
+                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>首选 <b>空间站自动赛马</b> / <b>Iroh</b> / <b>STUN 打洞</b>，先出画面后后台热升级。参考 MeshCentral + crossdesk。</div>
+                  </div>
+                  <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(15, 23, 42, 0.65)", border: "1px solid rgba(148,163,184,0.16)" }}>
+                    <div style={{ fontWeight: 600, color: "#fbbf24", marginBottom: 3 }}>3. 严格对称 NAT / 公司防火墙</div>
+                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>首选 <b>自建 rd-relay</b>（256 端口生日悖论打洞 + 中转保底）或 <b>EasyTier 组网</b>。</div>
+                  </div>
+                  <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(15, 23, 42, 0.65)", border: "1px solid rgba(148,163,184,0.16)" }}>
+                    <div style={{ fontWeight: 600, color: "#c084fc", marginBottom: 3 }}>4. 通用隧道规划（远期）</div>
+                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>基于同一套 <code>rd-transport</code> 底座扩展 <b>本地↔远端端口映射</b> 与免公网 IP <b>SSH 直连</b>。</div>
+                  </div>
+                </div>
+              </div>
+
               {/* 0) Tailscale 风格：一眼看懂本机网络就绪状态灯条 */}
               <div className={styles.statusStrip} role="group" aria-label="网络通道实时状态">
                 <button
@@ -3778,7 +3811,12 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
 
               <div className={styles.planListCard}>
                 <div className={styles.sectionHeadRow}>
-                  <h2 className={styles.sectionHeading}>共用节点池（{serverPool.length}）</h2>
+                  <div className={styles.hintTextCol}>
+                    <h2 className={styles.sectionHeading}>共用节点池（{serverPool.length}）</h2>
+                    <span className={styles.stepHint}>
+                      用途说明：STUN 节点供 P2P 打洞探测公网映射（后台已自动优选，此处用于手动测速与排障）；自建中转 / EasyTier / CF 节点点右侧「选用」后会直接回填进对应连接方案与线路测速中生效。
+                    </span>
+                  </div>
                   <div className={styles.planActions}>
                     <button
                       type="button"

@@ -538,6 +538,35 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
 
   return (
     <div className={styles.tuningRoot}>
+      {/* 操作指南与开发者教学卡：明确作用端、生效时机、保存预设用途与开源模块出处 */}
+      <div
+        style={{
+          padding: "10px 14px",
+          borderRadius: 10,
+          background: "rgba(30, 41, 59, 0.55)",
+          border: "1px solid rgba(56, 189, 248, 0.25)",
+          fontSize: 12,
+          lineHeight: 1.55,
+          color: "#cbd5e1",
+          display: "flex",
+          flexDirection: "column",
+          gap: 4,
+        }}
+      >
+        <strong style={{ color: "#f8fafc", fontSize: 13 }}>
+          使用说明与原理教学（编码与传输调优）
+        </strong>
+        <div>
+          • <b>改哪一端、何时生效：</b>下方码率 / 帧率 / 4:4:4 / QOI 无损瓦片 / FEC 参数实时写入<b>本机被控端（rd-agent）</b>，别人连你这台电脑时立刻生效；若要调节观看别人屏幕的亮度/护眼，请使用会话页右上角「控制中心 → 画面色彩」。
+        </div>
+        <div>
+          • <b>保存预设放哪用：</b>点「保存为新预设」会持久化到本地配置，方便在「局域网 4K@144Hz」「弱网保流畅」「代码阅读 QOI 无损」等不同场景间一键切换，也可在下方 A/B 压测中对比不同预设效果。
+        </div>
+        <div style={{ color: "#94a3b8", fontSize: 11.5 }}>
+          开源出处与可复用模块：GPU 零拷贝（Sunshine · <code>rd-encode/d3d11_zero_copy.rs</code>）· 静止 QOI 无损瓦片（Xpra · <code>rd-encode/tiles.rs</code>）· 帧级反压（FreeRDP · <code>window_session.rs</code>）· 延迟基线码控（TigerVNC · <code>rd-encode/rate.rs</code>）· RS-FEC（crossdesk · <code>switchboard-mod-fec-rs</code>）。
+        </div>
+      </div>
+
       {/* 顶部预设与 Panic Reset 栏 */}
       <div className={styles.tuningHeaderBar}>
         <div className={styles.tuningHeaderLeft}>
