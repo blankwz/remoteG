@@ -83,9 +83,58 @@ struct IncomingXfer {
 // 分发入口（session.rs dispatch_loop 调用）
 // ---------------------------------------------------------------------------
 
-/// `FileListReq`：列目录。空 path = 主目录；相对路径拒绝（防歧义）。
+/// `FileListReq`：列目录；同时兼容两个免改协议的扩展控制指令：
+/// - `path == "__DRIVES__"`：返回本机可用盘符列表（Windows: `C:\`、`D:\`…；Unix: `/`）；
+/// - `path.starts_with("__LAUNCH__:")`：在被控端前台拉起指定程序（如资源管理器、终端、自定义 exe）。
 pub async fn list(ctx: &Arc<SessionCtx>, req_id: u32, m: FileListReq) -> anyhow::Result<()> {
-    let target = if m.path.trim().is_empty() {
+    let trimmed = m.path.trim();
+    if trimmed == "__DRIVES__" {
+        let entries = list_drives();
+        ctx.send(
+            envelope::Msg::FileListAck(FileListAck {
+                entries,
+                path: "__DRIVES__".into(),
+            }),
+            req_id,
+        )
+        .await?;
+        return Ok(());
+    }
+    if let Some(raw_cmd) = trimmed.strip_prefix("__LAUNCH__:") {
+        let cmd = raw_cmd.trim();
+        if cmd.is_empty() {
+            ctx.send(
+                envelope::Msg::Error(error_msg(ERR_FILE, "启动命令为空")),
+                req_id,
+            )
+            .await?;
+            return Ok(());
+        }
+        match launch_host_app(cmd) {
+            Ok(label) => {
+                tracing::info!(name = %ctx.peer_name, cmd = %cmd, "远程启动被控端程序成功");
+                ctx.send(
+                    envelope::Msg::FileListAck(FileListAck {
+                        entries: Vec::new(),
+                        path: format!("launched:{label}"),
+                    }),
+                    req_id,
+                )
+                .await?;
+            }
+            Err(err) => {
+                tracing::warn!(name = %ctx.peer_name, cmd = %cmd, "远程启动程序失败: {err:#}");
+                ctx.send(
+                    envelope::Msg::Error(error_msg(ERR_FILE, &format!("启动程序失败：{err:#}"))),
+                    req_id,
+                )
+                .await?;
+            }
+        }
+        return Ok(());
+    }
+
+    let target = if trimmed.is_empty() {
         match home_dir() {
             Some(h) => h,
             None => {
@@ -480,6 +529,115 @@ fn home_dir() -> Option<PathBuf> {
     #[cfg(not(windows))]
     {
         std::env::var_os("HOME").map(PathBuf::from)
+    }
+}
+
+/// 枚举本机可用磁盘盘符（Windows: `C:\`, `D:\`…；类 POSIX: `/`）。
+fn list_drives() -> Vec<FileEntry> {
+    #[cfg(windows)]
+    {
+        let mut out = Vec::new();
+        for ch in b'A'..=b'Z' {
+            let root = format!("{}:\\", ch as char);
+            if Path::new(&root).exists() {
+                out.push(FileEntry {
+                    name: root,
+                    dir: true,
+                    size: 0,
+                });
+            }
+        }
+        out
+    }
+    #[cfg(not(windows))]
+    {
+        vec![FileEntry {
+            name: "/".into(),
+            dir: true,
+            size: 0,
+        }]
+    }
+}
+
+/// 在被控端桌面真实启动应用程序（资源管理器 / 各类终端 / 自定义 exe）。
+fn launch_host_app(cmd: &str) -> anyhow::Result<String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let lower = cmd.to_ascii_lowercase();
+        match lower.as_str() {
+            "explorer" | "explorer.exe" => {
+                std::process::Command::new("explorer.exe").spawn()?;
+                Ok("explorer.exe".into())
+            }
+            "wt" | "wt.exe" | "windows-terminal" => {
+                if std::process::Command::new("wt.exe").spawn().is_ok() {
+                    Ok("wt.exe".into())
+                } else {
+                    std::process::Command::new("cmd.exe")
+                        .args(["/c", "start", "", "powershell.exe"])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn()?;
+                    Ok("powershell.exe".into())
+                }
+            }
+            "powershell" | "powershell.exe" | "pwsh" => {
+                let exe = if lower == "pwsh" { "pwsh.exe" } else { "powershell.exe" };
+                std::process::Command::new("cmd.exe")
+                    .args(["/c", "start", "", exe])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn()?;
+                Ok(exe.into())
+            }
+            "cmd" | "cmd.exe" => {
+                std::process::Command::new("cmd.exe")
+                    .args(["/c", "start", "", "cmd.exe"])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn()?;
+                Ok("cmd.exe".into())
+            }
+            "gitbash" | "git-bash" => {
+                let candidates = [
+                    r"C:\Program Files\Git\git-bash.exe",
+                    r"C:\Program Files (x86)\Git\git-bash.exe",
+                ];
+                if let Some(p) = candidates.iter().find(|p| Path::new(p).exists()) {
+                    std::process::Command::new(p).spawn()?;
+                    Ok("git-bash.exe".into())
+                } else {
+                    std::process::Command::new("cmd.exe")
+                        .args(["/c", "start", "", "bash.exe"])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn()?;
+                    Ok("bash.exe".into())
+                }
+            }
+            _ => {
+                std::process::Command::new("cmd.exe")
+                    .args(["/c", "start", "", cmd])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn()?;
+                Ok(cmd.to_string())
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let lower = cmd.to_ascii_lowercase();
+        let target = match lower.as_str() {
+            "explorer" | "finder" => "Finder",
+            "powershell" | "cmd" | "wt" | "terminal" => "Terminal",
+            _ => cmd,
+        };
+        std::process::Command::new("open").args(["-a", target]).spawn()?;
+        Ok(target.to_string())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        std::process::Command::new(cmd).spawn()?;
+        Ok(cmd.to_string())
     }
 }
 

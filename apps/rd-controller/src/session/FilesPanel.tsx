@@ -17,6 +17,7 @@ import {
   fileList,
   filePull,
   fileSend,
+  listRemoteDrives,
   type FileEntryDto,
   type XferProgress,
 } from "../api/files";
@@ -112,6 +113,7 @@ export function FilesPanel(props: Props) {
   const [sendingStaged, setSendingStaged] = useState(false);
   const [history, setHistory] = useState<HistoryLogItem[]>(() => loadHistory(deviceId));
   const [showHistory, setShowHistory] = useState(false);
+  const [drives, setDrives] = useState<string[]>([]);
   const loggedXferIdsRef = useRef<Set<number>>(new Set());
   const rootRef = useRef<HTMLDivElement | null>(null);
   // 拉取的落盘目录：本机下载目录（Tauri 运行时才有；demo 模式为演示占位）。
@@ -144,6 +146,13 @@ export function FilesPanel(props: Props) {
       .then(setDestDir)
       .catch(() => undefined);
   }, []);
+
+  // 拉取被控端可用盘符列表（Windows: C:\, D:\…）
+  useEffect(() => {
+    void listRemoteDrives(deviceId).then((list) => {
+      if (list.length > 0) setDrives(list);
+    });
+  }, [deviceId]);
 
   const browse = useCallback(async (p: string): Promise<void> => {
     setBusy(true);
@@ -520,6 +529,52 @@ export function FilesPanel(props: Props) {
           }}
         >
           说明：发送的文件会自动落盘到远端「下载 / rd接收」文件夹；也可直接将本地文件拖进远程画面秒传。点击下方远端文件即可取回到本机。
+        </div>
+        <div
+          style={{
+            padding: "6px 12px",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+            borderBottom: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
+          }}
+          role="group"
+          aria-label="切换磁盘盘符"
+        >
+          <span style={{ fontSize: 11, color: "#94a3b8" }}>快速切换：</span>
+          <button
+            type="button"
+            className={styles.miniBtn}
+            disabled={busy}
+            onClick={() => void browse("")}
+          >
+            主目录
+          </button>
+          {(drives.length > 0 ? drives : ["C:\\", "D:\\"]).map((drv) => {
+            const active = path.toUpperCase().startsWith(drv.toUpperCase());
+            return (
+              <button
+                key={drv}
+                type="button"
+                className={styles.miniBtn}
+                disabled={busy}
+                style={
+                  active
+                    ? {
+                        background: "rgba(56, 189, 248, 0.2)",
+                        borderColor: "rgba(56, 189, 248, 0.6)",
+                        color: "#7dd3fc",
+                        fontWeight: 600,
+                      }
+                    : undefined
+                }
+                onClick={() => void browse(drv)}
+              >
+                💾 {drv.replace(/\\$/, "")}
+              </button>
+            );
+          })}
         </div>
         <div className={styles.browserRow}>
           <button

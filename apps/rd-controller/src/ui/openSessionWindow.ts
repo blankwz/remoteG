@@ -36,6 +36,7 @@ export async function openDeviceSession(
     const label = `session-${safeId}`;
     const existing = await WebviewWindow.getByLabel(label);
     if (existing) {
+      await existing.setDecorations(false).catch(() => undefined);
       await existing.setFocus();
       return;
     }

@@ -36,6 +36,21 @@ export function fileList(deviceId: string, path: string): Promise<FileListResult
   return call<FileListResult>("file_list", { deviceId, path });
 }
 
+/** 枚举被控端可用盘符（Windows: C:\, D:\…；Unix: /）。 */
+export async function listRemoteDrives(deviceId: string): Promise<string[]> {
+  try {
+    const res = await fileList(deviceId, "__DRIVES__");
+    return res.entries.map((e) => e.name).filter((n) => n.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+/** 在被控端桌面真实启动指定程序（explorer / wt / powershell / cmd / 自定义 exe）。 */
+export async function launchRemoteApp(deviceId: string, cmd: string): Promise<void> {
+  await fileList(deviceId, `__LAUNCH__:${cmd.trim()}`);
+}
+
 /** 取消进行中的传输（xferId 来自进度事件）。 */
 export function fileCancel(deviceId: string, xferId: number): Promise<void> {
   return call("file_cancel", { deviceId, xferId });

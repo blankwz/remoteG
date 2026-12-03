@@ -21,6 +21,7 @@ import {
 } from "../api/windows";
 import { IconArrowLeft, IconRefresh, IconSearch } from "../ui/Icon";
 import { ShellMenu } from "../ui/ShellMenu";
+import { DESKTOP_PRIMARY_ID } from "../ui/openSessionWindow";
 import styles from "./Windows.module.css";
 
 /**
@@ -371,9 +372,9 @@ export function Windows({ deviceId }: { deviceId: string }) {
           <button
             type="button"
             className={styles.backBtn}
-            title="返回设备列表"
+            title="返回远程桌面"
             onClick={() => {
-              window.location.hash = "#/devices";
+              window.location.hash = `#/session/${encodeURIComponent(deviceId)}?open=${DESKTOP_PRIMARY_ID}`;
             }}
           >
             <IconArrowLeft size={15} />
