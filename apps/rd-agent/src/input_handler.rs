@@ -551,7 +551,7 @@ pub fn on_datagram(ctx: &SessionCtx, bytes: &[u8]) -> anyhow::Result<()> {
         return Ok(());
     }
     #[cfg(windows)]
-    ensure_input_desktop();
+    crate::win_service::ensure_input_desktop();
     if mv.relative {
         return ctx
             .state
