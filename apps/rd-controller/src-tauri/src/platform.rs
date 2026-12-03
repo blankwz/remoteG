@@ -135,6 +135,33 @@ pub fn open_mac_privacy_settings(pane: String) -> Result<(), String> {
     }
 }
 
+/// 清理 macOS TCC 中 `com.rd.controller` 的旧授权记录（解决覆盖更新后明明已勾选却仍检测不通过的问题），
+/// 并自动打开「屏幕录制」设置页引导重新勾选。
+#[tauri::command]
+pub fn reset_mac_permissions() -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let bundle_id = "com.rd.controller";
+        let _ = std::process::Command::new("tccutil")
+            .args(["reset", "ScreenCapture", bundle_id])
+            .output();
+        let _ = std::process::Command::new("tccutil")
+            .args(["reset", "Accessibility", bundle_id])
+            .output();
+        let _ = std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            .spawn();
+        Ok(
+            "已清理旧签名授权记录，请在系统设置中重新勾选「屏幕录制」与「辅助功能」后重启应用"
+                .into(),
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok("非 macOS 系统无需重置".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

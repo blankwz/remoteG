@@ -238,6 +238,7 @@ pub fn run() {
             // macOS 首次隐私权限检测与一键直达《隐私与安全性》
             platform::get_mac_permissions,
             platform::open_mac_privacy_settings,
+            platform::reset_mac_permissions,
             // Apple 原生屏幕共享（RFB 3.889 + High Performance）新方案探测与完整会话
             commands::apple_screen::probe_apple_screen,
             commands::apple_screen::apple_screen_connect,

@@ -16,6 +16,7 @@ export interface MacPermissionsDto {
 export function MacPermissionBanner() {
   const [perms, setPerms] = useState<MacPermissionsDto | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [resetHint, setResetHint] = useState<string | null>(null);
 
   const check = useCallback(() => {
     void call<MacPermissionsDto>("get_mac_permissions")
@@ -29,6 +30,8 @@ export function MacPermissionBanner() {
 
   useEffect(() => {
     check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
   }, [check]);
 
   if (dismissed || perms === null || !perms.isMac) {
@@ -40,6 +43,15 @@ export function MacPermissionBanner() {
 
   const openPane = (pane: "screen" | "accessibility") => {
     void call<void>("open_mac_privacy_settings", { pane }).catch(() => undefined);
+  };
+
+  const resetOldTcc = () => {
+    void call<string>("reset_mac_permissions")
+      .then((msg) => {
+        setResetHint(msg);
+        check();
+      })
+      .catch(() => undefined);
   };
 
   return (
@@ -60,12 +72,15 @@ export function MacPermissionBanner() {
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
         <strong>
-          macOS 首次使用提示：请前往「系统设置 → 隐私与安全性」开启权限（勾选后重启应用生效）
+          macOS 隐私权限未生效：请前往「系统设置 → 隐私与安全性」开启权限（勾选后重启应用生效）
         </strong>
         <span>
-          屏幕录制：{perms.screenRecording ? "✅ 已授权" : "⚠️ 未授权（共享窗口画面必需）"} · 辅助功能：
-          {perms.accessibility ? "✅ 已授权" : "⚠️ 未授权（远程键鼠操控必需）"} · macOS 15+ 若局域网无法连接，请同步确认「本地网络」已开启
+          屏幕录制：{perms.screenRecording ? "已授权" : "未授权（共享画面必需）"} · 辅助功能：
+          {perms.accessibility ? "已授权" : "未授权（远程键鼠操控必需）"} · 若之前已勾选但覆盖更新后失效，请点击右侧「清理旧授权」再重新勾选
         </span>
+        {resetHint && (
+          <span style={{ color: "#fbbf24", fontSize: "12px" }}>{resetHint}</span>
+        )}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
         {!perms.screenRecording && (
@@ -100,6 +115,21 @@ export function MacPermissionBanner() {
             打开「辅助功能」设置
           </button>
         )}
+        <button
+          type="button"
+          onClick={resetOldTcc}
+          title="清理系统 TCC 残留的旧签名授权记录，解决覆盖安装后明明已勾选却检测不通过的问题"
+          style={{
+            padding: "5px 10px",
+            borderRadius: "6px",
+            border: "1px solid rgba(245, 158, 11, 0.45)",
+            background: "rgba(15, 23, 42, 0.35)",
+            color: "inherit",
+            cursor: "pointer",
+          }}
+        >
+          清理旧授权
+        </button>
         <button
           type="button"
           onClick={check}
