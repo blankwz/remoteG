@@ -579,7 +579,7 @@ export function WindowGroupView({
           sendInput(textInput(deviceIdRef.current, t));
         },
       },
-      { cmdToCtrl },
+      { cmdToCtrl, keyboardMode: "character" },
     );
   }
   useEffect(() => {
@@ -894,14 +894,15 @@ export function WindowGroupView({
     // viewOnly 进入门控判定，随行重建监听
   }, [phase, viewOnly, toPhys, hitAt, sendInput]);
 
-  const keyInputOf = (e: KeyboardEvent<HTMLTextAreaElement>): KeyInput => ({
+  const keyInputOf = (e: KeyboardEvent<HTMLTextAreaElement>): KeyInput & { key: string } => ({
     code: e.code,
+    key: e.key,
     ctrlKey: e.ctrlKey,
     shiftKey: e.shiftKey,
     altKey: e.altKey,
     metaKey: e.metaKey,
     // React 合成事件类型未暴露 isComposing/AltGraph，从原生事件读取
-    isComposing: e.nativeEvent.isComposing,
+    isComposing: e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229,
     altGraph: e.nativeEvent.getModifierState("AltGraph"),
   });
 
@@ -1069,8 +1070,8 @@ export function WindowGroupView({
         setPhase("failed");
         return;
       }
-      setBanner(sessionStateText(s));
-      // 本机优先(D-013 包5):被控机有人在用 → 禁止光标;空闲恢复
+      // 本机优先(D-013 包5):被控机有人在用时仅在底部展示单条 hostBusyBar，避免顶部 banner 重复显示两条提示
+      setBanner(s.kind === 6 ? null : sessionStateText(s));
       setHostBusy(s.kind === 6);
     })
       .then((fn) => {

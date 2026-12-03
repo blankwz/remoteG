@@ -40,6 +40,7 @@ import { FloatingToolbar, QUALITY_LABEL, type Quality } from "../session/Floatin
 import { FilesPanel } from "../session/FilesPanel";
 import { useDismiss } from "../ui/useDismiss";
 import { loadAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
+import { loadToolbarAutoHide, saveToolbarAutoHide } from "../ui/sessionPrefs";
 import { DEFAULT_TERM_SHELL, TERM_SHELLS, parseShell } from "../api/term";
 import type { TermStatus } from "../term/TermView";
 import { ShellMenu } from "../ui/ShellMenu";
@@ -130,11 +131,12 @@ export function Session({ deviceId }: { deviceId: string }) {
   /** 全局高级模式（宪法 #2：小白模式隐藏极客实验室，高级模式解锁）。 */
   const [advancedMode, setAdvancedMode] = useState<boolean>(() => loadAdvancedMode());
   useEffect(() => subscribeAdvancedMode(setAdvancedMode), []);
-  /** 沉浸式全屏状态（桌面端连接后默认自动进入全屏，顶部自动隐身悬浮胶囊）。 */
+  /** 沉浸式全屏状态（桌面端连接后默认自动进入全屏，顶部悬浮胶囊是否自动隐藏由设置项与 📌 共同持久化）。 */
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [capsulePinned, setCapsulePinned] = useState(false);
+  const [capsulePinned, setCapsulePinned] = useState<boolean>(() => !loadToolbarAutoHide());
   const [capsuleOpen, setCapsuleOpen] = useState(false);
   const [capsulePanelOpen, setCapsulePanelOpen] = useState(false);
+  const sidebarHideTimerRef = useRef<number | undefined>(undefined);
   const [routeTag, setRouteTag] = useState<string>("");
   const [liveHostVersion, setLiveHostVersion] = useState<string>("");
   const [remoteCursor, setRemoteCursor] = useState<string>("default");
@@ -587,12 +589,12 @@ function readInitialSidebarOpen(): boolean {
             }
           }
           titleCacheRef.current = cache;
+          // 仅在真正连接本机 21118 默认监听端口时才提示「本机自测模式」，
+          // 排除 Iroh / EasyTier 本地随机代理端口（如 127.0.0.1:56100）误判！
           setLoopback(
-            Boolean(
-              dev.addr.includes("127.0.0.1") ||
-                dev.addr.includes("[::1]") ||
-                dev.addr.includes("localhost"),
-            ),
+            dev.addr === "127.0.0.1:21118" ||
+              dev.addr === "[::1]:21118" ||
+              dev.addr === "localhost:21118",
           );
         }
       } catch {
@@ -1210,7 +1212,13 @@ function readInitialSidebarOpen(): boolean {
                 onOpenLab={() => setShowLabDrawer((v) => !v)}
                 onDisconnect={() => void doDisconnect()}
                 pinned={capsulePinned}
-                onTogglePin={() => setCapsulePinned((v) => !v)}
+                onTogglePin={() => {
+                  setCapsulePinned((v) => {
+                    const next = !v;
+                    saveToolbarAutoHide(!next);
+                    return next;
+                  });
+                }}
                 onPanelOpenChange={setCapsulePanelOpen}
                 windowActions={activeWindow !== null}
                 vdisplay={vdisplay !== null && vdisplay.kind !== 3 ? { width: vdisplay.width, height: vdisplay.height } : null}
@@ -1373,17 +1381,56 @@ function readInitialSidebarOpen(): boolean {
         </div>
       )}
 
-      <div className={styles.sessionBody}>
-        {sidebarOpen && (
-          <WindowSidebar
-            deviceId={deviceId}
-            openIds={new Set(tabs.filter((t) => t.kind === "window").map((t) => t.id))}
-            activeId={activeId}
-            viewOnly={snapshot.viewOnly}
-            onSelect={setActiveId}
-            onOpen={openTab}
-            onCloseTab={closeTab}
+      <div className={styles.sessionBody} style={{ position: "relative" }}>
+        {/* 左侧边缘悬浮感应条：鼠标移至最左缘自动滑出窗口列表抽屉，移开自动隐藏，绝不挤压远程画面 */}
+        {!isMobile && !sidebarOpen && (
+          <div
+            aria-label="展开左侧远程窗口列表"
+            title="移入鼠标展开远程窗口列表"
+            onMouseEnter={() => {
+              window.clearTimeout(sidebarHideTimerRef.current);
+              setSidebarOpen(true);
+            }}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 6,
+              zIndex: 44,
+              cursor: "e-resize",
+            }}
           />
+        )}
+        {sidebarOpen && (
+          <div
+            onMouseEnter={() => window.clearTimeout(sidebarHideTimerRef.current)}
+            onMouseLeave={() => {
+              window.clearTimeout(sidebarHideTimerRef.current);
+              sidebarHideTimerRef.current = window.setTimeout(() => {
+                setSidebarOpen(false);
+              }, 420);
+            }}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+              zIndex: 45,
+              display: "flex",
+              boxShadow: "6px 0 24px rgba(0, 0, 0, 0.48)",
+            }}
+          >
+            <WindowSidebar
+              deviceId={deviceId}
+              openIds={new Set(tabs.filter((t) => t.kind === "window").map((t) => t.id))}
+              activeId={activeId}
+              viewOnly={snapshot.viewOnly}
+              onSelect={setActiveId}
+              onOpen={openTab}
+              onCloseTab={closeTab}
+            />
+          </div>
         )}
         <div
           className={styles.stageArea}

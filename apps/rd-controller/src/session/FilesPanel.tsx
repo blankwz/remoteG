@@ -158,9 +158,20 @@ export function FilesPanel(props: Props) {
     });
   }, []);
 
-  /** 发送：对话框选本机文件（多选）→ 推送，进度入列表。 */
+  /** 发送：对话框选本机文件（多选）→ 推送，进度入列表；完整包裹异常并提供直观状态反馈。 */
   const onSend = useCallback(async (): Promise<void> => {
-    const picked = await tauriOpen({ multiple: true, title: "选择要发送的文件" });
+    setError(null);
+    if (!isTauriRuntime()) {
+      setError("演示环境无法打开本地文件选择器，请在桌面客户端内使用。");
+      return;
+    }
+    let picked: string | string[] | null = null;
+    try {
+      picked = await tauriOpen({ multiple: true, title: "选择要发送到远端电脑的文件" });
+    } catch (e) {
+      setError(`无法打开本地文件选择器：${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
     if (picked === null) {
       return;
     }
@@ -171,7 +182,7 @@ export function FilesPanel(props: Props) {
     try {
       await fileSend(deviceId, paths, applyProgress);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(`发送文件失败：${e instanceof Error ? e.message : String(e)}`);
     }
   }, [deviceId, applyProgress]);
 
@@ -298,6 +309,16 @@ export function FilesPanel(props: Props) {
           <button type="button" className={styles.actionBtn} onClick={() => void onSend()}>
             发送文件到远端…
           </button>
+        </div>
+        <div
+          style={{
+            padding: "6px 12px",
+            fontSize: 12,
+            color: "var(--text-muted, #94a3b8)",
+            borderBottom: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
+          }}
+        >
+          说明：发送的文件会自动落盘到远端「下载 / rd接收」文件夹；也可直接将本地文件拖进远程画面秒传。点击下方远端文件即可取回到本机。
         </div>
         <div className={styles.browserRow}>
           <button

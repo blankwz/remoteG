@@ -181,7 +181,7 @@ export default function App() {
   }, []);
 
   const isMobile = useIsMobile();
-  const hideNav = isMobile && route.page === "session";
+  const hideNav = route.page === "session";
 
   return (
     <div className={isMobile ? `${styles.app} ${styles.appMobile}` : styles.app}>

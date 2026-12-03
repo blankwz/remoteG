@@ -1,12 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": ["main"],
+  "description": "Capability for the main and standalone session windows",
+  "windows": ["main", "session-*"],
   "permissions": [
     "core:default",
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-fullscreen",
+    "core:window:allow-set-focus",
+    "core:webview:allow-create-webview-window",
     "fs:default",
     "fs:allow-download-write-recursive",
     "dialog:default",

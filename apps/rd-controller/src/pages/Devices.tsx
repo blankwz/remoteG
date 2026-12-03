@@ -32,6 +32,7 @@ import {
   type DiscoveredDeviceDto,
 } from "../api/devices";
 import { call, listenStub } from "../api/bridge";
+import { openDeviceSession } from "../ui/openSessionWindow";
 import { useDismiss } from "../ui/useDismiss";
 
 import { IconChevronDown, IconChevronUp, IconLab, IconMore, IconPlus, IconScan } from "../ui/Icon";
@@ -72,9 +73,6 @@ function hostDuration(secs: number): string {
   }
   return `${secs} 秒`;
 }
-
-/** 完整桌面（主显示器）虚拟 window_id：0xFFFF_0000_0000_0000，点击设备默认一步直入整屏。 */
-const DESKTOP_PRIMARY_ID = "18446462598732840960";
 
 /** 根据本机地址/指纹派生 RustDesk 风格 9 位数字设备 ID（开启中转后用于跨网 ID 直连）。 */
 function deriveNineDigitId(seed: string): string {
@@ -331,7 +329,7 @@ export function Devices() {
           rememberHostVersion(d.id, ack.hostVersion);
         }
         rememberLastDeviceId(d.id);
-        window.location.hash = `#/session/${d.id}?open=${DESKTOP_PRIMARY_ID}`;
+        void openDeviceSession(d.id, d.name);
         setNotice(null);
       } catch (e) {
         const msg = errText(e);
@@ -472,7 +470,7 @@ export function Devices() {
             const ack = await connectDevice(d.id);
             rememberHostVersion(d.id, ack.hostVersion);
             rememberLastDeviceId(d.id);
-            window.location.hash = `#/session/${d.id}?open=${DESKTOP_PRIMARY_ID}`;
+            void openDeviceSession(d.id, d.name);
           } catch {
             // 直连失败不回滚配对：设备已入库，用户可手动再连
             setNotice(`设备「${d.name}」已添加；连接未成功，可在列表中重试`);

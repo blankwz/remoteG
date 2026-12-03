@@ -35,6 +35,12 @@ import {
 import { Switch } from "../ui/Switch";
 import { loadAdvancedMode, saveAdvancedMode } from "../ui/advancedMode";
 import {
+  loadDefaultFullDesktop,
+  loadToolbarAutoHide,
+  saveDefaultFullDesktop,
+  saveToolbarAutoHide,
+} from "../ui/sessionPrefs";
+import {
   loadWaystationEnabled,
   saveWaystationEnabled,
   subscribeWaystationEnabled,
@@ -351,6 +357,8 @@ export function Settings() {
   const [waystationEnabled, setWaystationEnabled] = useState<boolean>(
     loadWaystationEnabled,
   );
+  const [defaultFullDesktop, setDefaultFullDesktop] = useState<boolean>(loadDefaultFullDesktop);
+  const [toolbarAutoHide, setToolbarAutoHide] = useState<boolean>(loadToolbarAutoHide);
   useEffect(() => subscribeWaystationEnabled(setWaystationEnabled), []);
   /** SSH 一键部署自建中转服务器（宪法 #3）。 */
   const [sshHost, setSshHost] = useState("");
@@ -542,6 +550,42 @@ export function Settings() {
                   saveWaystationEnabled(next);
                 }}
                 label="中间站（专属房间与 9 位短码）"
+              />
+            </li>
+            <li className={styles.row}>
+              <span className={styles.label}>
+                <b>默认进入完整桌面</b>
+                <span className={styles.hint}>
+                  {defaultFullDesktop
+                    ? "已开启：连接设备后直接进入完整远程桌面（普通远控模式）。"
+                    : "已关闭：连接设备后先进入窗口列表，按需挑选单个远端窗口。"}
+                </span>
+              </span>
+              <Switch
+                checked={defaultFullDesktop}
+                onChange={(next) => {
+                  setDefaultFullDesktop(next);
+                  saveDefaultFullDesktop(next);
+                }}
+                label="默认进入完整桌面"
+              />
+            </li>
+            <li className={styles.row}>
+              <span className={styles.label}>
+                <b>连接后顶部工具条自动隐藏</b>
+                <span className={styles.hint}>
+                  {toolbarAutoHide
+                    ? "已开启：全屏时鼠标移开顶部悬浮工具条自动隐藏，移至顶部边缘自动滑出。"
+                    : "已关闭：顶部工具条始终固定显示，不自动隐藏（会话中也可点 📌 随时切换）。"}
+                </span>
+              </span>
+              <Switch
+                checked={toolbarAutoHide}
+                onChange={(next) => {
+                  setToolbarAutoHide(next);
+                  saveToolbarAutoHide(next);
+                }}
+                label="连接后顶部工具条自动隐藏"
               />
             </li>
             <li className={styles.row}>

@@ -270,7 +270,7 @@ export class InputMapper {
 
   /** keydown：组合中忽略；保留组合交还页面；字符模式下可打印字符直发 text_input；否则查表下发。 */
   handleKeyDown(k: KeyInput & { key?: string }): KeyAction {
-    if (this.composing || k.isComposing) {
+    if (this.composing || k.isComposing || k.key === "Process") {
       return "ignored";
     }
     if (isReservedCombo(k)) {
@@ -279,6 +279,7 @@ export class InputMapper {
     if (
       this.keyboardMode === "character" &&
       !k.ctrlKey &&
+      !k.altKey &&
       !k.metaKey &&
       typeof k.key === "string" &&
       k.key.length === 1

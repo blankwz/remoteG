@@ -58,6 +58,7 @@ import {
   type RelayResolveIdResultDto,
 } from "../api/devices";
 import { call } from "../api/bridge";
+import { openDeviceSession } from "../ui/openSessionWindow";
 import {
   deployRelaySsh,
   normalizeSshInput,
@@ -94,8 +95,6 @@ interface LabProps {
   /** 抽屉模式下的关闭回调。 */
   onClose?: () => void;
 }
-
-const DESKTOP_PRIMARY_ID = "18446462598732840960";
 
 const ALL_MODES: readonly RemotePlanMode[] = [
   "direct",
@@ -436,7 +435,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
 
   const enterRemoteDesktop = useCallback((devId: string) => {
     rememberLastDeviceId(devId);
-    window.location.hash = `#/session/${devId}?open=${DESKTOP_PRIMARY_ID}`;
+    void openDeviceSession(devId);
   }, []);
 
   const refreshDevicesAndStatus = useCallback(async () => {
