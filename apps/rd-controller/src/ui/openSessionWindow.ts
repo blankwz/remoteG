@@ -45,6 +45,7 @@ export async function openDeviceSession(
       width: 1280,
       height: 800,
       center: true,
+      decorations: false,
     });
     win.once("tauri://error", () => {
       // 兜底：若创建新窗口被策略拦截，无缝切回当前窗口进入

@@ -170,15 +170,76 @@ pub async fn on_chunk(ctx: &Arc<SessionCtx>, m: FileXferChunk) -> anyhow::Result
         let inc = guard.take().expect("eof 分片时接收态必在");
         let saved = inc.path.display().to_string();
         tracing::info!(name = %ctx.peer_name, bytes = inc.received, path = %saved, "推送接收完成");
+        let fname = inc
+            .path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("?")
+            .to_string();
         crate::audit::log(
             "file_recv_done",
             &ctx.peer_name,
             &ctx.peer_fp,
-            serde_json::json!({ "name": inc.path.file_name().and_then(|n| n.to_str()).unwrap_or("?"), "bytes": inc.received }),
+            serde_json::json!({ "name": &fname, "bytes": inc.received }),
         );
+        append_host_transfer_log(&inc.path, &ctx.peer_name, &fname, inc.received);
+        notify_host_file_received(&ctx.peer_name, &fname, inc.received);
         send_ack(ctx, m.xfer_id, true, &saved).await?;
     }
     Ok(())
+}
+
+/// 在被控端 `Downloads\rd接收\transfer_history.log` 追加持久化可读日志，方便被控端随时查阅历史收件记录。
+fn append_host_transfer_log(saved_path: &std::path::Path, peer: &str, name: &str, bytes: u64) {
+    use std::io::Write as _;
+    let Some(dir) = saved_path.parent() else {
+        return;
+    };
+    let log_path = dir.join("transfer_history.log");
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let line = format!(
+        "[unix:{ts}] 收到来自 {peer} 的文件: {name} ({bytes} B) -> {}\n",
+        saved_path.display()
+    );
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+/// 被控端收到文件后在右下角弹出系统气泡通知（非阻塞，不打断当前操作）。
+fn notify_host_file_received(peer: &str, name: &str, bytes: u64) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let size_text = if bytes >= 1024 * 1024 {
+            format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+        } else if bytes >= 1024 {
+            format!("{:.1} KB", bytes as f64 / 1024.0)
+        } else {
+            format!("{bytes} B")
+        };
+        let safe_peer = peer.replace('\'', "");
+        let safe_name = name.replace('\'', "");
+        let ps = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(5000, 'RD 远程文件已接收', '收到来自 {safe_peer} 的文件：{safe_name} ({size_text})，已保存到 下载\\rd接收', [System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep -Seconds 6; $n.Dispose()"
+        );
+        let _ = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (peer, name, bytes);
+    }
 }
 
 /// `FileCancel`：中止匹配方向的传输（接收态丢弃半成品；拉取任务取消令牌）。

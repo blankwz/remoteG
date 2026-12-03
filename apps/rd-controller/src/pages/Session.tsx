@@ -22,7 +22,6 @@ import {
 import {
   EMPTY_SNAPSHOT,
   SessionStore,
-  ZOOM_LEVELS,
   type SessionSnapshot,
 } from "../session/SessionStore";
 import { WindowGroupView } from "../session/WindowGroupView";
@@ -43,13 +42,10 @@ import { loadAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
 import { loadToolbarAutoHide, saveToolbarAutoHide } from "../ui/sessionPrefs";
 import { DEFAULT_TERM_SHELL, TERM_SHELLS, parseShell } from "../api/term";
 import type { TermStatus } from "../term/TermView";
-import { ShellMenu } from "../ui/ShellMenu";
 import {
-  IconArrowLeft,
   IconEyeOff,
   IconLab,
   IconLock,
-  IconSidebar,
   IconTerminal,
 } from "../ui/Icon";
 import { Lab } from "./Lab";
@@ -142,6 +138,10 @@ export function Session({ deviceId }: { deviceId: string }) {
   const [remoteCursor, setRemoteCursor] = useState<string>("default");
   const [dragHover, setDragHover] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
+  const [winDropOpen, setWinDropOpen] = useState(false);
+  const [winDropList, setWinDropList] = useState<Array<{ id: string; title: string; process: string }>>([]);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [ctrlCenterOpen, setCtrlCenterOpen] = useState(false);
   const audioPlayerRef = useRef<import("../audio/RemoteAudioPlayer").RemoteAudioPlayer | null>(null);
   const lastSyncedClipRef = useRef<string>("");
   const capsuleHideTimerRef = useRef<number | undefined>(undefined);
@@ -575,13 +575,6 @@ function readInitialSidebarOpen(): boolean {
     [activeWindow],
   );
 
-  const setZoom = useCallback(
-    (zoom: number) => {
-      activeWindow?.store.setZoom(zoom);
-    },
-    [activeWindow],
-  );
-
   // 自控自检测：设备地址是 loopback → 输入类操作提示停用（注入在 Agent
   // 侧也已停用，双保险；画面/工具栏 UI 不受影响）。同时取设备名供顶栏显示。
   useEffect(() => {
@@ -1002,181 +995,454 @@ function readInitialSidebarOpen(): boolean {
   return (
     <main className={styles.page}>
       {!immersiveFs && (
-        <div className={styles.toolbar}>
-        <button
-          type="button"
-          className={styles.backBtn}
-          onClick={goWindows}
-          title="返回该设备的窗口列表"
-        >
-          <IconArrowLeft size={14} />
-          窗口列表
-        </button>
-        <span className={styles.toolbarDivider} aria-hidden="true" />
-        <span className={styles.deviceContext} title="当前会话的设备">
-          {deviceName ?? "…"}
-        </span>
-        {routeTag && (
-          <span
-            className={styles.deviceContext}
-            title={`当前传输通道：${routeTag}`}
-            style={{
-              marginLeft: 8,
-              padding: "2px 8px",
-              borderRadius: 999,
-              fontSize: 11,
-              background: "rgba(88, 166, 255, 0.16)",
-              color: "#79c0ff",
-              border: "1px solid rgba(88, 166, 255, 0.35)",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {routeTag}
-          </span>
-        )}
-        <button
-          type="button"
-          className={styles.toolBtn}
-          style={{ marginLeft: 8 }}
-          title={audioOn ? "点击关闭远程声音回传" : "点击开启远程系统声音回传（WASAPI 低延迟）"}
-          onClick={() => {
-            const next = !audioOn;
-            void import("../api/devices").then(({ setRemoteAudio }) =>
-              setRemoteAudio(deviceId, next)
-                .then(() => {
-                  setAudioOn(next);
-                  audioPlayerRef.current?.setMuted(!next);
-                  showToast(next ? "已开启远程系统声音" : "已静音远程声音", false);
-                })
-                .catch((e) => showToast(`切换声音失败：${errText(e)}`, true)),
-            );
+        <header
+          data-tauri-drag-region
+          style={{
+            height: 38,
+            minHeight: 38,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "0 6px 0 10px",
+            background: "#0f172a",
+            borderBottom: "1px solid rgba(148, 163, 184, 0.16)",
+            gap: 8,
+            userSelect: "none",
+            position: "relative",
+            zIndex: 55,
           }}
         >
-          {audioOn ? "🔊 声音开" : "🔇 声音"}
-        </button>
-        <span className={styles.spacer} />
-        <div
-          className={styles.segGroup}
-          role="group"
-          aria-label="显示模式与缩放"
-          style={activeWindow === null ? { display: "none" } : undefined}
-          title={
-            activeWindow === null ? "先打开一个远程窗口后可用" : undefined
-          }
-        >
-          {(
-            [
-              ["FIT", "适应"],
-              ["SCALE", "等比"],
-              ["NATIVE", "原始"],
-            ] as const
-          ).map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              className={
-                snapshot.fit === mode
-                  ? `${styles.segBtn} ${styles.segBtnActive}`
-                  : styles.segBtn
-              }
-              disabled={activeWindow === null}
-              onClick={() => setFit(mode)}
+          {/* 左侧：LOGO + 窗口下拉选择 + 当前标签 + 新增(+)下拉 */}
+          <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 22,
+                height: 22,
+                borderRadius: 6,
+                background: "linear-gradient(135deg, #2563eb, #38bdf8)",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: 11,
+                letterSpacing: -0.5,
+                flexShrink: 0,
+              }}
+              title="RD 远程控制"
             >
-              {label}
-            </button>
-          ))}
-          <select
-            className={styles.zoomSelect}
-            aria-label="缩放倍率"
-            value={snapshot.zoom}
-            disabled={activeWindow === null || snapshot.fit === "NATIVE"}
-            title={snapshot.fit === "NATIVE" ? "原始尺寸模式下缩放不适用" : undefined}
-            onChange={(e) => setZoom(Number(e.currentTarget.value))}
-          >
-            {ZOOM_LEVELS.map((z) => (
-              <option key={z} value={z}>
-                {Math.round(z * 100)}%
-              </option>
-            ))}
-          </select>
-        </div>
-        {snapshot.notice !== null && (
-          <span className={styles.notice}>{snapshot.notice}</span>
-        )}
-      </div>
-      )}
+              RD
+            </span>
 
-      {!immersiveFs && (
-      <nav
-        className={styles.tabs}
-        role="tablist"
-        aria-label="会话标签"
-        tabIndex={-1}
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") {
-            return;
-          }
-          e.preventDefault();
-          const idx = tabs.findIndex((t) => t.id === activeId);
-          const delta = e.key === "ArrowRight" ? 1 : -1;
-          const next = tabs[(idx + delta + tabs.length) % tabs.length];
-          if (next !== undefined) {
-            setActiveId(next.id);
-          }
-        }}
-      >
-        {tabs.map((tab) =>
-          tab.kind === "term" ? (
-            <TabButton
-              key={tab.id}
-              tabId={tab.id}
-              title={tab.title ?? `终端 ${shellLabel(tab.shell)}`}
-              closeLabel={`关闭 终端 ${shellLabel(tab.shell)}`}
-              active={tab.id === activeId}
-              onSelect={() => setActiveId(tab.id)}
-              onClose={() => closeTab(tab.id)}
-            />
-          ) : (
-            <WindowTabButton
-              key={tab.id}
-              tab={tab}
-              tabId={tab.id}
-              fallbackTitle={
-                titleCacheRef.current.get(tab.id) ?? defaultWindowTitle(tab.id)
-              }
-              active={tab.id === activeId}
-              onSelect={() => setActiveId(tab.id)}
-              onClose={() => closeTab(tab.id)}
-            />
-          ),
-        )}
-        <ShellMenu
-          shells={TERM_SHELLS.map((shell) => ({
-            id: shell,
-            label: shellLabel(shell),
-          }))}
-          onPick={openTermTab}
-        />
-        <button
-          type="button"
-          className={`${styles.toolBtn} ${styles.sidebarToggle}`}
-          title={sidebarOpen ? "收起窗口列表" : "展开窗口列表"}
-          aria-expanded={sidebarOpen}
-          onClick={() =>
-            setSidebarOpen((v) => {
-              try {
-                window.localStorage.setItem("rd.sidebar", v ? "closed" : "open");
-              } catch {
-                // 存储不可用仅失去记忆
-              }
-              return !v;
-            })
-          }
-        >
-          <IconSidebar size={14} />
-          {sidebarOpen ? "收起列表" : "窗口列表"}
-        </button>
-      </nav>
+            {/* 窗口下拉选择器：点开列出完整桌面与远端窗口，点击即新增标签打开 */}
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                className={styles.toolBtn}
+                style={{ padding: "3px 7px", fontSize: 12 }}
+                title="选择远端窗口并新增标签打开"
+                onClick={() => {
+                  const next = !winDropOpen;
+                  setWinDropOpen(next);
+                  setAddMenuOpen(false);
+                  setCtrlCenterOpen(false);
+                  if (next) {
+                    void import("../api/windows").then(({ listWindows }) =>
+                      listWindows(deviceId)
+                        .then((list) => setWinDropList(list))
+                        .catch(() => undefined),
+                    );
+                  }
+                }}
+              >
+                ▾
+              </button>
+              {winDropOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "100%",
+                    left: 0,
+                    marginTop: 4,
+                    width: 260,
+                    maxHeight: 340,
+                    overflowY: "auto",
+                    background: "#1e293b",
+                    border: "1px solid rgba(148,163,184,0.28)",
+                    borderRadius: 8,
+                    boxShadow: "0 12px 32px rgba(0,0,0,0.5)",
+                    padding: 6,
+                    zIndex: 80,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 2,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={styles.toolBtn}
+                    style={{ justifyContent: "flex-start", width: "100%", textAlign: "left" }}
+                    onClick={() => {
+                      openTab(DESKTOP_PRIMARY_ID);
+                      setWinDropOpen(false);
+                    }}
+                  >
+                    🖥️ 完整桌面
+                  </button>
+                  <div style={{ height: 1, background: "rgba(148,163,184,0.16)", margin: "4px 0" }} />
+                  {winDropList.length === 0 ? (
+                    <div style={{ padding: "6px 8px", fontSize: 12, color: "#94a3b8" }}>正在加载远端窗口…</div>
+                  ) : (
+                    winDropList.map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        className={styles.toolBtn}
+                        style={{
+                          justifyContent: "flex-start",
+                          width: "100%",
+                          textAlign: "left",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={`${w.title} (${w.process})`}
+                        onClick={() => {
+                          openTab(w.id);
+                          setWinDropOpen(false);
+                        }}
+                      >
+                        🪟 {w.title || w.process}
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 当前会话标签 */}
+            <div
+              role="tablist"
+              aria-label="会话标签"
+              style={{ display: "flex", alignItems: "center", gap: 3, overflowX: "auto", maxWidth: 420 }}
+            >
+              {tabs.map((tab) =>
+                tab.kind === "term" ? (
+                  <TabButton
+                    key={tab.id}
+                    tabId={tab.id}
+                    title={tab.title ?? `终端 ${shellLabel(tab.shell)}`}
+                    closeLabel={`关闭 终端 ${shellLabel(tab.shell)}`}
+                    active={tab.id === activeId}
+                    onSelect={() => setActiveId(tab.id)}
+                    onClose={() => closeTab(tab.id)}
+                  />
+                ) : (
+                  <WindowTabButton
+                    key={tab.id}
+                    tab={tab}
+                    tabId={tab.id}
+                    fallbackTitle={titleCacheRef.current.get(tab.id) ?? defaultWindowTitle(tab.id)}
+                    active={tab.id === activeId}
+                    onSelect={() => setActiveId(tab.id)}
+                    onClose={() => closeTab(tab.id)}
+                  />
+                ),
+              )}
+            </div>
+
+            {/* + 新增标签（终端 / 资源管理器文件传输） */}
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                className={styles.toolBtn}
+                style={{ padding: "3px 8px", fontWeight: 700 }}
+                title="新增终端或打开资源管理器（文件传输）"
+                onClick={() => {
+                  setAddMenuOpen((v) => !v);
+                  setWinDropOpen(false);
+                  setCtrlCenterOpen(false);
+                }}
+              >
+                +
+              </button>
+              {addMenuOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "100%",
+                    left: 0,
+                    marginTop: 4,
+                    width: 180,
+                    background: "#1e293b",
+                    border: "1px solid rgba(148,163,184,0.28)",
+                    borderRadius: 8,
+                    boxShadow: "0 12px 32px rgba(0,0,0,0.5)",
+                    padding: 6,
+                    zIndex: 80,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 3,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={styles.toolBtn}
+                    style={{ justifyContent: "flex-start", width: "100%" }}
+                    onClick={() => {
+                      setShowFiles(true);
+                      setAddMenuOpen(false);
+                    }}
+                  >
+                    📁 资源管理器 / 文件传输
+                  </button>
+                  <div style={{ height: 1, background: "rgba(148,163,184,0.16)", margin: "2px 0" }} />
+                  {TERM_SHELLS.map((sh) => (
+                    <button
+                      key={sh}
+                      type="button"
+                      className={styles.toolBtn}
+                      style={{ justifyContent: "flex-start", width: "100%" }}
+                      onClick={() => {
+                        openTermTab(sh);
+                        setAddMenuOpen(false);
+                      }}
+                    >
+                      ⌨️ 终端 · {shellLabel(sh)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 中间（拖拽移动窗口）：当前设备信息 + 连接通道 + 实时延迟 */}
+          <div
+            data-tauri-drag-region
+            style={{
+              flex: 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              minWidth: 120,
+              overflow: "hidden",
+              cursor: "grab",
+            }}
+          >
+            <span
+              data-tauri-drag-region
+              style={{ fontSize: 12, fontWeight: 600, color: "#e2e8f0", whiteSpace: "nowrap" }}
+            >
+              {deviceName ?? "远程桌面"}
+            </span>
+            {routeTag && (
+              <span
+                data-tauri-drag-region
+                title={`当前传输通道：${routeTag}`}
+                style={{
+                  padding: "1px 8px",
+                  borderRadius: 999,
+                  fontSize: 11,
+                  background: "rgba(56, 189, 248, 0.16)",
+                  color: "#7dd3fc",
+                  border: "1px solid rgba(56, 189, 248, 0.3)",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {routeTag}
+              </span>
+            )}
+            {snapshot.stats !== null && (
+              <span
+                data-tauri-drag-region
+                style={{ fontSize: 11, color: snapshot.stats.rttMs <= 50 ? "#4ade80" : "#fbbf24", whiteSpace: "nowrap" }}
+              >
+                {snapshot.stats.rttMs} ms
+              </span>
+            )}
+          </div>
+
+          {/* 右侧：音量 + 控制中心下拉 + 自绘窗口三键（最小化/最大化/关闭） */}
+          <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+            <button
+              type="button"
+              className={styles.toolBtn}
+              style={{ padding: "3px 7px" }}
+              title={audioOn ? "关闭远程系统声音" : "开启远程系统声音（WASAPI）"}
+              onClick={() => {
+                const next = !audioOn;
+                void import("../api/devices").then(({ setRemoteAudio }) =>
+                  setRemoteAudio(deviceId, next)
+                    .then(() => {
+                      setAudioOn(next);
+                      audioPlayerRef.current?.setMuted(!next);
+                      showToast(next ? "已开启远程系统声音" : "已静音远程声音", false);
+                    })
+                    .catch((e) => showToast(`切换声音失败：${errText(e)}`, true)),
+                );
+              }}
+            >
+              {audioOn ? "🔊" : "🔇"}
+            </button>
+
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                className={styles.toolBtn}
+                style={{ padding: "3px 9px", fontSize: 12 }}
+                onClick={() => {
+                  setCtrlCenterOpen((v) => !v);
+                  setWinDropOpen(false);
+                  setAddMenuOpen(false);
+                }}
+              >
+                控制中心 ▾
+              </button>
+              {ctrlCenterOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "100%",
+                    right: 0,
+                    marginTop: 4,
+                    width: 248,
+                    background: "#1e293b",
+                    border: "1px solid rgba(148,163,184,0.28)",
+                    borderRadius: 10,
+                    boxShadow: "0 14px 36px rgba(0,0,0,0.55)",
+                    padding: 8,
+                    zIndex: 85,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    fontSize: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                    <span style={{ color: "#94a3b8" }}>显示模式</span>
+                    <div style={{ display: "flex", gap: 3 }}>
+                      {(
+                        [
+                          ["FIT", "适应"],
+                          ["SCALE", "等比"],
+                          ["NATIVE", "1:1"],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={snapshot.fit === mode ? `${styles.segBtn} ${styles.segBtnActive}` : styles.segBtn}
+                          onClick={() => setFit(mode)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                    <span style={{ color: "#94a3b8" }}>画质档位</span>
+                    <select
+                      className={styles.zoomSelect}
+                      value={quality}
+                      onChange={(e) => void doQuality(e.currentTarget.value as Quality)}
+                    >
+                      {(["auto", "high", "medium", "low"] as const).map((q) => (
+                        <option key={q} value={q}>
+                          {QUALITY_LABEL[q]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div style={{ height: 1, background: "rgba(148,163,184,0.16)" }} />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void doScreenshot(); setCtrlCenterOpen(false); }}>📷 截屏</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void doRecordToggle(); setCtrlCenterOpen(false); }}>{recordingOn ? "⏹ 停录" : "⏺ 录屏"}</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { sessionCtlRef.current?.toggleViewOnly(); setCtrlCenterOpen(false); }}>{snapshot.viewOnly ? "👁 退出只看" : "👁 只看"}</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void doPrivacy(!privacyOn); setCtrlCenterOpen(false); }}>{privacyOn ? "🕶 关隐私屏" : "🕶 隐私屏"}</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void sessionCtlRef.current?.copyToRemote(); setCtrlCenterOpen(false); }}>📋 发剪贴板</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void sessionCtlRef.current?.copyFromRemote(); setCtrlCenterOpen(false); }}>📋 取剪贴板</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void doLockScreen(); setCtrlCenterOpen(false); }}>🔒 锁屏</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void doCtrlAltDel(); setCtrlCenterOpen(false); }}>🛡️ 安全键</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { setHudVisible((v) => !v); setCtrlCenterOpen(false); }}>ℹ️ 画面信息</button>
+                    <button type="button" className={styles.toolBtn} onClick={() => { void doFullscreen(); setCtrlCenterOpen(false); }}>⛶ 进入全屏</button>
+                  </div>
+                  <div style={{ height: 1, background: "rgba(148,163,184,0.16)" }} />
+                  <button type="button" className={styles.toolBtn} style={{ justifyContent: "flex-start" }} onClick={() => { setSidebarOpen((v) => !v); setCtrlCenterOpen(false); }}>
+                    🪟 {sidebarOpen ? "隐藏左侧窗口抽屉" : "展开左侧窗口抽屉"}
+                  </button>
+                  <button type="button" className={styles.toolBtn} style={{ justifyContent: "flex-start" }} onClick={() => { setCtrlCenterOpen(false); goWindows(); }}>
+                    📑 打开窗口列表页
+                  </button>
+                  <button type="button" className={styles.toolBtn} style={{ justifyContent: "flex-start" }} onClick={() => { setShowFiles(true); setCtrlCenterOpen(false); }}>
+                    📁 文件传输与日志
+                  </button>
+                  {advancedMode && (
+                    <button type="button" className={styles.toolBtn} style={{ justifyContent: "flex-start" }} onClick={() => { setShowLabDrawer((v) => !v); setCtrlCenterOpen(false); }}>
+                      🧪 极客实验室抽屉
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`${styles.toolBtn} ${styles.disconnectBtn}`}
+                    style={{ justifyContent: "center", marginTop: 2 }}
+                    onClick={() => {
+                      setCtrlCenterOpen(false);
+                      void doDisconnect();
+                    }}
+                  >
+                    断开连接
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 自绘无边框窗口控制三键：最小化 / 最大化还原 / 关闭 */}
+            {!isMobile && (
+              <div style={{ display: "flex", alignItems: "center", gap: 2, marginLeft: 4 }}>
+                <button
+                  type="button"
+                  className={styles.toolBtn}
+                  style={{ width: 28, height: 26, padding: 0, justifyContent: "center" }}
+                  title="最小化"
+                  onClick={() => {
+                    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+                      getCurrentWindow().minimize().catch(() => undefined),
+                    );
+                  }}
+                >
+                  ─
+                </button>
+                <button
+                  type="button"
+                  className={styles.toolBtn}
+                  style={{ width: 28, height: 26, padding: 0, justifyContent: "center" }}
+                  title="最大化 / 还原"
+                  onClick={() => {
+                    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+                      getCurrentWindow().toggleMaximize().catch(() => undefined),
+                    );
+                  }}
+                >
+                  □
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.toolBtn} ${styles.disconnectBtn}`}
+                  style={{ width: 28, height: 26, padding: 0, justifyContent: "center" }}
+                  title="关闭会话窗口"
+                  onClick={() => {
+                    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+                      getCurrentWindow().close().catch(() => void doDisconnect()),
+                    );
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
       )}
 
       {loopback && (
@@ -1444,6 +1710,7 @@ function readInitialSidebarOpen(): boolean {
               onSelect={setActiveId}
               onOpen={openTab}
               onCloseTab={closeTab}
+              onHide={() => setSidebarOpen(false)}
             />
           </div>
         )}

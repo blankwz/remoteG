@@ -63,6 +63,42 @@ interface TransferRow {
   localPath: string | null;
 }
 
+interface StagedFile {
+  path: string;
+  name: string;
+}
+
+interface HistoryLogItem {
+  id: string;
+  time: string;
+  direction: "send" | "pull";
+  name: string;
+  bytes: number;
+  ok: boolean;
+  detail: string;
+}
+
+const HISTORY_KEY_PREFIX = "rd.fileXferHistory.";
+
+function loadHistory(deviceId: string): HistoryLogItem[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY_PREFIX + deviceId);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 50) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(deviceId: string, items: HistoryLogItem[]): void {
+  try {
+    window.localStorage.setItem(HISTORY_KEY_PREFIX + deviceId, JSON.stringify(items.slice(0, 50)));
+  } catch {
+    // ignore
+  }
+}
+
 export function FilesPanel(props: Props) {
   const deviceId = props.deviceId;
   const onClose = props.onClose;
@@ -72,6 +108,11 @@ export function FilesPanel(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [transfers, setTransfers] = useState<TransferRow[]>([]);
+  const [stagedFiles, setStagedFiles] = useState<StagedFile[]>([]);
+  const [sendingStaged, setSendingStaged] = useState(false);
+  const [history, setHistory] = useState<HistoryLogItem[]>(() => loadHistory(deviceId));
+  const [showHistory, setShowHistory] = useState(false);
+  const loggedXferIdsRef = useRef<Set<number>>(new Set());
   const rootRef = useRef<HTMLDivElement | null>(null);
   // 拉取的落盘目录：本机下载目录（Tauri 运行时才有；demo 模式为演示占位）。
   // P0-1：取回前先确认落盘位置，选择记忆到 localStorage
@@ -153,12 +194,36 @@ export function FilesPanel(props: Props) {
         next = prev.slice();
         next[idx] = row;
       }
+      // 传输终态（done/error）写入持久化日志（每个 xferId 只记一次）
+      if ((p.phase === "done" || p.phase === "error") && !loggedXferIdsRef.current.has(p.xferId)) {
+        loggedXferIdsRef.current.add(p.xferId);
+        const nowStr = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+        const item: HistoryLogItem = {
+          id: `${Date.now()}-${p.xferId}`,
+          time: nowStr,
+          direction,
+          name: p.name,
+          bytes: p.total || p.bytes,
+          ok: p.phase === "done",
+          detail:
+            p.phase === "done"
+              ? direction === "send"
+                ? "已发送至远端「下载/rd接收」"
+                : `已保存到 ${localPath ?? "本机下载目录"}`
+              : p.message || "传输失败",
+        };
+        setHistory((old) => {
+          const updated = [item, ...old].slice(0, 50);
+          saveHistory(deviceId, updated);
+          return updated;
+        });
+      }
       // 条目上限（L5）：done/error 定格不自动清理，长会话防无限增长
       return next.length > 30 ? next.slice(next.length - 30) : next;
     });
-  }, []);
+  }, [deviceId]);
 
-  /** 发送：对话框选本机文件（多选）→ 推送，进度入列表；完整包裹异常并提供直观状态反馈。 */
+  /** 选择本地文件加入「待传列表」（可视化确认后再点击确定开始传输）。 */
   const onSend = useCallback(async (): Promise<void> => {
     setError(null);
     if (!isTauriRuntime()) {
@@ -167,7 +232,7 @@ export function FilesPanel(props: Props) {
     }
     let picked: string | string[] | null = null;
     try {
-      picked = await tauriOpen({ multiple: true, title: "选择要发送到远端电脑的文件" });
+      picked = await tauriOpen({ multiple: true, title: "选择要加入待传列表的本地文件" });
     } catch (e) {
       setError(`无法打开本地文件选择器：${e instanceof Error ? e.message : String(e)}`);
       return;
@@ -179,12 +244,35 @@ export function FilesPanel(props: Props) {
     if (paths.length === 0) {
       return;
     }
+    setStagedFiles((prev) => {
+      const seen = new Set(prev.map((x) => x.path));
+      const added: StagedFile[] = [];
+      for (const p of paths) {
+        if (!seen.has(p)) {
+          seen.add(p);
+          const name = p.replace(/^.*[\\/]/, "") || p;
+          added.push({ path: p, name });
+        }
+      }
+      return [...prev, ...added];
+    });
+  }, []);
+
+  /** 确认传输待传列表中的全部文件。 */
+  const onConfirmSendStaged = useCallback(async (): Promise<void> => {
+    if (stagedFiles.length === 0 || sendingStaged) return;
+    const toSend = stagedFiles.map((f) => f.path);
+    setSendingStaged(true);
+    setError(null);
+    setStagedFiles([]);
     try {
-      await fileSend(deviceId, paths, applyProgress);
+      await fileSend(deviceId, toSend, applyProgress);
     } catch (e) {
       setError(`发送文件失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSendingStaged(false);
     }
-  }, [deviceId, applyProgress]);
+  }, [deviceId, stagedFiles, sendingStaged, applyProgress]);
 
   /** 取回确认：点文件先挂待确认条目（P0-1——曾点击即落盘无确认）。 */
   const onRequestPull = useCallback(
@@ -305,11 +393,124 @@ export function FilesPanel(props: Props) {
             <IconClose size={14} />
           </button>
         </div>
-        <div className={styles.actions}>
-          <button type="button" className={styles.actionBtn} onClick={() => void onSend()}>
-            发送文件到远端…
+        <div className={styles.actions} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button
+            type="button"
+            className={styles.actionBtn}
+            aria-label="发送文件到远端…"
+            onClick={() => void onSend()}
+          >
+            + 添加待传文件…
+          </button>
+          <button
+            type="button"
+            className={styles.miniBtn}
+            onClick={() => setShowHistory((v) => !v)}
+            title="查看本机持久化的文件传输历史日志"
+          >
+            {showHistory ? "隐藏日志" : `传输日志 (${history.length})`}
           </button>
         </div>
+        {stagedFiles.length > 0 && (
+          <div
+            style={{
+              margin: "6px 12px",
+              padding: "8px 10px",
+              borderRadius: 8,
+              background: "rgba(37, 99, 235, 0.14)",
+              border: "1px solid rgba(96, 165, 250, 0.35)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
+              <b>待传列表（{stagedFiles.length} 个文件）</b>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button
+                  type="button"
+                  className={styles.miniBtn}
+                  onClick={() => setStagedFiles([])}
+                >
+                  清空
+                </button>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  disabled={sendingStaged}
+                  onClick={() => void onConfirmSendStaged()}
+                >
+                  {sendingStaged ? "传输中…" : `确定开始传输 (${stagedFiles.length})`}
+                </button>
+              </div>
+            </div>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 110, overflowY: "auto", fontSize: 12 }}>
+              {stagedFiles.map((f) => (
+                <li
+                  key={f.path}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "2px 0",
+                    gap: 8,
+                  }}
+                >
+                  <span title={f.path} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    📄 {f.name}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.miniBtn}
+                    title="移出待传列表"
+                    onClick={() => setStagedFiles((prev) => prev.filter((x) => x.path !== f.path))}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {showHistory && (
+          <div
+            style={{
+              margin: "6px 12px",
+              padding: "8px 10px",
+              borderRadius: 8,
+              background: "rgba(15, 23, 42, 0.65)",
+              border: "1px solid rgba(148, 163, 184, 0.25)",
+              maxHeight: 150,
+              overflowY: "auto",
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+              <b>持久化传输日志（被控端同步记录于 下载\rd接收\transfer_history.log）</b>
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  className={styles.miniBtn}
+                  onClick={() => {
+                    setHistory([]);
+                    saveHistory(deviceId, []);
+                  }}
+                >
+                  清空
+                </button>
+              )}
+            </div>
+            {history.length === 0 ? (
+              <div style={{ color: "#94a3b8" }}>暂无传输记录</div>
+            ) : (
+              history.map((h) => (
+                <div key={h.id} style={{ padding: "2px 0", color: h.ok ? "#cbd5e1" : "#fca5a5" }}>
+                  [{h.time}] {h.direction === "send" ? "↑发送" : "↓取回"} <b>{h.name}</b> ({fmtSize(h.bytes)}) — {h.detail}
+                </div>
+              ))
+            )}
+          </div>
+        )}
         <div
           style={{
             padding: "6px 12px",

@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listWindows, type WindowDto } from "../api/windows";
-import { IconRefresh } from "../ui/Icon";
+import { IconClose, IconRefresh } from "../ui/Icon";
 import styles from "./WindowSidebar.module.css";
 
 interface Props {
@@ -24,6 +24,8 @@ interface Props {
   onSelect: (windowId: string) => void;
   onOpen: (windowId: string) => void;
   onCloseTab: (windowId: string) => void;
+  /** 点击侧栏顶部「隐藏」图标立即收起抽屉。 */
+  onHide?: () => void;
 }
 
 /** 轮询周期：远端窗口的开关以秒级延迟出现即可（组事件推送是标签内的事）。 */
@@ -37,6 +39,7 @@ export function WindowSidebar({
   onSelect,
   onOpen,
   onCloseTab,
+  onHide,
 }: Props) {
   const [windows, setWindows] = useState<readonly WindowDto[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -79,15 +82,28 @@ export function WindowSidebar({
     <aside className={styles.sidebar}>
       <div className={styles.head}>
         <b className={styles.title}>远程窗口</b>
-        <button
-          type="button"
-          className={styles.refresh}
-          title="刷新"
-          aria-label="刷新窗口列表"
-          onClick={() => void refresh()}
-        >
-          <IconRefresh size={14} />
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <button
+            type="button"
+            className={styles.refresh}
+            title="刷新"
+            aria-label="刷新窗口列表"
+            onClick={() => void refresh()}
+          >
+            <IconRefresh size={14} />
+          </button>
+          {onHide && (
+            <button
+              type="button"
+              className={styles.refresh}
+              title="隐藏侧边栏（鼠标移至左边缘可自动展开）"
+              aria-label="隐藏窗口列表"
+              onClick={onHide}
+            >
+              <IconClose size={14} />
+            </button>
+          )}
+        </div>
       </div>
       <input
         className={styles.search}

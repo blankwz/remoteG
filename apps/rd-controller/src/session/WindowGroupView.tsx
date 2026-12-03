@@ -491,8 +491,11 @@ export function WindowGroupView({
   const viewOnly = snapshot.viewOnly;
   /** Agent 会话级状态横幅（锁屏/暂停/退出；null = 不显示）。 */
   const [banner, setBanner] = useState<string | null>(null);
-  /** 被控机本机有人在用（D-013 包5）：注入已被 Agent 挂起，显示禁止光标。 */
+  /** 被控机本机有人在用（D-013 包5）：仅首次弹 3s 轻提示，后续仅保持禁止光标。 */
   const [hostBusy, setHostBusy] = useState(false);
+  const [hostBusyHint, setHostBusyHint] = useState(false);
+  const hostBusyNotifiedRef = useRef(false);
+  const hostBusyTimerRef = useRef<number | undefined>(undefined);
   /** HUD「复制」按钮的已复制闪示。 */
   const [copiedFlash, setCopiedFlash] = useState(false);
   /** 重开代数：重连成功/模式切换需重建会话时递增。 */
@@ -1070,9 +1073,24 @@ export function WindowGroupView({
         setPhase("failed");
         return;
       }
-      // 本机优先(D-013 包5):被控机有人在用时仅在底部展示单条 hostBusyBar，避免顶部 banner 重复显示两条提示
+      // 本机优先(D-013 包5):被控机有人在用时仅首次弹 3 秒轻提示，随后自动消失仅保持禁止光标
       setBanner(s.kind === 6 ? null : sessionStateText(s));
-      setHostBusy(s.kind === 6);
+      const busy = s.kind === 6;
+      setHostBusy(busy);
+      if (busy) {
+        if (!hostBusyNotifiedRef.current) {
+          hostBusyNotifiedRef.current = true;
+          setHostBusyHint(true);
+          window.clearTimeout(hostBusyTimerRef.current);
+          hostBusyTimerRef.current = window.setTimeout(() => {
+            setHostBusyHint(false);
+          }, 3000);
+        }
+      } else {
+        hostBusyNotifiedRef.current = false;
+        setHostBusyHint(false);
+        window.clearTimeout(hostBusyTimerRef.current);
+      }
     })
       .then((fn) => {
         if (alive) {
@@ -1679,8 +1697,8 @@ export function WindowGroupView({
           只看模式：键鼠不会发送到远端（含锁屏/安全键/常用语），画面可正常观看。点工具栏「只看」恢复控制。
         </div>
       )}
-      {hostBusy && (
-        <div className={styles.hostBusyBar} aria-live="polite">对方正在使用电脑，你的输入已暂停（对方停手约 2 秒后自动恢复）</div>
+      {hostBusyHint && (
+        <div className={styles.hostBusyBar} aria-live="polite">对方正在使用电脑，你的输入已暂停（对方停手后自动恢复）</div>
       )}
       <div className={scaled ? styles.stageCenter : styles.stageTopLeft}>
         {picture.sharpness > 0 && (
