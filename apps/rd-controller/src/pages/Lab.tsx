@@ -70,6 +70,7 @@ import {
   ConnectionTopologyDiagram,
   METHOD_TOPOLOGIES,
   MethodFlowModal,
+  type TopologySchemeId,
 } from "./lab/MethodFlowModal";
 import { RouteSpeedtestPanel } from "./lab/RouteSpeedtestPanel";
 import {
@@ -169,7 +170,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
    */
   const [section, setSection] = useState<LabSection>(drawer ? "tuning" : "methods");
   const [flowModalFamily, setFlowModalFamily] = useState<SchemeFamilyId | null>(null);
-  const [atlasFamily, setAtlasFamily] = useState<SchemeFamilyId>("relay");
+  const [atlasFamily, setAtlasFamily] = useState<TopologySchemeId>("waystation");
   const setActiveGuide = useCallback((g: SchemeFamilyId) => {
     setSection("methods");
     window.setTimeout(() => {
@@ -2682,14 +2683,20 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                   <button
                     type="button"
                     className={`${styles.btn} ${styles.btnPrimary}`}
-                    onClick={() => setActiveGuide(atlasFamily)}
+                    onClick={() => {
+                      if (atlasFamily === "waystation") {
+                        window.location.hash = "#/waystation";
+                      } else {
+                        setActiveGuide(atlasFamily);
+                      }
+                    }}
                   >
-                    去配置「{METHOD_TOPOLOGIES[atlasFamily].shortName}」→
+                    去使用「{METHOD_TOPOLOGIES[atlasFamily].shortName}」→
                   </button>
                 </div>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-                  {(["relay", "p2p", "mesh", "lan", "tunnel"] as const).map((fid) => (
+                  {(["waystation", "relay", "p2p", "mesh", "lan", "tunnel"] as const).map((fid) => (
                     <button
                       key={fid}
                       type="button"
@@ -2706,7 +2713,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
 
               <div className={styles.planListCard}>
                 <div className={styles.sectionHeadRow}>
-                  <h2 className={styles.sectionHeading}>五大方案组成与控制台名称对照</h2>
+                  <h2 className={styles.sectionHeading}>六大方案组成与控制台名称对照</h2>
                   <span className={styles.stepHint}>点击任意行切换上方节点连线图</span>
                 </div>
                 <div style={{ overflowX: "auto" }}>
@@ -2721,7 +2728,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                       </tr>
                     </thead>
                     <tbody>
-                      {(["relay", "p2p", "mesh", "lan", "tunnel"] as const).map((fid) => {
+                      {(["waystation", "relay", "p2p", "mesh", "lan", "tunnel"] as const).map((fid) => {
                         const s = METHOD_TOPOLOGIES[fid];
                         const on = atlasFamily === fid;
                         return (

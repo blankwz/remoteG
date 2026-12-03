@@ -8,6 +8,7 @@ import type { SchemeFamilyId } from "./schemes";
 import styles from "../Lab.module.css";
 
 export type TopoNodeKey = "ctrl" | "service" | "punch" | "target";
+export type TopologySchemeId = SchemeFamilyId | "waystation";
 
 export interface TopoNodeInfo {
   label: string;
@@ -19,7 +20,7 @@ export interface TopoNodeInfo {
 }
 
 export interface MethodTopologySpec {
-  id: SchemeFamilyId;
+  id: TopologySchemeId;
   shortName: string;
   title: string;
   formula: string;
@@ -33,7 +34,53 @@ export interface MethodTopologySpec {
   nodes: Record<TopoNodeKey, TopoNodeInfo>;
 }
 
-export const METHOD_TOPOLOGIES: Record<SchemeFamilyId, MethodTopologySpec> = {
+export const METHOD_TOPOLOGIES: Record<TopologySchemeId, MethodTopologySpec> = {
+  waystation: {
+    id: "waystation",
+    shortName: "中间站 + 公共打洞",
+    title: "《中间站》(Waystation) · 免费纯发现 + 多路赛马打洞（零 VPS 成本）",
+    formula: "控制端 ──► 中间站 (免费 CF 房间找人) ──► [Wave 0: LAN/公网IPv6/EasyTier · Wave 1: Iroh/STUN 打洞] ──► 目标端",
+    signalLabel: "中间站（免费 CF Workers 专属房间）",
+    punchLabel: "LAN / 公网 IPv6 直连 + Iroh / STUN 并发赛马",
+    fallbackLabel: "Iroh / EasyTier 公共中继（零成本保底）",
+    consoleDirectName: "中间站发现 · LAN/IPv6/P2P 极速直连",
+    consoleRelayName: "中间站发现 · 公共中继保底（后台自动热升级）",
+    hasRelayFallback: true,
+    nodes: {
+      ctrl: {
+        label: "控制端",
+        sub: "双击房间内设备",
+        badge: "发起方",
+        role: "错峰赛马 + 后台热升级",
+        what: "无需手动复制口令！从中间站拿到对方全部候选后，Wave 0 零延迟直连 LAN / 公网 IPv6 / EasyTier，Wave 1 并发赛马 Iroh / STUN 打洞。",
+        fix: "双击连不上：先确认双方加入了同一个中间站房间（且房间口令一致），被控端状态显示在线。",
+      },
+      service: {
+        label: "《中间站》房间",
+        sub: "免费 CF Workers · 纯找人",
+        badge: "纯发现服务",
+        role: "零成本媒人（不转发视频流）",
+        what: "只负责登记在线设备列表、9 位短码与实时采集的全部候选地址（LAN/IPv6/Iroh/STUN/EasyTier），绝不消耗流量转发画面。",
+        fix: "部署自己的免费中间站：在《中间站》页点一键部署 Cloudflare Workers，几分钟即拥有私人专属免费发现站。",
+      },
+      punch: {
+        label: "错峰赛马 & 热升级",
+        sub: "IPv6 0ms直连 + 公共打洞",
+        badge: "极速选路",
+        role: "核心分支判定节点",
+        what: "国内宽带/5G 优先走公网 IPv6 0ms 免打洞直连；无 IPv6 时并发用优选 STUN / Iroh / EasyTier 打洞，连上后后台还持续测速热升级更快链路。",
+        fix: "若两端无 IPv6 且均为严格对称 NAT 导致回落海外公共中继偏慢，可无缝叠加自建 rd-relay 作为高速保底。",
+      },
+      target: {
+        label: "目标端",
+        sub: "并发采集全部入口",
+        badge: "目标电脑",
+        role: "自动上报候选地址",
+        what: "进入房间后并发采集本机 LAN、公网 IPv6、STUN 洞口、Iroh 口令与 EasyTier 虚拟 IP 并定时保活上报。",
+        fix: "电脑换网后会自动刷新上报，无需重新配置。",
+      },
+    },
+  },
   relay: {
     id: "relay",
     shortName: "自建中转 + 打洞",
@@ -271,7 +318,7 @@ export function ConnectionTopologyDiagram({
   familyId,
   compact = false,
 }: {
-  familyId: SchemeFamilyId;
+  familyId: TopologySchemeId;
   compact?: boolean;
 }) {
   const spec = METHOD_TOPOLOGIES[familyId];

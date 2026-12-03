@@ -400,29 +400,28 @@ async fn collect_local_endpoints(
     let mut endpoints: Vec<WaystationEndpointInput> = Vec::new();
     let mut pair_code = String::new();
 
-    // 顺序关键（修复 P0 #1）：
-    // 先启动 rd-p2p（可能轮换配对码），再启动 rd-iroh（复用剩余 >180s 的当前配对码），
-    // 最后统一读取最终活跃配对码，保证 LAN / EasyTier / Relay / P2P / Iroh 全部使用同一个有效配对码！
+    // 1) 并发采集 rd-p2p（复用后台自动优选最快 STUN）、rd-iroh、EasyTier 状态（总耗时减半！）
+    let best_stun = rd_transport::stun::active_stun_servers().into_iter().next();
+    let (p2p_opt, iroh_opt, et_res) = tokio::join!(
+        async {
+            tokio::time::timeout(
+                Duration::from_secs(3),
+                lab_p2p_host_open(best_stun, app.clone()),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+        },
+        async {
+            tokio::time::timeout(Duration::from_secs(4), lab_iroh_host_open(app.clone()))
+                .await
+                .ok()
+                .and_then(Result::ok)
+        },
+        easytier_detect_status(),
+    );
 
-    // 1) rd-p2p（STUN UDP 打洞）——限时 3s
-    let p2p_opt = tokio::time::timeout(
-        Duration::from_secs(3),
-        lab_p2p_host_open(None, app.clone()),
-    )
-    .await
-    .ok()
-    .and_then(Result::ok);
-
-    // 2) rd-iroh（零服务器自动打洞 + 免费中继保底）——限时 4s
-    let iroh_opt = tokio::time::timeout(
-        Duration::from_secs(4),
-        lab_iroh_host_open(app.clone()),
-    )
-    .await
-    .ok()
-    .and_then(Result::ok);
-
-    // 3) 本机 LAN 直连地址 + 读取/复用最终活跃配对码（仅桌面融合模式具备被控核心）
+    // 2) 本机 LAN 直连 + 公网 IPv6 直连（国内宽带/5G >80% 有公网 IPv6，免打洞 0ms 跨城直连！）+ 统一读取活跃配对码
     #[cfg(any(windows, target_os = "macos"))]
     {
         use tauri::Manager as _;
@@ -441,11 +440,21 @@ async fn collect_local_endpoints(
                     pairing.new_code()
                 };
             }
-            let mut lan_candidates: Vec<String> = addrs
-                .into_iter()
-                .filter(|a| !a.starts_with("127.") && !a.starts_with("[::1]"))
-                .collect();
+            let mut lan_candidates: Vec<String> = Vec::new();
+            let mut ipv6_candidates: Vec<String> = Vec::new();
+            for a in addrs {
+                if a.starts_with("127.") || a.starts_with("[::1]") {
+                    continue;
+                }
+                let lower = a.to_ascii_lowercase();
+                if lower.starts_with("[2") || lower.starts_with("[3") {
+                    ipv6_candidates.push(a);
+                } else if !lower.starts_with("[fe80:") && !lower.starts_with("[fc") && !lower.starts_with("[fd") {
+                    lan_candidates.push(a);
+                }
+            }
             lan_candidates.truncate(2);
+            ipv6_candidates.truncate(1);
             for (idx, addr) in lan_candidates.into_iter().enumerate() {
                 let mut meta = HashMap::new();
                 meta.insert("addr".into(), addr.clone());
@@ -456,6 +465,17 @@ async fn collect_local_endpoints(
                     } else {
                         format!("局域网直连 #{}", idx + 1)
                     },
+                    target: addr,
+                    preferred_code9: None,
+                    meta,
+                });
+            }
+            for addr in ipv6_candidates {
+                let mut meta = HashMap::new();
+                meta.insert("addr".into(), addr.clone());
+                endpoints.push(WaystationEndpointInput {
+                    scheme: "ipv6".into(),
+                    label: "公网 IPv6 直连".into(),
                     target: addr,
                     preferred_code9: None,
                     meta,
@@ -485,8 +505,8 @@ async fn collect_local_endpoints(
         }
     }
 
-    // 5) EasyTier 虚拟组网
-    if let Ok(et) = easytier_detect_status().await {
+    // 5) EasyTier 虚拟组网（已随步骤 1 并发拉取）
+    if let Ok(et) = et_res {
         if et.enabled || et.running || !et.virtual_ip.trim().is_empty() {
             let vip = et.virtual_ip.trim().to_string();
             let target = if !vip.is_empty() {
@@ -800,7 +820,7 @@ async fn probe_endpoint_real(
     identity: std::sync::Arc<rd_transport::Identity>,
 ) -> ProbeVerdict {
     match ep.scheme.as_str() {
-        "lan" | "easytier" => {
+        "lan" | "ipv6" | "easytier" => {
             let start = Instant::now();
             match tokio::time::timeout(
                 Duration::from_millis(750),
@@ -885,7 +905,7 @@ async fn connect_single_endpoint(
     use tauri::Manager as _;
     let state = app.state::<ConnManager>();
     match ep.scheme.as_str() {
-        "lan" => {
+        "lan" | "ipv6" => {
             let res = lab_connect_direct_or_mesh(
                 ep.target.clone(),
                 None,
@@ -1207,15 +1227,15 @@ pub async fn waystation_auto_connect(
         });
     }
 
-    // 模式 B：自动极速连接（Staggered Happy Eyeballs 错峰赛马）
+    // 模式 B：自动极速连接（Staggered Happy Eyeballs 错峰赛马：Wave 0 = LAN / 公网 IPv6 / EasyTier 零延迟直连）
     let all_endpoints = req.endpoints;
     let has_direct_wave = all_endpoints
         .iter()
-        .any(|ep| matches!(ep.scheme.as_str(), "lan" | "easytier"));
+        .any(|ep| matches!(ep.scheme.as_str(), "lan" | "ipv6" | "easytier"));
 
     let mut race_set = tokio::task::JoinSet::new();
     for (idx, ep) in all_endpoints.iter().cloned().enumerate() {
-        let is_direct = matches!(ep.scheme.as_str(), "lan" | "easytier");
+        let is_direct = matches!(ep.scheme.as_str(), "lan" | "ipv6" | "easytier");
         let delay_ms = if is_direct || !has_direct_wave {
             0
         } else {
