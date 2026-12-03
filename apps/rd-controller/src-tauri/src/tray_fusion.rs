@@ -8,15 +8,25 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(windows)]
+use anyhow::Context as _;
 use rd_agent::session::AgentState;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
 };
+#[cfg(windows)]
 use windows::core::HSTRING;
+
+/// 托盘后台刷新线程停止标志（退出前立即置位，避免持住 TrayIcon 导致图标残留）。
+static TRAY_STOP: AtomicBool = AtomicBool::new(false);
+/// 全局主动退出标志（置位后不再拦截主窗口 CloseRequested）。
+pub static APP_QUITTING: AtomicBool = AtomicBool::new(false);
 
 /// 内嵌托盘图标资产：灰 = 空闲，绿 = 正在被控制（16/32/48 px，32bpp）。
 const IDLE_ICON_BYTES: &[u8] = include_bytes!("../../../rd-agent/assets/tray.ico");
@@ -25,10 +35,12 @@ const ACTIVE_ICON_BYTES: &[u8] = include_bytes!("../../../rd-agent/assets/tray-a
 const REFRESH_MS: u64 = 1000;
 
 // 菜单项稳定 id
+const ID_SHOW_MAIN: &str = "show-main";
 const ID_GENERATE: &str = "generate-code";
 const ID_CONNECTED: &str = "connected";
 const ID_DISCONNECT_ALL: &str = "disconnect-all";
 const ID_PAUSE: &str = "pause";
+#[cfg(windows)]
 const ID_AUTOSTART: &str = "autostart";
 const ID_OPEN_LOGS: &str = "open-logs";
 const ID_QUIT: &str = "quit";
@@ -37,10 +49,13 @@ const TRUST_PREFIX: &str = "trust-";
 /// 设备菜单项 id 前缀,完整形式 `{DEVICE_ID_PREFIX}<conn_id>`。
 const DEVICE_ID_PREFIX: &str = "device-";
 /// HKCU Run 自启键。
+#[cfg(windows)]
 const AUTOSTART_RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+#[cfg(windows)]
 const AUTOSTART_VALUE: &str = "rd-agent-app";
 
 /// HKCU Run 自启当前是否已登记。
+#[cfg(windows)]
 fn autostart_enabled() -> bool {
     winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
         .open_subkey(AUTOSTART_RUN_KEY)
@@ -50,6 +65,7 @@ fn autostart_enabled() -> bool {
 }
 
 /// 写/删 HKCU Run 自启项。
+#[cfg(windows)]
 fn set_autostart(enable: bool) -> anyhow::Result<()> {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     let key = hkcu.open_subkey_with_flags(AUTOSTART_RUN_KEY, winreg::enums::KEY_SET_VALUE)?;
@@ -64,7 +80,42 @@ fn set_autostart(enable: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-use anyhow::Context as _;
+/// 清理托盘图标并停止后台刷新线程（供 RunEvent::Exit 与主动退出共用，彻底消除托盘残留）。
+pub fn cleanup_tray(app: &AppHandle) {
+    TRAY_STOP.store(true, Ordering::SeqCst);
+    let _ = app.remove_tray_by_id("main");
+}
+
+/// 完整优雅退出：断开全部活跃被控会话（发送 4001 主动断开码）→ 立即移除托盘图标 → 销毁窗口 → 退出进程。
+pub fn cleanup_and_exit(app: &AppHandle, reason: &'static str) {
+    if APP_QUITTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    tracing::info!(reason, "正在优雅退出程序并清理托盘");
+    let mut had_peers = false;
+    if let Some(state) = app.try_state::<Arc<AgentState>>() {
+        let peers: Vec<_> = {
+            let mut guard = state.peers.lock().expect("peers 锁中毒");
+            guard.drain().map(|(_, p)| p).collect()
+        };
+        had_peers = !peers.is_empty();
+        for peer in peers {
+            peer.kick(reason);
+        }
+    }
+    cleanup_tray(app);
+    for (_, win) in app.webview_windows() {
+        let _ = win.destroy();
+    }
+    let app_for_exit = app.clone();
+    std::thread::spawn(move || {
+        if had_peers {
+            // 给 QUIC 120ms 将 AGENT_CLOSING / 4001 冲刷到对端，防止对端误判异常断网而重连
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
+        app_for_exit.exit(0);
+    });
+}
 
 /// 从内嵌 .ico 解码 32bpp 帧 → RGBA（与 bin 版 decode_ico_rgba 同源）。
 fn decode_ico_rgba(bytes: &[u8], prefer: u32) -> Option<(Vec<u8>, u32, u32)> {
@@ -124,13 +175,18 @@ fn tauri_icon(bytes: &[u8]) -> Option<tauri::image::Image<'static>> {
 fn open_log_dir(_app: &AppHandle) {
     let dir: PathBuf = rd_agent::default_config_dir().join("app").join("logs");
     let _ = std::fs::create_dir_all(&dir);
-    match std::process::Command::new("explorer").arg(&dir).spawn() {
+    #[cfg(windows)]
+    let res = std::process::Command::new("explorer").arg(&dir).spawn();
+    #[cfg(target_os = "macos")]
+    let res = std::process::Command::new("open").arg(&dir).spawn();
+    match res {
         Ok(_) => tracing::info!(dir = %dir.display(), "打开日志目录"),
         Err(err) => tracing::warn!(dir = %dir.display(), "打开日志目录失败: {err}"),
     }
 }
 
-/// 配对码弹窗（独立线程;内容不落日志）+ 剪贴板复制。
+/// 配对码弹窗（Windows 用 MessageBox；macOS 置前主窗口并写入剪贴板）。
+#[cfg(windows)]
 fn show_pair_code_dialog(code: String, addrs: Vec<String>) {
     std::thread::spawn(move || {
         let copied = rd_agent::clipboard::write_text(&code);
@@ -157,6 +213,19 @@ fn show_pair_code_dialog(code: String, addrs: Vec<String>) {
             );
         }
     });
+}
+
+#[cfg(target_os = "macos")]
+fn show_pair_code_dialog(code: String, _addrs: Vec<String>) {
+    let _ = rd_agent::clipboard::write_text(&code);
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
 }
 
 /// 撤销信任 + 断开在线连接（与 bin 版语义一致）。
@@ -193,11 +262,14 @@ fn revoke_trust(state: &AgentState, fp_hex: &str) {
 
 /// 构建托盘（菜单 + 事件 + 每秒刷新线程）。
 pub fn build(app: &AppHandle, state: Arc<AgentState>) -> tauri::Result<TrayIcon> {
+    TRAY_STOP.store(false, Ordering::SeqCst);
+    let show_main = MenuItem::with_id(app, ID_SHOW_MAIN, "打开主窗口", true, None::<&str>)?;
     let generate = MenuItem::with_id(app, ID_GENERATE, "生成配对码", true, None::<&str>)?;
     let connected = Submenu::with_id(app, ID_CONNECTED, "已连接:0", false)?;
     let disconnect_all =
         MenuItem::with_id(app, ID_DISCONNECT_ALL, "断开所有", false, None::<&str>)?;
     let paused = CheckMenuItem::with_id(app, ID_PAUSE, "暂停共享", true, false, None::<&str>)?;
+    #[cfg(windows)]
     let autostart = CheckMenuItem::with_id(
         app,
         ID_AUTOSTART,
@@ -211,11 +283,14 @@ pub fn build(app: &AppHandle, state: Arc<AgentState>) -> tauri::Result<TrayIcon>
     let quit = MenuItem::with_id(app, ID_QUIT, "退出", true, None::<&str>)?;
 
     let menu = Menu::new(app)?;
+    menu.append(&show_main)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&generate)?;
     menu.append(&connected)?;
     menu.append(&disconnect_all)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&paused)?;
+    #[cfg(windows)]
     menu.append(&autostart)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&trust)?;
@@ -225,21 +300,21 @@ pub fn build(app: &AppHandle, state: Arc<AgentState>) -> tauri::Result<TrayIcon>
 
     let mut builder = TrayIconBuilder::with_id("main")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        // Windows 左键单击直接呼出主窗口、右键弹出菜单；macOS 状态栏习惯左键弹出菜单（顶部提供「打开主窗口」）
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .tooltip("rd 远程控制待命")
         .on_menu_event(|app, event| on_menu_event(app, event.id().as_ref()))
-        .on_tray_icon_event(|_tray, event| {
+        .on_tray_icon_event(|tray, event| {
             if let tauri::tray::TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
             } = event
             {
-                // 左键单击:显示主窗口(融合版主交互面)
-                if let Some(win) = _tray.app_handle().get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.set_focus();
-                }
+                #[cfg(windows)]
+                show_main_window(tray.app_handle());
+                #[cfg(not(windows))]
+                let _ = tray;
             }
         });
     if let Some(icon) = tauri_icon(IDLE_ICON_BYTES) {
@@ -256,6 +331,14 @@ pub fn build(app: &AppHandle, state: Arc<AgentState>) -> tauri::Result<TrayIcon>
 
 /// 托盘菜单点击分发。
 fn on_menu_event(app: &AppHandle, id: &str) {
+    if id == ID_SHOW_MAIN {
+        show_main_window(app);
+        return;
+    }
+    if id == ID_QUIT {
+        cleanup_and_exit(app, "被控端托盘退出");
+        return;
+    }
     let state = match app.try_state::<Arc<AgentState>>() {
         Some(s) => Arc::clone(s.inner()),
         None => return,
@@ -276,6 +359,8 @@ fn on_menu_event(app: &AppHandle, id: &str) {
                 .map(|a| a.to_string())
                 .collect();
             show_pair_code_dialog(code, addrs);
+            #[cfg(target_os = "macos")]
+            show_main_window(app);
         }
         ID_DISCONNECT_ALL => {
             let peers: Vec<_> = {
@@ -291,15 +376,10 @@ fn on_menu_event(app: &AppHandle, id: &str) {
             }
         }
         ID_PAUSE => {
-            // 勾选态由 muda 先翻转;以事件携带的 checkbox state 为准无法拿到,
-            // 直接查菜单项:经 app.menu? 简化:读当前 paused 取反(与 bin 语义等价)
-            let paused = !state.paused.load(std::sync::atomic::Ordering::SeqCst);
-            state
-                .paused
-                .store(paused, std::sync::atomic::Ordering::SeqCst);
+            let paused = !state.paused.load(Ordering::SeqCst);
+            state.paused.store(paused, Ordering::SeqCst);
             if paused {
                 rd_agent::term_handler::pause_all(&state);
-                // 通知控制端(经各连接控制流,见 session push;此处走事件给前端)
                 let _ = app.emit("session-state", 2i32);
                 tracing::info!("共享已暂停(画面/输入/终端全部停止)");
             } else {
@@ -307,8 +387,8 @@ fn on_menu_event(app: &AppHandle, id: &str) {
                 tracing::info!("共享已恢复");
             }
         }
+        #[cfg(windows)]
         ID_AUTOSTART => {
-            // 勾选态已由原生翻转:读注册表确认目标状态
             let target = !autostart_enabled();
             match set_autostart(target) {
                 Ok(()) => tracing::info!(enable = target, "开机自启已更新"),
@@ -316,17 +396,6 @@ fn on_menu_event(app: &AppHandle, id: &str) {
             }
         }
         ID_OPEN_LOGS => open_log_dir(app),
-        ID_QUIT => {
-            tracing::info!("托盘请求退出，正在断开全部活跃会话");
-            let peers: Vec<_> = {
-                let mut guard = state.peers.lock().expect("peers 锁中毒");
-                guard.drain().map(|(_, p)| p).collect()
-            };
-            for peer in peers {
-                peer.kick("被控端退出");
-            }
-            app.exit(0);
-        }
         other => {
             if let Some(conn_id) = other
                 .strip_prefix(DEVICE_ID_PREFIX)
@@ -354,8 +423,18 @@ fn refresh_loop(
     let active_icon = tauri_icon(ACTIVE_ICON_BYTES);
     let mut active = false;
     let mut signature = String::new();
+    let slice = std::time::Duration::from_millis(100);
+    let slices = (REFRESH_MS / 100).max(1);
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(REFRESH_MS));
+        for _ in 0..slices {
+            if TRAY_STOP.load(Ordering::Acquire) {
+                return;
+            }
+            std::thread::sleep(slice);
+        }
+        if TRAY_STOP.load(Ordering::Acquire) {
+            return;
+        }
         let peers: Vec<(u64, String)> = state
             .peers
             .lock()

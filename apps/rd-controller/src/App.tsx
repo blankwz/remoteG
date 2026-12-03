@@ -25,6 +25,8 @@ import { MacPermissionBanner } from "./ui/MacPermissionBanner";
 import { UpdateBanner } from "./ui/UpdateBanner";
 import { loadAdvancedMode, saveAdvancedMode, subscribeAdvancedMode } from "./ui/advancedMode";
 import { loadWaystationEnabled, subscribeWaystationEnabled } from "./api/waystation";
+import { call, isTauriRuntime } from "./api/bridge";
+import { loadMainCloseAction, saveMainCloseAction } from "./ui/sessionPrefs";
 import { useIsMobile } from "./mobile/viewport";
 import styles from "./App.module.css";
 
@@ -180,6 +182,57 @@ export default function App() {
       .catch(() => undefined);
   }, []);
 
+  // 主窗口关闭确认弹窗（支持缩放到托盘 / 直接退出，并记住选择）
+  const [closePromptOpen, setClosePromptOpen] = useState(false);
+  const [rememberCloseChoice, setRememberCloseChoice] = useState(false);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let alive = true;
+    let unlisten: (() => void) | null = null;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen("main-close-requested", () => {
+          if (!alive) return;
+          const pref = loadMainCloseAction();
+          if (pref === "tray") {
+            void call("hide_main_to_tray", {}).catch(() => undefined);
+            return;
+          }
+          if (pref === "exit") {
+            void call("quit_app", {}).catch(() => undefined);
+            return;
+          }
+          setRememberCloseChoice(false);
+          setClosePromptOpen(true);
+        }),
+      )
+      .then((fn) => {
+        if (alive) unlisten = fn;
+        else fn();
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  const handleCloseAction = useCallback(
+    (action: "tray" | "exit") => {
+      if (rememberCloseChoice) {
+        saveMainCloseAction(action);
+      }
+      setClosePromptOpen(false);
+      if (action === "tray") {
+        void call("hide_main_to_tray", {}).catch(() => undefined);
+      } else {
+        void call("quit_app", {}).catch(() => undefined);
+      }
+    },
+    [rememberCloseChoice],
+  );
+
   const isMobile = useIsMobile();
   const hideNav = route.page === "session" || route.page === "windows";
 
@@ -197,6 +250,117 @@ export default function App() {
       {route.page === "windows" && <Windows deviceId={route.deviceId} />}
       {route.page === "session" && <Session deviceId={route.deviceId} />}
       {route.page === "settings" && <Settings />}
+
+      {closePromptOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="close-prompt-title"
+          onClick={() => setClosePromptOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 9999,
+            background: "rgba(2, 6, 23, 0.65)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 400,
+              background: "var(--rd-surface, #111827)",
+              border: "1px solid var(--rd-border, rgba(148,163,184,0.22))",
+              borderRadius: 12,
+              padding: "20px 22px",
+              boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
+              color: "var(--rd-text, #f8fafc)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 14,
+            }}
+          >
+            <h2 id="close-prompt-title" style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+              关闭主窗口
+            </h2>
+            <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: "var(--rd-text-dim, #94a3b8)" }}>
+              最小化到系统托盘可保持本机被控与空间站在线，需要时点击托盘图标即可恢复主窗口；选择直接退出将断开所有远控并关闭托盘。
+            </p>
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 12.5,
+                color: "var(--rd-text-dim, #cbd5e1)",
+                cursor: "pointer",
+                userSelect: "none",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={rememberCloseChoice}
+                onChange={(e) => setRememberCloseChoice(e.currentTarget.checked)}
+              />
+              记住我的选择（可在「设置 → 常规与外观」中随时修改）
+            </label>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => setClosePromptOpen(false)}
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(148,163,184,0.28)",
+                  background: "transparent",
+                  color: "var(--rd-text-dim, #cbd5e1)",
+                  fontSize: 13,
+                  cursor: "pointer",
+                }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCloseAction("exit")}
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(239,68,68,0.45)",
+                  background: "rgba(239,68,68,0.12)",
+                  color: "#f87171",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+              >
+                直接退出
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCloseAction("tray")}
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(56,189,248,0.5)",
+                  background: "#2563eb",
+                  color: "#ffffff",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                最小化到托盘
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

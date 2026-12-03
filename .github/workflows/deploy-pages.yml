@@ -1,9 +1,11 @@
 name: Pages
 
 on:
-  push:
-    branches: [main]
-    paths: ["website/**"]
+  # 已按要求关闭自动触发（仅在明确需要时手动触发）
+  # push:
+  #   branches: [main]
+  #   paths: ["website/**"]
+  workflow_dispatch:
 
 permissions:
   contents: read

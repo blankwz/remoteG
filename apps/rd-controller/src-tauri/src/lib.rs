@@ -6,15 +6,38 @@
 mod commands;
 mod conn;
 mod platform;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod tray_fusion;
 mod video_pump;
 
 #[cfg(any(windows, target_os = "macos"))]
 use std::sync::Arc;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::Emitter;
 use tauri::Manager;
 use tracing_subscriber::prelude::*;
+
+/// 隐藏主窗口至系统托盘（保留后台被控核心与空间站心跳）。
+#[tauri::command]
+fn hide_main_to_tray(app: tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+}
+
+/// 优雅退出整个程序：主动断开被控会话、立即移除托盘图标（防残留）并退出进程。
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        tray_fusion::cleanup_and_exit(&app, "本机主动退出程序");
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        app.exit(0);
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -112,10 +135,12 @@ pub fn run() {
                             "被控核心已启动(融合模式)"
                         );
                         _app.manage(Arc::clone(&runtime.state));
-                        #[cfg(windows)]
+                        #[cfg(any(windows, target_os = "macos"))]
                         {
                             let state_for_tray = Arc::clone(&runtime.state);
-                            tray_fusion::build(_app.handle(), state_for_tray)?;
+                            if let Err(err) = tray_fusion::build(_app.handle(), state_for_tray) {
+                                tracing::warn!("托盘初始化失败（不影响主窗口使用）: {err:#}");
+                            }
                         }
                         // AgentRuntime 保活(常驻到 app 退出;丢句柄=状态与 peers 表引用断)
                         _app.manage(runtime);
@@ -275,7 +300,35 @@ pub fn run() {
             commands::waystation::waystation_resolve_code,
             commands::waystation::waystation_auto_connect,
             commands::waystation::waystation_deploy_cf,
+            // 托盘与主窗口关闭控制
+            hide_main_to_tray,
+            quit_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .on_window_event(|window, event| {
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            if window.label() == "main"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                #[cfg(any(windows, target_os = "macos"))]
+                let quitting = tray_fusion::APP_QUITTING.load(std::sync::atomic::Ordering::Acquire);
+                #[cfg(not(any(windows, target_os = "macos")))]
+                let quitting = false;
+                if !quitting {
+                    api.prevent_close();
+                    let _ = window.emit("main-close-requested", ());
+                }
+            }
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let _ = (window, event);
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                #[cfg(any(windows, target_os = "macos"))]
+                tray_fusion::cleanup_tray(app_handle);
+                #[cfg(not(any(windows, target_os = "macos")))]
+                let _ = app_handle;
+            }
+        });
 }

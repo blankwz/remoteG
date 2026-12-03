@@ -127,3 +127,44 @@ export function saveToolbarAutoHide(on: boolean): void {
     // 忽略受限存储
   }
 }
+
+/** 主窗口点击关闭按钮（×）时的行为：每次询问 / 最小化到托盘 / 直接退出程序。 */
+export type MainCloseAction = "ask" | "tray" | "exit";
+
+const KEY_MAIN_CLOSE_ACTION = "rd.mainCloseAction";
+const MAIN_CLOSE_ACTION_EVENT = "rd:main-close-action-change";
+
+export function loadMainCloseAction(): MainCloseAction {
+  try {
+    const v = window.localStorage.getItem(KEY_MAIN_CLOSE_ACTION);
+    if (v === "tray" || v === "exit" || v === "ask") return v;
+    return "ask";
+  } catch {
+    return "ask";
+  }
+}
+
+export function saveMainCloseAction(action: MainCloseAction): void {
+  try {
+    window.localStorage.setItem(KEY_MAIN_CLOSE_ACTION, action);
+    window.dispatchEvent(new CustomEvent<MainCloseAction>(MAIN_CLOSE_ACTION_EVENT, { detail: action }));
+  } catch {
+    // 忽略受限存储
+  }
+}
+
+export function subscribeMainCloseAction(cb: (action: MainCloseAction) => void): () => void {
+  const onEvt = (e: Event) => {
+    const detail = (e as CustomEvent<MainCloseAction>).detail;
+    cb(detail ?? loadMainCloseAction());
+  };
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY_MAIN_CLOSE_ACTION) cb(loadMainCloseAction());
+  };
+  window.addEventListener(MAIN_CLOSE_ACTION_EVENT, onEvt);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(MAIN_CLOSE_ACTION_EVENT, onEvt);
+    window.removeEventListener("storage", onStorage);
+  };
+}

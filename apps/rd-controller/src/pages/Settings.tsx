@@ -36,9 +36,13 @@ import { Switch } from "../ui/Switch";
 import { loadAdvancedMode, saveAdvancedMode } from "../ui/advancedMode";
 import {
   loadDefaultFullDesktop,
+  loadMainCloseAction,
   loadToolbarAutoHide,
   saveDefaultFullDesktop,
+  saveMainCloseAction,
   saveToolbarAutoHide,
+  subscribeMainCloseAction,
+  type MainCloseAction,
 } from "../ui/sessionPrefs";
 import {
   loadWaystationEnabled,
@@ -179,6 +183,8 @@ export function Settings() {
   const [licenseMsg, setLicenseMsg] = useState<string | null>(null);
   const [licenseError, setLicenseError] = useState<string | null>(null);
   const [licenseBusy, setLicenseBusy] = useState(false);
+  const [mainCloseAction, setMainCloseAction] = useState<MainCloseAction>(loadMainCloseAction);
+  useEffect(() => subscribeMainCloseAction(setMainCloseAction), []);
 
   /** RustDesk 风格设置分类锚点高亮 */
   const [activeCat, setActiveCat] = useState<string>("sec-general");
@@ -612,6 +618,28 @@ export function Settings() {
                 }}
                 label="连接后顶部工具条自动隐藏"
               />
+            </li>
+            <li className={styles.row}>
+              <span className={styles.label}>
+                <b>关闭主窗口行为</b>
+                <span className={styles.hint}>
+                  点击主窗口关闭按钮（×）时是缩放到系统托盘后台运行，还是直接退出程序并关闭托盘
+                </span>
+              </span>
+              <select
+                className={styles.select}
+                aria-label="关闭主窗口行为"
+                value={mainCloseAction}
+                onChange={(e) => {
+                  const next = e.currentTarget.value as MainCloseAction;
+                  setMainCloseAction(next);
+                  saveMainCloseAction(next);
+                }}
+              >
+                <option value="ask">每次询问</option>
+                <option value="tray">最小化到托盘</option>
+                <option value="exit">直接退出程序</option>
+              </select>
             </li>
             <li className={styles.row}>
               <span className={styles.label}>

@@ -1,8 +1,9 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  # 已按要求关闭自动触发（仅在明确需要时手动触发）
+  # push:
+  #   tags: ["v*"]
   workflow_dispatch:
 
 permissions:
