@@ -206,7 +206,7 @@ export function Windows({ deviceId }: { deviceId: string }) {
   const [windows, setWindows] = useState<readonly WindowDto[]>([]);
   const [query, setQuery] = useState("");
   /** 视图切换（R12 设计 P0：默认桌面地图；块 3 加「应用」聚合视图）。 */
-  const [view, setView] = useState<"map" | "app" | "list">("map");
+  const [view, setView] = useState<"map" | "app" | "list">("app");
   const [status, setStatus] = useState<LoadStatus>("connecting");
   /** 当前设备名（标题上下文：我在谁的窗口里）。 */
   const [deviceName, setDeviceName] = useState<string | null>(null);
@@ -466,14 +466,6 @@ export function Windows({ deviceId }: { deviceId: string }) {
           <div className={styles.viewToggle} role="group" aria-label="视图切换">
             <button
               type="button"
-              className={view === "map" ? styles.viewBtnOn : styles.viewBtn}
-              aria-pressed={view === "map"}
-              onClick={() => setView("map")}
-            >
-              桌面
-            </button>
-            <button
-              type="button"
               className={view === "app" ? styles.viewBtnOn : styles.viewBtn}
               aria-pressed={view === "app"}
               onClick={() => setView("app")}
@@ -487,6 +479,14 @@ export function Windows({ deviceId }: { deviceId: string }) {
               onClick={() => setView("list")}
             >
               列表
+            </button>
+            <button
+              type="button"
+              className={view === "map" ? styles.viewBtnOn : styles.viewBtn}
+              aria-pressed={view === "map"}
+              onClick={() => setView("map")}
+            >
+              3D
             </button>
           </div>
         </div>

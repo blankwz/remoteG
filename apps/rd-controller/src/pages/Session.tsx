@@ -173,6 +173,30 @@ export function Session({ deviceId }: { deviceId: string }) {
   /** 移动端专属态（iOS / Android：双模触控 + 视口捏合缩放 + 悬浮球 + 快捷键盘条）。 */
   const isMobile = useIsMobile();
 
+  // 独立会话窗口关闭（含点 × / Alt+F4 / 任务栏关闭）时自动断开远控连接
+  useEffect(() => {
+    let alive = true;
+    let unlisten: (() => void) | null = null;
+    void (async () => {
+      try {
+        const { isTauriRuntime } = await import("../api/bridge");
+        if (!isTauriRuntime() || !alive) return;
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const win = getCurrentWindow();
+        if (!win.label.startsWith("session-")) return;
+        unlisten = await win.onCloseRequested(() => {
+          void disconnectDevice(deviceId).catch(() => undefined);
+        });
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, [deviceId]);
+
   // 桌面端连接进入会话后默认自动进入原生全屏；离开会话页自动退出全屏防卡死
   useEffect(() => {
     if (isMobile) {
@@ -1430,11 +1454,22 @@ function readInitialSidebarOpen(): boolean {
                   type="button"
                   className={`${styles.toolBtn} ${styles.disconnectBtn}`}
                   style={{ width: 28, height: 26, padding: 0, justifyContent: "center" }}
-                  title="关闭会话窗口"
+                  title="关闭会话窗口并断开连接"
                   onClick={() => {
-                    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
-                      getCurrentWindow().close().catch(() => void doDisconnect()),
-                    );
+                    void (async () => {
+                      await disconnectDevice(deviceId).catch(() => undefined);
+                      try {
+                        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+                        const win = getCurrentWindow();
+                        if (win.label.startsWith("session-")) {
+                          await win.close();
+                          return;
+                        }
+                      } catch {
+                        // fallback
+                      }
+                      window.location.hash = "#/devices";
+                    })();
                   }}
                 >
                   ×

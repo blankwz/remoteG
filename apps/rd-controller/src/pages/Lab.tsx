@@ -2662,17 +2662,32 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                 ) : (
                   <ul className={styles.planList}>
                     {connHistory.slice(0, 8).map((h) => (
-                      <li key={h.id} className={styles.planRow}>
-                        <div className={styles.planInfo}>
-                          <div className={styles.planTitleLine}>
+                      <li key={h.id} className={styles.planRow} style={{ overflow: "hidden" }}>
+                        <div className={styles.planInfo} style={{ minWidth: 0, flex: 1, overflow: "hidden" }}>
+                          <div className={styles.planTitleLine} style={{ minWidth: 0, flexWrap: "wrap" }}>
                             <span className={styles.modeTag}>{MODE_META[h.mode].shortLabel}</span>
-                            <strong>{h.name}</strong>
+                            <strong
+                              title={h.name}
+                              style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}
+                            >
+                              {h.name}
+                            </strong>
                             <span className={h.ok ? styles.rttBadgeOk : styles.rttBadgeFail}>
                               {h.ok ? "成功" : "失败"}
                             </span>
                             <span className={styles.historyTime}>{formatRelativeTime(h.timestamp)}</span>
                           </div>
-                          <span className={styles.planAddrText}>
+                          <span
+                            className={styles.planAddrText}
+                            title={`${h.targetAddr}${h.relayAddr ? ` · ${h.relayAddr}` : ""}`}
+                            style={{
+                              display: "block",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              maxWidth: "100%",
+                            }}
+                          >
                             {h.targetAddr}
                             {h.relayAddr ? ` · ${h.relayAddr}` : ""}
                           </span>
