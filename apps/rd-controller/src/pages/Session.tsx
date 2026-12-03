@@ -353,6 +353,21 @@ function readInitialSidebarOpen(): boolean {
         });
         unsubs.push(u2);
 
+        const uUpgrade = await listen<{
+          deviceId: string;
+          fromLabel: string;
+          toLabel: string;
+          fromRttMs: number;
+          toRttMs: number;
+        }>("waystation-route-upgraded", (ev) => {
+          if (!alive || ev.payload.deviceId !== deviceId) return;
+          showToast(
+            `⚡ 已自动热升级至 ${ev.payload.toLabel}（${Math.round(ev.payload.toRttMs)}ms ← 原 ${Math.round(ev.payload.fromRttMs)}ms）`,
+            false,
+          );
+        });
+        unsubs.push(uUpgrade);
+
         const { RemoteAudioPlayer } = await import("../audio/RemoteAudioPlayer");
         const player = new RemoteAudioPlayer();
         audioPlayerRef.current = player;

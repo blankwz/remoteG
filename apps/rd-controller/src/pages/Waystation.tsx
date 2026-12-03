@@ -2,21 +2,23 @@
  * 《中间站》（Waystation）页面：
  *
  * 与「方案实验室」完全分离的日常极简房间化远控入口：
- * 1. 输入服务器地址（Cloudflare Workers 免费域名或自建 IP）、端口、房间号即可入房；
- * 2. 默认取本机计算机名，可随时自定义昵称，入房后自动呈「上线」状态（切标签页/进桌面会话不断线）；
- * 3. 自动采集本机所有连接方式（LAN / rd-iroh / rd-p2p / 自建中转 9 位 ID / EasyTier），
- *    统一转换为易复制的 9 位数字短码展示在个人名片下；
- * 4. 双击房间内任意在线成员 → 零输入并发真测速、最快通道优先、失败自动无缝切换直达完整桌面；
- * 5. 支持输入任意 9 位数字短码手动切换指定通道；
- * 6. 搭建者/用户可随时关闭《中间站》功能，零后台开销、不影响原有设备页与实验室，并可在设置页随时重新开启。
+ * 1. 专属「部署中间站」弹窗（自动部署 + 历史日志查看/删除 + 手动命令双 Tab）；
+ * 2. `*.workers.dev` 域名温和提醒绑定自有二级域名，并提供「自动使用系统代理」开关；
+ * 3. 入房自动聚合全部连接方式并转为 9 位短码，切页/进桌面会话不断线；
+ * 4. 紧凑型「9 位短码直连」并排收纳在标题栏/操作条右侧；
+ * 5. 「房间成员」默认极简展示（昵称 + 状态 + 极速连接），点击「展开」才显示全部通道短码细节。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordConnect } from "../api/devices";
 import {
+  appendWaystationDeployLog,
+  clearWaystationDeployLogs,
+  deleteWaystationDeployLog,
   formatCode9,
   getWaystationRuntime,
   leaveWaystationRoom,
   loadWaystationConfig,
+  loadWaystationDeployLogs,
   loadWaystationEnabled,
   parsePortOrNull,
   saveWaystationConfig,
@@ -25,15 +27,23 @@ import {
   subscribeWaystationRuntime,
   syncWaystationRoom,
   waystationAutoConnect,
+  waystationDeployCf,
   waystationLocalProfile,
   waystationResolveCode,
   type WaystationAttemptDto,
+  type WaystationDeployLogRecord,
   type WaystationMemberDto,
   type WaystationPublishedEndpoint,
   type WaystationRuntimeState,
   type WaystationSavedConfig,
 } from "../api/waystation";
+import { Switch } from "../ui/Switch";
 import styles from "./Waystation.module.css";
+
+const MANUAL_DEPLOY_COMMANDS = `cd workers/rd-waystation
+npm install
+npx wrangler login
+npx wrangler deploy`;
 
 export function Waystation() {
   const [enabled, setEnabled] = useState<boolean>(loadWaystationEnabled);
@@ -46,6 +56,17 @@ export function Waystation() {
   const [notice, setNotice] = useState<{ kind: "info" | "ok" | "err"; text: string } | null>(null);
   const [lastAttempts, setLastAttempts] = useState<WaystationAttemptDto[]>([]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [expandedPeers, setExpandedPeers] = useState<Record<string, boolean>>({});
+
+  // 部署中间站弹窗（自动 / 手动 双 Tab + 持久化日志）
+  const [deployOpen, setDeployOpen] = useState<boolean>(false);
+  const [deployTab, setDeployTab] = useState<"auto" | "manual">("auto");
+  const [deployBusy, setDeployBusy] = useState<boolean>(false);
+  const [deployNeedLogin, setDeployNeedLogin] = useState<boolean>(false);
+  const [deployLogs, setDeployLogs] = useState<WaystationDeployLogRecord[]>(
+    loadWaystationDeployLogs,
+  );
+
   const cfgRef = useRef(cfg);
   cfgRef.current = cfg;
 
@@ -136,6 +157,52 @@ export function Waystation() {
     window.setTimeout(() => setCopiedCode((cur) => (cur === code9 ? null : cur)), 1800);
   }, []);
 
+  const handleAutoDeploy = useCallback(
+    async (action: "deploy" | "login") => {
+      if (deployBusy) return;
+      setDeployBusy(true);
+      setNotice({
+        kind: "info",
+        text:
+          action === "login"
+            ? "正在拉起 Cloudflare 登录授权，请在浏览器中确认…"
+            : "正在本地执行 Cloudflare Workers 自动部署，请稍候…",
+      });
+      try {
+        const res = await waystationDeployCf({
+          action,
+          useSystemProxy: cfg.useSystemProxy,
+        });
+        setDeployNeedLogin(res.needLogin);
+        setDeployLogs(appendWaystationDeployLog(res));
+        if (res.deployedUrl) {
+          const hostOnly = res.deployedUrl.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+          updateCfg({ serverHost: hostOnly, serverPort: "443" });
+        }
+        setNotice({
+          kind: res.ok ? "ok" : "err",
+          text: res.summary,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setDeployLogs(
+          appendWaystationDeployLog({
+            ok: false,
+            deployedUrl: null,
+            needLogin: false,
+            workerDir: "",
+            log: msg,
+            summary: msg,
+          }),
+        );
+        setNotice({ kind: "err", text: msg });
+      } finally {
+        setDeployBusy(false);
+      }
+    },
+    [cfg.useSystemProxy, deployBusy, updateCfg],
+  );
+
   const connectMember = useCallback(
     async (
       member: WaystationMemberDto,
@@ -148,7 +215,7 @@ export function Waystation() {
         kind: "info",
         text: opts?.forcedScheme
           ? `正在按指定通道连接「${member.nickname}」…`
-          : `正在并发测速并连接「${member.nickname}」（最快优先，失败自动切换）…`,
+          : `正在极速连接「${member.nickname}」（先出画面，后台自动测速热升级）…`,
       });
       try {
         const outcome = await waystationAutoConnect({
@@ -200,6 +267,7 @@ export function Waystation() {
           code9: digits,
           token: cfg.token,
           roomSecret: cfg.roomSecret,
+          useSystemProxy: cfg.useSystemProxy,
         });
         const ep: WaystationPublishedEndpoint = {
           scheme: entry.scheme,
@@ -232,14 +300,40 @@ export function Waystation() {
         setConnectingPeer(null);
       }
     },
-    [cfg.roomSecret, cfg.serverHost, cfg.serverPort, cfg.token, manualCode],
+    [cfg.roomSecret, cfg.serverHost, cfg.serverPort, cfg.token, cfg.useSystemProxy, manualCode],
   );
+
+  const toggleMemberExpand = useCallback((peerId: string) => {
+    setExpandedPeers((prev) => ({ ...prev, [peerId]: !prev[peerId] }));
+  }, []);
 
   const { joined, snapshot } = runtime;
   const selfMember = snapshot?.members.find((m) => m.peerId === snapshot.selfPeerId) ?? null;
   const otherMembers = (snapshot?.members ?? [])
     .filter((m) => m.peerId !== snapshot?.selfPeerId)
     .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenMs - a.lastSeenMs);
+
+  const isWorkersDevHost = cfg.serverHost.toLowerCase().includes(".workers.dev");
+
+  const compactCodeForm = (
+    <form className={styles.manualBar} onSubmit={handleManualCodeConnect}>
+      <input
+        aria-label="输入 9 位数字短码"
+        className={`${styles.input} ${styles.inputMono} ${styles.manualInput}`}
+        value={manualCode}
+        onChange={(e) => setManualCode(e.currentTarget.value)}
+        placeholder="9 位短码手动切通道"
+        spellCheck={false}
+      />
+      <button
+        type="submit"
+        className={`${styles.secondaryBtn} ${styles.compactBtn}`}
+        disabled={Boolean(connectingPeer) || manualCode.replace(/\D/g, "").length !== 9}
+      >
+        {connectingPeer === "manual-code" ? "连接中…" : "按短码直连"}
+      </button>
+    </form>
+  );
 
   if (!enabled) {
     return (
@@ -274,10 +368,25 @@ export function Waystation() {
             </span>
           </div>
           <p className={styles.subtitle}>
-            你的专属远程房间 · 自动聚合多通道 9 位短码 · 双击好友零输入极速直连（支持 Cloudflare 免费零 VPS 部署）
+            你的专属远程房间 · 自动聚合多通道 9 位短码 · 双击好友零输入极速直连
           </p>
         </div>
         <div className={styles.headerActions}>
+          <div className={styles.proxyToggle} title="开启后自动读取 Windows 系统代理访问公网中间站（局域网地址自动免代理）">
+            <span>系统代理</span>
+            <Switch
+              checked={cfg.useSystemProxy}
+              onChange={(next) => updateCfg({ useSystemProxy: next })}
+              label="自动使用系统代理"
+            />
+          </div>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setDeployOpen(true)}
+          >
+            部署中间站
+          </button>
           {joined && (
             <>
               <button
@@ -307,7 +416,7 @@ export function Waystation() {
             onClick={handleToggleEnabled}
             title="可随时关闭中间站功能，不影响原有远控功能"
           >
-            停用中间站
+            停用
           </button>
         </div>
       </header>
@@ -331,10 +440,13 @@ export function Waystation() {
       {!joined && (
         <section className={styles.card} aria-label="进入中间站房间">
           <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>进入我的房间</h2>
-            <span className={styles.hint}>
-              支持 Cloudflare Workers 免费域名（端口 443）或自建 IP:端口
-            </span>
+            <div>
+              <h2 className={styles.cardTitle}>进入我的房间</h2>
+              <span className={styles.hint}>
+                支持 Cloudflare 免费域名（端口 443）或自建 IP:端口
+              </span>
+            </div>
+            {compactCodeForm}
           </div>
           <form onSubmit={handleJoin}>
             <div className={styles.formGrid}>
@@ -344,7 +456,7 @@ export function Waystation() {
                   className={`${styles.input} ${styles.inputMono}`}
                   value={cfg.serverHost}
                   onChange={(e) => updateCfg({ serverHost: e.currentTarget.value })}
-                  placeholder="rd-waystation.xxx.workers.dev 或 192.168.1.10"
+                  placeholder="ws.你的域名.com 或 rd-waystation.xxx.workers.dev"
                   spellCheck={false}
                 />
               </label>
@@ -379,15 +491,23 @@ export function Waystation() {
               </label>
             </div>
 
-            <div className={styles.rowActions} style={{ marginTop: 12 }}>
-              <button type="submit" className={styles.primaryBtn} disabled={busy}>
-                {busy ? "正在采集通道并入房…" : "进入房间并自动上线"}
-              </button>
+            {isWorkersDevHost && (
+              <div className={styles.warnBanner} style={{ marginTop: 10 }}>
+                提示：你当前使用的是 <code>*.workers.dev</code> 域名，在国内无代理环境可能连接超时。建议开启上方「系统代理」，或在 Cloudflare Workers 绑定自己的二级域名（如 <code>ws.你的域名.com</code>）实现免代理直连。
+              </div>
+            )}
+
+            <div className={styles.joinFooterBar}>
+              <div className={styles.rowActions}>
+                <button type="submit" className={styles.primaryBtn} disabled={busy}>
+                  {busy ? "正在采集通道并入房…" : "进入房间并自动上线"}
+                </button>
+              </div>
             </div>
           </form>
 
           <details className={styles.details}>
-            <summary>可选安全项（服务端访问令牌 / 房间口令）与 Cloudflare 免费部署指南</summary>
+            <summary>可选安全项（服务端访问令牌 / 房间口令）</summary>
             <div className={styles.formGrid} style={{ marginTop: 10 }}>
               <label className={styles.field}>
                 <span className={styles.label}>服务端访问令牌（可选）</span>
@@ -411,13 +531,6 @@ export function Waystation() {
                 />
               </label>
             </div>
-            <pre className={styles.pre}>
-{`# 0 元零 VPS：3 步部署到 Cloudflare Workers 免费版（SQLite Durable Objects）
-cd workers/rd-waystation
-npm install
-npx wrangler login && npx wrangler deploy
-# 部署完成后将输出的 https://rd-waystation.<你的子域>.workers.dev 填入上方即可`}
-            </pre>
           </details>
         </section>
       )}
@@ -451,7 +564,7 @@ npx wrangler login && npx wrangler deploy
               </button>
             </div>
             <span className={styles.hint}>
-              以下 9 位短码已自动同步至房间，点击任意短码即可复制给好友手动切换通道
+              点击下方任意 9 位短码即可复制给好友手动切换通道
             </span>
           </div>
 
@@ -479,16 +592,19 @@ npx wrangler login && npx wrangler deploy
         </section>
       )}
 
-      {/* 3. 房间在线成员（双击零输入自动极速连接） */}
+      {/* 3. 房间在线成员（默认极简，只留「极速连接」，点击「展开」显示全部通道短码） */}
       {joined && (
         <section className={styles.card} aria-label="房间成员列表">
           <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>
-              房间成员（{otherMembers.filter((m) => m.online).length} 在线 / {otherMembers.length} 总计）
-            </h2>
-            <span className={styles.hint}>
-              双击任意在线成员卡片，无需输入任何信息，并发测速并连接最快通道（失败自动切换）
-            </span>
+            <div>
+              <h2 className={styles.cardTitle}>
+                房间成员（{otherMembers.filter((m) => m.online).length} 在线 / {otherMembers.length} 总计）
+              </h2>
+              <span className={styles.hint}>
+                双击卡片或点「极速连接」自动走最快通道（失败自动切换）
+              </span>
+            </div>
+            {compactCodeForm}
           </div>
 
           {otherMembers.length === 0 ? (
@@ -499,6 +615,7 @@ npx wrangler login && npx wrangler deploy
             <div className={styles.membersGrid}>
               {otherMembers.map((member) => {
                 const isConnecting = connectingPeer === member.peerId;
+                const isExpanded = Boolean(expandedPeers[member.peerId]);
                 return (
                   <article
                     key={member.peerId}
@@ -526,94 +643,258 @@ npx wrangler login && npx wrangler deploy
                       </span>
                     </div>
 
-                    <div className={styles.codeList}>
-                      {member.endpoints.map((ep) => (
-                        <button
-                          key={`${member.peerId}-${ep.scheme}-${ep.shortCode9}`}
-                          type="button"
-                          className={styles.codeChip}
-                          disabled={!member.online || Boolean(connectingPeer)}
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            void connectMember(member, {
-                              forcedScheme: ep.scheme,
-                              forcedCode9: ep.shortCode9,
-                            });
-                          }}
-                          title={`手动指定走「${ep.label}」连接（短码 ${formatCode9(ep.shortCode9)}）`}
-                        >
-                          <span className={styles.codeScheme}>{ep.label}</span>
-                          <span className={styles.codeDigits}>{formatCode9(ep.shortCode9)}</span>
-                        </button>
-                      ))}
-                    </div>
+                    {isExpanded && (
+                      <div className={styles.codeList}>
+                        {member.endpoints.length === 0 ? (
+                          <span className={styles.hint}>暂无可用通道</span>
+                        ) : (
+                          member.endpoints.map((ep) => (
+                            <button
+                              key={`${member.peerId}-${ep.scheme}-${ep.shortCode9}`}
+                              type="button"
+                              className={styles.codeChip}
+                              disabled={!member.online || Boolean(connectingPeer)}
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                void connectMember(member, {
+                                  forcedScheme: ep.scheme,
+                                  forcedCode9: ep.shortCode9,
+                                });
+                              }}
+                              title={`手动指定走「${ep.label}」连接（短码 ${formatCode9(ep.shortCode9)}）`}
+                            >
+                              <span className={styles.codeScheme}>{ep.label}</span>
+                              <span className={styles.codeDigits}>
+                                {formatCode9(ep.shortCode9)}
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
 
                     <div className={styles.memberFooter}>
                       <span className={styles.hint}>
-                        {member.online ? "双击卡片自动选最快通道" : "等待对方上线"}
+                        {member.online
+                          ? `${member.endpoints.length} 条通道就绪`
+                          : "等待对方上线"}
                       </span>
-                      <button
-                        type="button"
-                        className={styles.primaryBtn}
-                        disabled={!member.online || Boolean(connectingPeer)}
-                        onClick={() => void connectMember(member)}
-                      >
-                        {isConnecting ? "正在自动连接…" : "极速连接"}
-                      </button>
+                      <div className={styles.memberActions}>
+                        <button
+                          type="button"
+                          className={styles.expandBtn}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            toggleMemberExpand(member.peerId);
+                          }}
+                        >
+                          {isExpanded ? "收起" : "展开"}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.primaryBtn}
+                          disabled={!member.online || Boolean(connectingPeer)}
+                          onClick={() => void connectMember(member)}
+                        >
+                          {isConnecting ? "连接中…" : "极速连接"}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
               })}
             </div>
           )}
+
+          {lastAttempts.length > 0 && (
+            <div className={styles.codeList} aria-label="最近连接尝试记录">
+              {lastAttempts.map((a, idx) => (
+                <span
+                  key={`${a.scheme}-${idx}`}
+                  className={styles.statusPill}
+                  style={{
+                    borderColor: a.ok ? "rgb(70 209 126 / 45%)" : "rgb(239 111 111 / 40%)",
+                    color: a.ok ? "var(--rd-ok)" : "var(--rd-err)",
+                  }}
+                >
+                  {a.label}
+                  {a.probeRttMs !== null ? ` (${a.probeRttMs.toFixed(1)}ms)` : ""} ·{" "}
+                  {a.ok ? "成功" : "已切换"}
+                </span>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
-      {/* 4. 9 位数字短码手动切换通道 */}
-      <section className={styles.card} aria-label="9 位短码手动切换通道">
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>9 位短码手动切换通道</h2>
-          <span className={styles.hint}>
-            粘贴对方分享的任意 9 位数字短码，绕过自动选路、精准走指定通道连接
-          </span>
-        </div>
-        <form className={styles.manualBar} onSubmit={handleManualCodeConnect}>
-          <input
-            aria-label="输入 9 位数字短码"
-            className={`${styles.input} ${styles.inputMono} ${styles.manualInput}`}
-            value={manualCode}
-            onChange={(e) => setManualCode(e.currentTarget.value)}
-            placeholder="输入 9 位短码，如 829 301 456"
-            spellCheck={false}
-          />
-          <button
-            type="submit"
-            className={styles.primaryBtn}
-            disabled={Boolean(connectingPeer) || manualCode.replace(/\D/g, "").length !== 9}
-          >
-            {connectingPeer === "manual-code" ? "正在连接…" : "按短码直连"}
-          </button>
-        </form>
-
-        {lastAttempts.length > 0 && (
-          <div className={styles.codeList} aria-label="最近连接尝试记录">
-            {lastAttempts.map((a, idx) => (
-              <span
-                key={`${a.scheme}-${idx}`}
-                className={styles.statusPill}
-                style={{
-                  borderColor: a.ok ? "rgb(70 209 126 / 45%)" : "rgb(239 111 111 / 40%)",
-                  color: a.ok ? "var(--rd-ok)" : "var(--rd-err)",
-                }}
+      {/* 4. 专属「部署中间站」弹窗（自动 / 手动 双 Tab + 持久化日志查看与删除） */}
+      {deployOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="部署中间站向导"
+          onClick={() => setDeployOpen(false)}
+        >
+          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h2 className={styles.cardTitle}>部署你的免费 Cloudflare 中间站</h2>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setDeployOpen(false)}
               >
-                {a.label}
-                {a.probeRttMs !== null ? ` (${a.probeRttMs.toFixed(1)}ms)` : ""} ·{" "}
-                {a.ok ? "成功" : "已切换"}
-              </span>
-            ))}
+                关闭
+              </button>
+            </div>
+
+            <div className={styles.warnBanner}>
+              提醒：部署生成的默认 <code>*.workers.dev</code> 域名在国内无代理环境容易超时，强烈建议在 Cloudflare Dashboard → Workers → Domains &amp; Routes 绑定自己的二级域名（如 <code>ws.你的域名.com</code>），即可免代理稳定直连。
+            </div>
+
+            <div className={styles.tabBar} role="tablist" aria-label="部署方式">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={deployTab === "auto"}
+                className={
+                  deployTab === "auto"
+                    ? `${styles.tabBtn} ${styles.tabBtnActive}`
+                    : styles.tabBtn
+                }
+                onClick={() => setDeployTab("auto")}
+              >
+                自动部署（本地终端执行）
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={deployTab === "manual"}
+                className={
+                  deployTab === "manual"
+                    ? `${styles.tabBtn} ${styles.tabBtnActive}`
+                    : styles.tabBtn
+                }
+                onClick={() => setDeployTab("manual")}
+              >
+                手动部署（自敲命令）
+              </button>
+            </div>
+
+            {deployTab === "auto" ? (
+              <>
+                <p className={styles.subtitle}>
+                  自动在本地定位 <code>workers/rd-waystation</code> 并执行依赖安装与{" "}
+                  <code>wrangler deploy</code>，自动识别返回的 Workers 地址回填并保存完整日志。
+                </p>
+                <div className={styles.rowActions}>
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    disabled={deployBusy}
+                    onClick={() => void handleAutoDeploy("deploy")}
+                  >
+                    {deployBusy ? "正在执行自动部署…" : "一键自动部署"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    disabled={deployBusy}
+                    onClick={() => void handleAutoDeploy("login")}
+                  >
+                    {deployNeedLogin ? "去登录 Cloudflare（需授权）" : "登录 Cloudflare"}
+                  </button>
+                  {deployLogs.length > 0 && (
+                    <button
+                      type="button"
+                      className={styles.dangerBtn}
+                      onClick={() => setDeployLogs(clearWaystationDeployLogs())}
+                    >
+                      清空全部日志
+                    </button>
+                  )}
+                </div>
+
+                <div className={styles.logList}>
+                  {deployLogs.length === 0 ? (
+                    <span className={styles.hint}>暂无部署日志，点击「一键自动部署」开始。</span>
+                  ) : (
+                    deployLogs.map((item) => (
+                      <div key={item.id} className={styles.logItem}>
+                        <div className={styles.logItemHead}>
+                          <span
+                            style={{
+                              color: item.ok ? "var(--rd-ok)" : "var(--rd-err)",
+                              fontWeight: 600,
+                              fontSize: "var(--rd-fs-dim)",
+                            }}
+                          >
+                            {item.ok ? "部署成功" : "执行失败"} ·{" "}
+                            {new Date(item.createdAt).toLocaleString()}
+                          </span>
+                          <div className={styles.memberActions}>
+                            {item.deployedUrl && (
+                              <button
+                                type="button"
+                                className={styles.expandBtn}
+                                onClick={() => {
+                                  const hostOnly = item.deployedUrl!
+                                    .replace(/^https?:\/\//i, "")
+                                    .replace(/\/+$/, "");
+                                  updateCfg({ serverHost: hostOnly, serverPort: "443" });
+                                  setNotice({
+                                    kind: "ok",
+                                    text: `已填入中间站地址：${hostOnly}`,
+                                  });
+                                }}
+                              >
+                                使用此地址
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={styles.expandBtn}
+                              onClick={() =>
+                                setDeployLogs(deleteWaystationDeployLog(item.id))
+                              }
+                            >
+                              删除日志
+                            </button>
+                          </div>
+                        </div>
+                        <span className={styles.hint}>{item.summary}</span>
+                        <pre className={styles.pre}>{item.log}</pre>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className={styles.subtitle}>
+                  如果你更习惯自己控制终端，请在项目根目录依次执行以下 4 条命令（免费版 Cloudflare 账号即可，0 元零 VPS）：
+                </p>
+                <pre className={styles.pre}>{MANUAL_DEPLOY_COMMANDS}</pre>
+                <div className={styles.rowActions}>
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(MANUAL_DEPLOY_COMMANDS).catch(() => undefined);
+                      setNotice({ kind: "ok", text: "已复制手动部署命令" });
+                    }}
+                  >
+                    复制全部命令
+                  </button>
+                </div>
+                <p className={styles.hint}>
+                  部署成功后，将输出的 <code>https://rd-waystation.xxx.workers.dev</code>（或你在 Cloudflare 绑定的自定义二级域名）填入服务器地址即可。
+                </p>
+              </>
+            )}
           </div>
-        )}
-      </section>
+        </div>
+      )}
     </main>
   );
 }

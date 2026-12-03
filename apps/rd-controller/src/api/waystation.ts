@@ -96,10 +96,30 @@ export interface WaystationSavedConfig {
   nickname: string;
   token: string;
   roomSecret: string;
+  useSystemProxy: boolean;
+}
+
+export interface WaystationDeployResultDto {
+  ok: boolean;
+  deployedUrl: string | null;
+  needLogin: boolean;
+  workerDir: string;
+  log: string;
+  summary: string;
+}
+
+export interface WaystationDeployLogRecord {
+  id: string;
+  createdAt: number;
+  ok: boolean;
+  deployedUrl: string | null;
+  summary: string;
+  log: string;
 }
 
 const ENABLED_KEY = "rd.waystation.enabled";
 const CONFIG_KEY = "rd.waystation.config.v1";
+const DEPLOY_LOGS_KEY = "rd.waystation.deployLogs.v1";
 const ENABLED_EVENT = "rd:waystation-enabled-change";
 const HEARTBEAT_MS = 15_000;
 
@@ -145,6 +165,7 @@ const DEFAULT_CONFIG: WaystationSavedConfig = {
   nickname: "",
   token: "",
   roomSecret: "",
+  useSystemProxy: true,
 };
 
 export function loadWaystationConfig(): WaystationSavedConfig {
@@ -200,6 +221,7 @@ export function waystationSync(params: {
   token?: string;
   roomSecret?: string;
   forceRefreshLocal?: boolean;
+  useSystemProxy?: boolean;
 }): Promise<WaystationRoomSnapshotDto> {
   return call("waystation_sync", {
     req: {
@@ -210,6 +232,7 @@ export function waystationSync(params: {
       token: params.token?.trim() || null,
       roomSecret: params.roomSecret?.trim() || null,
       forceRefreshLocal: Boolean(params.forceRefreshLocal),
+      useSystemProxy: params.useSystemProxy ?? true,
     },
   });
 }
@@ -221,6 +244,7 @@ export function waystationLeave(params: {
   token?: string;
   roomSecret?: string;
   sessionSecret?: string;
+  useSystemProxy?: boolean;
 }): Promise<void> {
   return call("waystation_leave", {
     serverHost: params.serverHost.trim(),
@@ -229,6 +253,7 @@ export function waystationLeave(params: {
     token: params.token?.trim() || null,
     roomSecret: params.roomSecret?.trim() || null,
     sessionSecret: params.sessionSecret?.trim() || null,
+    useSystemProxy: params.useSystemProxy ?? true,
   });
 }
 
@@ -238,6 +263,7 @@ export function waystationResolveCode(params: {
   code9: string;
   token?: string;
   roomSecret?: string;
+  useSystemProxy?: boolean;
 }): Promise<WaystationCodeEntryDto> {
   return call("waystation_resolve_code", {
     serverHost: params.serverHost.trim(),
@@ -245,7 +271,70 @@ export function waystationResolveCode(params: {
     code9: params.code9.trim(),
     token: params.token?.trim() || null,
     roomSecret: params.roomSecret?.trim() || null,
+    useSystemProxy: params.useSystemProxy ?? true,
   });
+}
+
+export function waystationDeployCf(params?: {
+  action?: "deploy" | "login";
+  workerDir?: string;
+  useSystemProxy?: boolean;
+}): Promise<WaystationDeployResultDto> {
+  return call("waystation_deploy_cf", {
+    action: params?.action ?? "deploy",
+    workerDir: params?.workerDir?.trim() || null,
+    useSystemProxy: params?.useSystemProxy ?? true,
+  });
+}
+
+export function loadWaystationDeployLogs(): WaystationDeployLogRecord[] {
+  try {
+    const raw = window.localStorage.getItem(DEPLOY_LOGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as WaystationDeployLogRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendWaystationDeployLog(
+  res: WaystationDeployResultDto,
+): WaystationDeployLogRecord[] {
+  const entry: WaystationDeployLogRecord = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: Date.now(),
+    ok: res.ok,
+    deployedUrl: res.deployedUrl,
+    summary: res.summary,
+    log: res.log,
+  };
+  const next = [entry, ...loadWaystationDeployLogs()].slice(0, 20);
+  try {
+    window.localStorage.setItem(DEPLOY_LOGS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota
+  }
+  return next;
+}
+
+export function deleteWaystationDeployLog(id: string): WaystationDeployLogRecord[] {
+  const next = loadWaystationDeployLogs().filter((x) => x.id !== id);
+  try {
+    window.localStorage.setItem(DEPLOY_LOGS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function clearWaystationDeployLogs(): WaystationDeployLogRecord[] {
+  try {
+    window.localStorage.removeItem(DEPLOY_LOGS_KEY);
+  } catch {
+    // ignore
+  }
+  return [];
 }
 
 export function waystationAutoConnect(params: {
@@ -337,6 +426,7 @@ export async function syncWaystationRoom(
     token: cfg.token,
     roomSecret: cfg.roomSecret,
     forceRefreshLocal,
+    useSystemProxy: cfg.useSystemProxy,
   });
   runtimeState = {
     joined: true,
@@ -369,6 +459,7 @@ export async function leaveWaystationRoom(): Promise<void> {
         token: prevCfg.token,
         roomSecret: prevCfg.roomSecret,
         sessionSecret: prevSecret,
+        useSystemProxy: prevCfg.useSystemProxy,
       });
     } catch {
       // ignore network failure on leave

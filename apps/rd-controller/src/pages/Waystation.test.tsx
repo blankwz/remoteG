@@ -117,6 +117,15 @@ describe("Waystation（《中间站》）", () => {
             meta: {},
             updatedAtMs: Date.now(),
           };
+        case "waystation_deploy_cf":
+          return {
+            ok: true,
+            deployedUrl: "https://rd-waystation.auto.workers.dev",
+            needLogin: false,
+            workerDir: "workers/rd-waystation",
+            log: "$ npx wrangler deploy\nhttps://rd-waystation.auto.workers.dev",
+            summary: "部署成功！已自动识别地址：https://rd-waystation.auto.workers.dev",
+          };
         case "waystation_leave":
           return null;
         default:
@@ -130,10 +139,9 @@ describe("Waystation（《中间站》）", () => {
     cleanup();
   });
 
-  it("未入房仅取计算机名，入房后切页重挂不断线并支持双击直达会话", async () => {
+  it("未入房仅取计算机名，入房后成员默认折叠细节、点击展开显示短码，切页不断线且双击直达会话", async () => {
     const view = render(<Waystation />);
 
-    // 默认不触发端点采集，仅读取本机计算机名
     await waitFor(() => {
       expect(screen.getByDisplayValue("DESKTOP-TEST")).toBeTruthy();
       expect(callMock).toHaveBeenCalledWith("waystation_local_profile", {
@@ -143,9 +151,12 @@ describe("Waystation（《中间站》）", () => {
     });
 
     fireEvent.change(
-      screen.getByPlaceholderText("rd-waystation.xxx.workers.dev 或 192.168.1.10"),
+      screen.getByPlaceholderText("ws.你的域名.com 或 rd-waystation.xxx.workers.dev"),
       { target: { value: "rd-waystation.demo.workers.dev" } },
     );
+    // workers.dev 域名显示绑定自定义二级域名提醒
+    expect(screen.getByText(/绑定自己的二级域名/)).toBeTruthy();
+
     fireEvent.change(screen.getByPlaceholderText("例如 my-home 或 8888"), {
       target: { value: "room-888" },
     });
@@ -155,6 +166,13 @@ describe("Waystation（《中间站》）", () => {
       expect(screen.getByText("504 918 273")).toBeTruthy();
       expect(screen.getByText("工作室主机")).toBeTruthy();
     });
+
+    // 房间成员默认隐藏通道细节，只展示极速连接 + 展开按钮
+    expect(screen.queryByText("741 920 384")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开" }));
+    expect(screen.getByText("741 920 384")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.queryByText("741 920 384")).toBeNull();
 
     // 模拟切换页面卸载后再切回：依然保持在线房间状态
     view.unmount();
@@ -178,13 +196,33 @@ describe("Waystation（《中间站》）", () => {
     });
   });
 
-  it("支持手动 9 位短码携带房间口令直连，并支持停用/开启中间站", async () => {
+  it("支持部署弹窗自动/手动双 Tab、自动回填链接与保存/删除日志，以及短码直连与停用开关", async () => {
     render(<Waystation />);
 
-    fireEvent.change(
-      screen.getByPlaceholderText("rd-waystation.xxx.workers.dev 或 192.168.1.10"),
-      { target: { value: "rd-waystation.demo.workers.dev" } },
-    );
+    // 打开部署弹窗
+    fireEvent.click(screen.getByRole("button", { name: "部署中间站" }));
+    expect(screen.getByRole("tab", { name: "自动部署（本地终端执行）" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "手动部署（自敲命令）" })).toBeTruthy();
+
+    // 一键自动部署：自动回填域名并持久化日志，支持手动删除
+    fireEvent.click(screen.getByRole("button", { name: "一键自动部署" }));
+    await waitFor(() => {
+      expect(callMock).toHaveBeenCalledWith(
+        "waystation_deploy_cf",
+        expect.objectContaining({ action: "deploy", useSystemProxy: true }),
+      );
+      expect(screen.getByDisplayValue("rd-waystation.auto.workers.dev")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "删除日志" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "删除日志" }));
+    expect(screen.queryByRole("button", { name: "删除日志" })).toBeNull();
+
+    // 切换手动部署 Tab 并关闭弹窗
+    fireEvent.click(screen.getByRole("tab", { name: "手动部署（自敲命令）" }));
+    expect(screen.getByRole("button", { name: "复制全部命令" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+
+    // 手动短码直连
     fireEvent.change(screen.getByPlaceholderText("首个设口令者自动锁定该房间"), {
       target: { value: "my-secret" },
     });
@@ -196,12 +234,16 @@ describe("Waystation（《中间站》）", () => {
     await waitFor(() => {
       expect(callMock).toHaveBeenCalledWith(
         "waystation_resolve_code",
-        expect.objectContaining({ code9: "829301456", roomSecret: "my-secret" }),
+        expect.objectContaining({
+          code9: "829301456",
+          roomSecret: "my-secret",
+          useSystemProxy: true,
+        }),
       );
       expect(window.location.hash).toBe("#/session/dev-studio");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "停用中间站" }));
+    fireEvent.click(screen.getByRole("button", { name: "停用" }));
     expect(screen.getByText("中间站已关闭")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "开启中间站" }));
     expect(screen.getByText("进入我的房间")).toBeTruthy();

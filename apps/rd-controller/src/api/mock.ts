@@ -643,6 +643,14 @@ export async function mockInvoke<T>(
       ],
     },
     waystation_leave: null,
+    waystation_deploy_cf: {
+      ok: true,
+      deployedUrl: "https://rd-waystation.demo.workers.dev",
+      needLogin: false,
+      workerDir: "workers/rd-waystation",
+      log: "$ npx wrangler deploy\nPublished rd-waystation\n  https://rd-waystation.demo.workers.dev\n",
+      summary: "部署成功！已自动识别地址：https://rd-waystation.demo.workers.dev",
+    },
     waystation_resolve_code: {
       code9: "829301456",
       roomId: "home-room",

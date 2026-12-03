@@ -255,6 +255,7 @@ pub fn run() {
             commands::waystation::waystation_leave,
             commands::waystation::waystation_resolve_code,
             commands::waystation::waystation_auto_connect,
+            commands::waystation::waystation_deploy_cf,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

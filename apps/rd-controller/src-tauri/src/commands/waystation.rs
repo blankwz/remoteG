@@ -119,11 +119,118 @@ pub fn normalize_server_base_url(host: &str, port: Option<u16>) -> Result<String
     }
 }
 
-fn http_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+/// 读取 Windows 系统代理（注册表 `Internet Settings\ProxyEnable` + `ProxyServer`）。
+/// `reqwest` 在 `default-features = false` 下不会自动读取 Windows 注册表代理，
+/// 导致用户开启 Clash/v2ray 系统代理时访问 `*.workers.dev` 超时。
+#[cfg(windows)]
+fn detect_windows_system_proxy() -> Option<String> {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
+        .ok()?;
+    let enabled: u32 = key.get_value("ProxyEnable").ok()?;
+    if enabled == 0 {
+        return None;
+    }
+    let raw: String = key.get_value("ProxyServer").ok()?;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    // 兼容两种格式：`127.0.0.1:7897` 或 `http=127.0.0.1:7897;https=127.0.0.1:7897`
+    let picked = if raw.contains('=') {
+        raw.split(';')
+            .find_map(|part| {
+                let (k, v) = part.split_once('=')?;
+                if k.trim().eq_ignore_ascii_case("https") {
+                    Some(v.trim())
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                raw.split(';').find_map(|part| {
+                    let (k, v) = part.split_once('=')?;
+                    if k.trim().eq_ignore_ascii_case("http") {
+                        Some(v.trim())
+                    } else {
+                        None
+                    }
+                })
+            })?
+    } else {
+        raw
+    };
+    if picked.contains("://") {
+        Some(picked.to_string())
+    } else {
+        Some(format!("http://{picked}"))
+    }
+}
+
+fn is_local_or_private_url(base_url: &str) -> bool {
+    let after_scheme = base_url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(base_url);
+    let host_port = after_scheme.split('/').next().unwrap_or("");
+    let host = if let Some(stripped) = host_port.strip_prefix('[') {
+        stripped.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        Ok(std::net::IpAddr::V6(v6)) => v6.is_loopback(),
+        Err(_) => false,
+    }
+}
+
+fn http_client_for(base_url: &str, use_system_proxy: bool) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(12));
+    if !use_system_proxy || is_local_or_private_url(base_url) {
+        builder = builder.no_proxy();
+    } else {
+        #[cfg(windows)]
+        {
+            if let Some(proxy_url) = detect_windows_system_proxy() {
+                if let Ok(proxy) = reqwest::Proxy::all(&proxy_url) {
+                    builder = builder.proxy(proxy);
+                }
+            }
+        }
+    }
+    builder
         .build()
         .map_err(|e| format!("初始化 HTTP 客户端失败: {e}"))
+}
+
+fn format_http_err(base_url: &str, e: &reqwest::Error) -> String {
+    use std::error::Error as _;
+    let mut detail = String::new();
+    let mut src = e.source();
+    while let Some(cause) = src {
+        if !detail.is_empty() {
+            detail.push_str(" -> ");
+        }
+        detail.push_str(&cause.to_string());
+        src = cause.source();
+    }
+    if detail.is_empty() {
+        detail = e.to_string();
+    }
+    let hint = if base_url.contains(".workers.dev") && (e.is_timeout() || e.is_connect()) {
+        "（提示：*.workers.dev 在国内直连常超时，请开启系统代理或在 Cloudflare Workers 绑定自定义域名）"
+    } else {
+        ""
+    };
+    format!("无法连接中间站 ({base_url}): {detail}{hint}")
 }
 
 // ---------------------------------------------------------------------------
@@ -191,6 +298,12 @@ pub struct WaystationSyncReqDto {
     pub room_secret: Option<String>,
     #[serde(default)]
     pub force_refresh_local: bool,
+    #[serde(default = "default_true")]
+    pub use_system_proxy: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -524,7 +637,7 @@ pub async fn waystation_sync(
     });
 
     let url = format!("{base_url}/api/rooms/{}/sync", url_encode_segment(&room_id));
-    let client = http_client()?;
+    let client = http_client_for(&base_url, req.use_system_proxy)?;
     let mut rb = client
         .post(&url)
         .header("Content-Type", "application/json")
@@ -536,7 +649,7 @@ pub async fn waystation_sync(
     let resp = rb
         .send()
         .await
-        .map_err(|e| format!("无法连接中间站 ({base_url}): {e}"))?;
+        .map_err(|e| format_http_err(&base_url, &e))?;
     let status = resp.status();
     let text = resp
         .text()
@@ -587,6 +700,7 @@ pub async fn waystation_leave(
     token: Option<String>,
     room_secret: Option<String>,
     session_secret: Option<String>,
+    use_system_proxy: Option<bool>,
     app: AppHandle,
     state: State<'_, ConnManager>,
 ) -> Result<(), String> {
@@ -596,7 +710,7 @@ pub async fn waystation_leave(
         "{base_url}/api/rooms/{}/leave",
         url_encode_segment(room_id.trim())
     );
-    let client = http_client()?;
+    let client = http_client_for(&base_url, use_system_proxy.unwrap_or(true))?;
     let mut rb = client
         .post(&url)
         .header("Content-Type", "application/json")
@@ -623,6 +737,7 @@ pub async fn waystation_resolve_code(
     code9: String,
     token: Option<String>,
     room_secret: Option<String>,
+    use_system_proxy: Option<bool>,
 ) -> Result<WaystationCodeEntryDto, String> {
     let digits: String = code9.chars().filter(|c| c.is_ascii_digit()).collect();
     if digits.len() != 9 {
@@ -630,7 +745,7 @@ pub async fn waystation_resolve_code(
     }
     let base_url = normalize_server_base_url(&server_host, server_port)?;
     let url = format!("{base_url}/api/codes/{digits}");
-    let client = http_client()?;
+    let client = http_client_for(&base_url, use_system_proxy.unwrap_or(true))?;
     let mut rb = client.get(&url);
     if let Some(tok) = token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         rb = rb.header("X-Waystation-Token", tok);
@@ -645,7 +760,7 @@ pub async fn waystation_resolve_code(
     let resp = rb
         .send()
         .await
-        .map_err(|e| format!("查询 9 位短码失败: {e}"))?;
+        .map_err(|e| format_http_err(&base_url, &e))?;
     let status = resp.status();
     let text = resp
         .text()
@@ -751,74 +866,274 @@ async fn probe_endpoint_real(
     }
 }
 
-/// 双击成员自动极速连接：并发真测速排序，实测最快优先，不可达自动跳过/沉底，失败自动顺次切换。
+/// 后台热升级冷却记录（每设备 30 秒冷却，防止两条相近路径乒乓反复切换）。
+static UPGRADE_COOLDOWN: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+const UPGRADE_COOLDOWN_SECS: u64 = 30;
+const STAGGER_WAN_DELAY_MS: u64 = 250;
+
+fn upgrade_cooldown() -> &'static Mutex<HashMap<String, Instant>> {
+    UPGRADE_COOLDOWN.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 统一单通道连接执行器（供 Phase 1 错峰赛马与 Phase 2 后台先建后断热升级共用）。
+async fn connect_single_endpoint(
+    ep: &WaystationPublishedEndpoint,
+    nickname: &str,
+    pair_code: Option<String>,
+    app: AppHandle,
+) -> Result<(Option<DeviceDto>, String), String> {
+    use tauri::Manager as _;
+    let state = app.state::<ConnManager>();
+    match ep.scheme.as_str() {
+        "lan" => {
+            let res = lab_connect_direct_or_mesh(
+                ep.target.clone(),
+                None,
+                pair_code,
+                Some(nickname.to_string()),
+                app.clone(),
+                state,
+            )
+            .await;
+            match res {
+                Ok(out) if out.ok => Ok((out.device, out.detail)),
+                Ok(out) => Err(out.detail),
+                Err(e) => Err(e),
+            }
+        }
+        "easytier" => {
+            let first = lab_connect_direct_or_mesh(
+                ep.target.clone(),
+                None,
+                pair_code.clone(),
+                Some(nickname.to_string()),
+                app.clone(),
+                state.clone(),
+            )
+            .await;
+            match first {
+                Ok(out) if out.ok => Ok((out.device, out.detail)),
+                first_err => {
+                    if let Some(invite) = ep
+                        .meta
+                        .get("inviteCode")
+                        .map(|s| s.trim())
+                        .filter(|s| !s.is_empty())
+                    {
+                        if let Ok(joined) = easytier_join_invite(invite.to_string()).await {
+                            if joined.ok {
+                                tokio::time::sleep(Duration::from_millis(1500)).await;
+                                let retry = lab_connect_direct_or_mesh(
+                                    ep.target.clone(),
+                                    None,
+                                    pair_code,
+                                    Some(nickname.to_string()),
+                                    app.clone(),
+                                    state,
+                                )
+                                .await;
+                                match retry {
+                                    Ok(out) if out.ok => Ok((out.device, out.detail)),
+                                    Ok(out) => Err(out.detail),
+                                    Err(e) => Err(e),
+                                }
+                            } else {
+                                Err(joined.hint)
+                            }
+                        } else {
+                            match first_err {
+                                Ok(out) => Err(out.detail),
+                                Err(e) => Err(e),
+                            }
+                        }
+                    } else {
+                        match first_err {
+                            Ok(out) => Err(out.detail),
+                            Err(e) => Err(e),
+                        }
+                    }
+                }
+            }
+        }
+        "iroh" => {
+            let res = lab_iroh_connect_ticket(ep.target.clone(), pair_code, app.clone(), state).await;
+            match res {
+                Ok(out) if out.ok => Ok((out.device, out.detail)),
+                Ok(out) => Err(out.detail),
+                Err(e) => Err(e),
+            }
+        }
+        "relay" => {
+            let relay_addr = ep.meta.get("relayAddr").cloned().unwrap_or_default();
+            if relay_addr.is_empty() {
+                Err("缺少自建中转服务器地址".into())
+            } else {
+                let res = connect_by_relay_id(
+                    relay_addr,
+                    ep.target.clone(),
+                    pair_code,
+                    Some(nickname.to_string()),
+                    app.clone(),
+                    state,
+                )
+                .await;
+                match res {
+                    Ok(out) if out.ok => Ok((out.device, out.detail)),
+                    Ok(out) => Err(out.detail),
+                    Err(e) => Err(e),
+                }
+            }
+        }
+        "p2p" => {
+            let res =
+                lab_p2p_connect_token(ep.target.clone(), pair_code, None, app.clone(), state).await;
+            match res {
+                Ok(out) if out.ok => Ok((out.device, out.detail)),
+                Ok(out) => Err(out.detail),
+                Err(e) => Err(e),
+            }
+        }
+        other => Err(format!("暂不支持的通道类型: {other}")),
+    }
+}
+
+/// Phase 2：首帧出画面后，后台静默测速并在满足迟滞阈值时执行先建后断（Make-Before-Break）热升级。
+fn spawn_background_hot_upgrade(
+    app: AppHandle,
+    device_id: String,
+    nickname: String,
+    pair_code: Option<String>,
+    current_scheme: String,
+    current_label: String,
+    other_candidates: Vec<WaystationPublishedEndpoint>,
+) {
+    if other_candidates.is_empty() {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        use tauri::{Emitter as _, Manager as _};
+
+        // 先让首帧流畅渲染 1.2s，避免抢占首帧带宽/CPU
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+
+        let (current_rtt_ms, identity) = {
+            let mgr = app.state::<ConnManager>();
+            let active = mgr
+                .list_active_devices()
+                .into_iter()
+                .find(|(id, _)| id == &device_id)
+                .map(|(_, c)| c);
+            let Some(conn) = active else {
+                return;
+            };
+            let rtt = conn.conn_rtt_ms().max(1) as f64;
+            (rtt, std::sync::Arc::clone(mgr.identity()))
+        };
+
+        // 30 秒冷却期检查
+        if let Ok(guard) = upgrade_cooldown().lock() {
+            if let Some(last) = guard.get(&device_id) {
+                if last.elapsed() < Duration::from_secs(UPGRADE_COOLDOWN_SECS) {
+                    return;
+                }
+            }
+        }
+
+        // 并发对剩余候选通道执行真实轻量测速
+        let mut join_set = tokio::task::JoinSet::new();
+        for ep in other_candidates {
+            let id_clone = std::sync::Arc::clone(&identity);
+            join_set.spawn(async move {
+                let verdict = probe_endpoint_real(ep.clone(), id_clone).await;
+                (ep, verdict)
+            });
+        }
+
+        let mut best: Option<(WaystationPublishedEndpoint, f64)> = None;
+        while let Some(Ok((ep, verdict))) = join_set.join_next().await {
+            if verdict.tier != 1 {
+                continue;
+            }
+            let Some(cand_rtt) = verdict.rtt_ms else {
+                continue;
+            };
+            // 迟滞防抖规则：
+            // 1) 显著更低延迟（低 >= 15ms 且快 >= 25%）；或
+            // 2) 中继(relay)升级为直连(lan/easytier)且延迟不劣于当前 +5ms
+            let significantly_faster =
+                (current_rtt_ms - cand_rtt) >= 15.0 && cand_rtt <= current_rtt_ms * 0.75;
+            let relay_to_direct = current_scheme == "relay"
+                && matches!(ep.scheme.as_str(), "lan" | "easytier")
+                && cand_rtt <= current_rtt_ms + 5.0;
+
+            if significantly_faster || relay_to_direct {
+                let is_better = match &best {
+                    None => true,
+                    Some((_, prev_rtt)) => cand_rtt < *prev_rtt,
+                };
+                if is_better {
+                    best = Some((ep, cand_rtt));
+                }
+            }
+        }
+
+        let Some((target_ep, target_rtt)) = best else {
+            return;
+        };
+
+        // 再次确认设备仍在线
+        let still_active = {
+            let mgr = app.state::<ConnManager>();
+            mgr.list_active_devices()
+                .into_iter()
+                .any(|(id, _)| id == device_id)
+        };
+        if !still_active {
+            return;
+        }
+
+        tracing::info!(
+            device = %device_id,
+            from = %current_label,
+            to = %target_ep.label,
+            from_rtt_ms = current_rtt_ms,
+            to_rtt_ms = target_rtt,
+            "[WAYSTATION] 后台测速发现更优路径，启动 Make-Before-Break 热升级"
+        );
+
+        if let Ok((Some(_), _)) =
+            connect_single_endpoint(&target_ep, &nickname, pair_code, app.clone()).await
+        {
+            if let Ok(mut guard) = upgrade_cooldown().lock() {
+                guard.insert(device_id.clone(), Instant::now());
+            }
+            let _ = app.emit(
+                "waystation-route-upgraded",
+                serde_json::json!({
+                    "deviceId": device_id,
+                    "fromLabel": current_label,
+                    "toLabel": target_ep.label,
+                    "fromRttMs": (current_rtt_ms * 10.0).round() / 10.0,
+                    "toRttMs": (target_rtt * 10.0).round() / 10.0,
+                }),
+            );
+        }
+    });
+}
+
+/// 双击成员极速连接（错峰赛马首连 + 后台无感热升级）：
+/// - 手动指定 9 位短码/通道：直接走指定通道并锁定，不后台切换；
+/// - 自动模式：0ms 立即起跑 LAN/EasyTier 直连，250ms 错峰并发起跑 Iroh/Relay/P2P，
+///   谁先连通立刻出画面；出画面后后台静默测速，发现显著更低延迟路径自动先建后断热升级。
 #[tauri::command]
 pub async fn waystation_auto_connect(
     req: WaystationConnectReqDto,
     app: AppHandle,
-    state: State<'_, ConnManager>,
+    _state: State<'_, ConnManager>,
 ) -> Result<WaystationConnectOutcomeDto, String> {
     if req.endpoints.is_empty() {
         return Err("对方尚未上报可用连接方式（可能仅作为纯控制端在线）".into());
     }
-
-    // 1) 并发执行所有候选通道的真实轻量探针（总耗时 <= 900ms）
-    let mut join_set = tokio::task::JoinSet::new();
-    let identity = std::sync::Arc::clone(state.identity());
-    for (idx, ep) in req.endpoints.into_iter().enumerate() {
-        let forced_match = req
-            .forced_code9
-            .as_deref()
-            .map(|c| c.replace(' ', "") == ep.short_code9)
-            .unwrap_or(false)
-            || req
-                .forced_scheme
-                .as_deref()
-                .map(|s| s.eq_ignore_ascii_case(&ep.scheme))
-                .unwrap_or(false);
-        let id_clone = std::sync::Arc::clone(&identity);
-        join_set.spawn(async move {
-            let verdict = if forced_match {
-                ProbeVerdict {
-                    tier: 0,
-                    rtt_ms: None,
-                }
-            } else {
-                probe_endpoint_real(ep.clone(), id_clone).await
-            };
-            (idx, ep, verdict)
-        });
-    }
-
-    let mut scored: Vec<(usize, WaystationPublishedEndpoint, ProbeVerdict)> = Vec::new();
-    while let Some(joined) = join_set.join_next().await {
-        if let Ok(item) = joined {
-            scored.push(item);
-        }
-    }
-
-    scored.sort_by(|a, b| {
-        a.2.tier
-            .cmp(&b.2.tier)
-            .then_with(|| {
-                let ra = a.2.rtt_ms.unwrap_or(9999.0);
-                let rb = b.2.rtt_ms.unwrap_or(9999.0);
-                ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .then_with(|| {
-                // 同为 WAN 自协商时，rd-iroh 优先于 rd-p2p
-                let rank = |s: &str| match s {
-                    "lan" => 0,
-                    "easytier" => 1,
-                    "iroh" => 2,
-                    "relay" => 3,
-                    "p2p" => 4,
-                    _ => 5,
-                };
-                rank(&a.1.scheme).cmp(&rank(&b.1.scheme))
-            })
-            .then_with(|| a.0.cmp(&b.0))
-    });
 
     let pair_code = req
         .pair_code
@@ -827,145 +1142,136 @@ pub async fn waystation_auto_connect(
         .filter(|s| !s.is_empty())
         .map(str::to_string);
 
-    let mut attempts: Vec<WaystationAttemptDto> = Vec::new();
+    let is_manual_lock = req.forced_code9.is_some() || req.forced_scheme.is_some();
 
-    // 2) 按最优顺序逐一尝试真实连接，失败自动切换下一通道
-    for (_, ep, verdict) in scored {
-        let attempt_res: Result<(Option<DeviceDto>, String), String> = match ep.scheme.as_str() {
-            "lan" => {
-                let res = lab_connect_direct_or_mesh(
-                    ep.target.clone(),
-                    None,
-                    pair_code.clone(),
-                    Some(req.nickname.clone()),
-                    app.clone(),
-                    state.clone(),
-                )
-                .await;
-                match res {
-                    Ok(out) if out.ok => Ok((out.device, out.detail)),
-                    Ok(out) => Err(out.detail),
-                    Err(e) => Err(e),
+    // 模式 A：手动指定 9 位短码或特定通道 → 严格按指定通道连接，不做后台自动切换
+    if is_manual_lock {
+        let mut ordered = req.endpoints;
+        ordered.sort_by_key(|ep| {
+            let matched = req
+                .forced_code9
+                .as_deref()
+                .map(|c| c.replace(' ', "") == ep.short_code9)
+                .unwrap_or(false)
+                || req
+                    .forced_scheme
+                    .as_deref()
+                    .map(|s| s.eq_ignore_ascii_case(&ep.scheme))
+                    .unwrap_or(false);
+            if matched { 0u8 } else { 1u8 }
+        });
+
+        let mut attempts: Vec<WaystationAttemptDto> = Vec::new();
+        for ep in ordered {
+            let started = Instant::now();
+            match connect_single_endpoint(&ep, &req.nickname, pair_code.clone(), app.clone()).await
+            {
+                Ok((device, detail)) => {
+                    let ms = (started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
+                    attempts.push(WaystationAttemptDto {
+                        scheme: ep.scheme.clone(),
+                        label: ep.label.clone(),
+                        short_code9: ep.short_code9.clone(),
+                        probe_rtt_ms: Some(ms),
+                        ok: true,
+                        detail: detail.clone(),
+                    });
+                    return Ok(WaystationConnectOutcomeDto {
+                        ok: true,
+                        device,
+                        winning_scheme: Some(ep.scheme),
+                        winning_label: Some(ep.label),
+                        detail,
+                        attempts,
+                    });
+                }
+                Err(err) => {
+                    attempts.push(WaystationAttemptDto {
+                        scheme: ep.scheme.clone(),
+                        label: ep.label.clone(),
+                        short_code9: ep.short_code9.clone(),
+                        probe_rtt_ms: None,
+                        ok: false,
+                        detail: err,
+                    });
                 }
             }
-            "easytier" => {
-                // 若直连虚拟 IP 失败且对方上报了 EasyTier 邀请码，自动尝试加入对方虚拟网后再连一次
-                let first = lab_connect_direct_or_mesh(
-                    ep.target.clone(),
-                    None,
-                    pair_code.clone(),
-                    Some(req.nickname.clone()),
-                    app.clone(),
-                    state.clone(),
-                )
-                .await;
-                match first {
-                    Ok(out) if out.ok => Ok((out.device, out.detail)),
-                    first_err => {
-                        if let Some(invite) = ep
-                            .meta
-                            .get("inviteCode")
-                            .map(|s| s.trim())
-                            .filter(|s| !s.is_empty())
-                        {
-                            if let Ok(joined) = easytier_join_invite(invite.to_string()).await {
-                                if joined.ok {
-                                    tokio::time::sleep(Duration::from_millis(1500)).await;
-                                    let retry = lab_connect_direct_or_mesh(
-                                        ep.target.clone(),
-                                        None,
-                                        pair_code.clone(),
-                                        Some(req.nickname.clone()),
-                                        app.clone(),
-                                        state.clone(),
-                                    )
-                                    .await;
-                                    match retry {
-                                        Ok(out) if out.ok => Ok((out.device, out.detail)),
-                                        Ok(out) => Err(out.detail),
-                                        Err(e) => Err(e),
-                                    }
-                                } else {
-                                    Err(joined.hint)
-                                }
-                            } else {
-                                match first_err {
-                                    Ok(out) => Err(out.detail),
-                                    Err(e) => Err(e),
-                                }
-                            }
-                        } else {
-                            match first_err {
-                                Ok(out) => Err(out.detail),
-                                Err(e) => Err(e),
-                            }
-                        }
-                    }
-                }
-            }
-            "iroh" => {
-                let res = lab_iroh_connect_ticket(
-                    ep.target.clone(),
-                    pair_code.clone(),
-                    app.clone(),
-                    state.clone(),
-                )
-                .await;
-                match res {
-                    Ok(out) if out.ok => Ok((out.device, out.detail)),
-                    Ok(out) => Err(out.detail),
-                    Err(e) => Err(e),
-                }
-            }
-            "relay" => {
-                let relay_addr = ep.meta.get("relayAddr").cloned().unwrap_or_default();
-                if relay_addr.is_empty() {
-                    Err("缺少自建中转服务器地址".into())
-                } else {
-                    let res = connect_by_relay_id(
-                        relay_addr,
-                        ep.target.clone(),
-                        pair_code.clone(),
-                        Some(req.nickname.clone()),
-                        app.clone(),
-                        state.clone(),
-                    )
-                    .await;
-                    match res {
-                        Ok(out) if out.ok => Ok((out.device, out.detail)),
-                        Ok(out) => Err(out.detail),
-                        Err(e) => Err(e),
-                    }
-                }
-            }
-            "p2p" => {
-                let res = lab_p2p_connect_token(
-                    ep.target.clone(),
-                    pair_code.clone(),
-                    None,
-                    app.clone(),
-                    state.clone(),
-                )
-                .await;
-                match res {
-                    Ok(out) if out.ok => Ok((out.device, out.detail)),
-                    Ok(out) => Err(out.detail),
-                    Err(e) => Err(e),
-                }
-            }
-            other => Err(format!("暂不支持的通道类型: {other}")),
+        }
+        return Ok(WaystationConnectOutcomeDto {
+            ok: false,
+            device: None,
+            winning_scheme: None,
+            winning_label: None,
+            detail: "指定通道连接失败，请检查对方是否在线或改用自动极速连接".into(),
+            attempts,
+        });
+    }
+
+    // 模式 B：自动极速连接（Staggered Happy Eyeballs 错峰赛马）
+    let all_endpoints = req.endpoints;
+    let has_direct_wave = all_endpoints
+        .iter()
+        .any(|ep| matches!(ep.scheme.as_str(), "lan" | "easytier"));
+
+    let mut race_set = tokio::task::JoinSet::new();
+    for (idx, ep) in all_endpoints.iter().cloned().enumerate() {
+        let is_direct = matches!(ep.scheme.as_str(), "lan" | "easytier");
+        let delay_ms = if is_direct || !has_direct_wave {
+            0
+        } else {
+            STAGGER_WAN_DELAY_MS
         };
+        let nick = req.nickname.clone();
+        let code = pair_code.clone();
+        let app_c = app.clone();
+        race_set.spawn(async move {
+            if delay_ms > 0 {
+                tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+            }
+            let started = Instant::now();
+            let res = connect_single_endpoint(&ep, &nick, code, app_c).await;
+            let elapsed_ms = (started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
+            (idx, ep, elapsed_ms, res)
+        });
+    }
 
-        match attempt_res {
+    let mut attempts: Vec<WaystationAttemptDto> = Vec::new();
+    while let Some(joined) = race_set.join_next().await {
+        let Ok((win_idx, ep, elapsed_ms, res)) = joined else {
+            continue;
+        };
+        match res {
             Ok((device, detail)) => {
+                // 首个连上即立刻胜出，取消其余赛马任务，0 等待出画面
+                race_set.abort_all();
                 attempts.push(WaystationAttemptDto {
                     scheme: ep.scheme.clone(),
                     label: ep.label.clone(),
                     short_code9: ep.short_code9.clone(),
-                    probe_rtt_ms: verdict.rtt_ms,
+                    probe_rtt_ms: Some(elapsed_ms),
                     ok: true,
                     detail: detail.clone(),
                 });
+
+                // 启动后台静默测速 + Make-Before-Break 自动热升级
+                if let Some(ref dev) = device {
+                    let others: Vec<WaystationPublishedEndpoint> = all_endpoints
+                        .into_iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != win_idx)
+                        .map(|(_, e)| e)
+                        .collect();
+                    spawn_background_hot_upgrade(
+                        app.clone(),
+                        dev.id.clone(),
+                        req.nickname.clone(),
+                        pair_code.clone(),
+                        ep.scheme.clone(),
+                        ep.label.clone(),
+                        others,
+                    );
+                }
+
                 return Ok(WaystationConnectOutcomeDto {
                     ok: true,
                     device,
@@ -980,7 +1286,7 @@ pub async fn waystation_auto_connect(
                     scheme: ep.scheme.clone(),
                     label: ep.label.clone(),
                     short_code9: ep.short_code9.clone(),
-                    probe_rtt_ms: verdict.rtt_ms,
+                    probe_rtt_ms: None,
                     ok: false,
                     detail: err,
                 });
@@ -993,10 +1299,214 @@ pub async fn waystation_auto_connect(
         device: None,
         winning_scheme: None,
         winning_label: None,
-        detail: "已自动尝试全部可用通道，均未能连通；可检查对方是否在线或手动切换 9 位短码通道"
+        detail: "已并发尝试全部可用通道，均未能连通；可检查对方是否在线或手动切换 9 位短码通道"
             .into(),
         attempts,
     })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaystationDeployResultDto {
+    pub ok: bool,
+    pub deployed_url: Option<String>,
+    pub need_login: bool,
+    pub worker_dir: String,
+    pub log: String,
+    pub summary: String,
+}
+
+fn locate_worker_dir(custom_dir: Option<&str>) -> Option<std::path::PathBuf> {
+    if let Some(dir) = custom_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = std::path::PathBuf::from(dir);
+        if p.join("wrangler.jsonc").exists() || p.join("wrangler.toml").exists() {
+            return Some(p);
+        }
+    }
+    let mut seeds: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        seeds.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            seeds.push(parent.to_path_buf());
+        }
+    }
+    for seed in seeds {
+        let mut cur = Some(seed.as_path());
+        while let Some(dir) = cur {
+            let candidate = dir.join("workers").join("rd-waystation");
+            if candidate.join("wrangler.jsonc").exists() {
+                return Some(candidate);
+            }
+            cur = dir.parent();
+        }
+    }
+    None
+}
+
+fn extract_workers_url(log: &str) -> Option<String> {
+    for token in log.split_whitespace() {
+        let cleaned = token
+            .trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ',' | ';'));
+        if cleaned.starts_with("https://") && cleaned.contains(".workers.dev") {
+            return Some(cleaned.trim_end_matches('/').to_string());
+        }
+    }
+    None
+}
+
+/// 一键在本地自动执行 Cloudflare Workers 部署（或登录）并捕获完整日志与部署链接。
+#[tauri::command]
+pub async fn waystation_deploy_cf(
+    action: Option<String>,
+    worker_dir: Option<String>,
+    use_system_proxy: Option<bool>,
+) -> Result<WaystationDeployResultDto, String> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (action, worker_dir, use_system_proxy);
+        return Err("移动端不支持本地运行 Wrangler 自动部署，请在电脑端执行或使用手动部署命令".into());
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let Some(dir) = locate_worker_dir(worker_dir.as_deref()) else {
+            return Err("未找到 workers/rd-waystation 目录，请确认源码目录存在或在弹窗中指定路径".into());
+        };
+        let dir_str = dir.to_string_lossy().to_string();
+        let mode = action.unwrap_or_else(|| "deploy".into());
+        let proxy_on = use_system_proxy.unwrap_or(true);
+
+        #[cfg(windows)]
+        let detected_proxy = if proxy_on {
+            detect_windows_system_proxy()
+        } else {
+            None
+        };
+        #[cfg(not(windows))]
+        let detected_proxy: Option<String> = {
+            let _ = proxy_on;
+            None
+        };
+
+        let run_step = |cmd_str: &str| {
+            let dir_c = dir.clone();
+            let proxy_c = detected_proxy.clone();
+            let cmd_owned = cmd_str.to_string();
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    #[cfg(windows)]
+                    let mut cmd = {
+                        let mut c = std::process::Command::new("cmd");
+                        c.args(["/C", &cmd_owned]);
+                        c
+                    };
+                    #[cfg(not(windows))]
+                    let mut cmd = {
+                        let mut c = std::process::Command::new("sh");
+                        c.args(["-c", &cmd_owned]);
+                        c
+                    };
+                    cmd.current_dir(&dir_c);
+                    if let Some(p) = proxy_c {
+                        cmd.env("HTTPS_PROXY", &p);
+                        cmd.env("HTTP_PROXY", &p);
+                        cmd.env("https_proxy", &p);
+                        cmd.env("http_proxy", &p);
+                    }
+                    let out = cmd
+                        .output()
+                        .map_err(|e| format!("无法启动本地终端命令 `{cmd_owned}`: {e}"))?;
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    let combined = format!(
+                        "$ {cmd_owned}\n{}{}",
+                        stdout,
+                        if stderr.is_empty() {
+                            String::new()
+                        } else {
+                            format!("\n{stderr}")
+                        }
+                    );
+                    Ok::<(bool, String), String>((out.status.success(), combined))
+                })
+                .await
+                .map_err(|e| format!("部署任务异常中断: {e}"))?
+            }
+        };
+
+        let mut full_log = String::new();
+        if let Some(ref p) = detected_proxy {
+            full_log.push_str(&format!("[自动代理] 已继承 Windows 系统代理: {p}\n"));
+        }
+        full_log.push_str(&format!("[工作目录] {dir_str}\n"));
+
+        if !dir.join("node_modules").exists() {
+            let (ok, out) = run_step("npm install").await?;
+            full_log.push_str(&out);
+            full_log.push('\n');
+            if !ok {
+                return Ok(WaystationDeployResultDto {
+                    ok: false,
+                    deployed_url: None,
+                    need_login: false,
+                    worker_dir: dir_str,
+                    log: full_log,
+                    summary: "npm install 失败，请检查本机是否已安装 Node.js / npm".into(),
+                });
+            }
+        }
+
+        if mode.eq_ignore_ascii_case("login") {
+            let (ok, out) = run_step("npx wrangler login").await?;
+            full_log.push_str(&out);
+            return Ok(WaystationDeployResultDto {
+                ok,
+                deployed_url: None,
+                need_login: !ok,
+                worker_dir: dir_str,
+                log: full_log,
+                summary: if ok {
+                    "Cloudflare 登录完成，现在可以点击「一键自动部署」"
+                } else {
+                    "Cloudflare 登录未完成，请按浏览器提示授权后重试"
+                }
+                .into(),
+            });
+        }
+
+        let (ok, out) = run_step("npx wrangler deploy").await?;
+        full_log.push_str(&out);
+        let deployed_url = extract_workers_url(&full_log);
+        let lower = full_log.to_lowercase();
+        let need_login = !ok
+            && (lower.contains("not authenticated")
+                || lower.contains("wrangler login")
+                || lower.contains("api token")
+                || lower.contains("logged in"));
+
+        let summary = if ok {
+            if let Some(ref u) = deployed_url {
+                format!("部署成功！已自动识别地址：{u}")
+            } else {
+                "部署命令执行成功，请在日志中查看你的 Workers 域名".into()
+            }
+        } else if need_login {
+            "尚未登录 Cloudflare 账号，请先点击「登录 Cloudflare」完成授权".into()
+        } else {
+            "部署失败，请查看下方日志排查原因".into()
+        };
+
+        Ok(WaystationDeployResultDto {
+            ok,
+            deployed_url,
+            need_login,
+            worker_dir: dir_str,
+            log: full_log,
+            summary,
+        })
+    }
 }
 
 fn url_encode_segment(input: &str) -> String {
