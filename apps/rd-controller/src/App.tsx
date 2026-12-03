@@ -237,27 +237,9 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
           <a
             className={linkClass("lab")}
             href={lastDeviceId ? `#/lab/${lastDeviceId}` : "#/lab"}
-            title="方案实验室（智能寻优与自建中转）"
+            title="方案实验室（全部连接方式、线路测速与画质调优）"
           >
             实验室
-          </a>
-        )}
-        {(advancedMode || active === "apple") && (
-          <a
-            className={linkClass("apple")}
-            href="#/apple-screen"
-            title="Apple 原生屏幕共享（RFB 3.889 · 免装 Agent 直连 Mac）"
-          >
-            Apple 原生
-          </a>
-        )}
-        {(advancedMode || active === "sandbox") && (
-          <a
-            className={linkClass("sandbox")}
-            href="#/sandbox"
-            title="后台隔离沙箱（独立会话 / Docker / Parallels / UTM）"
-          >
-            后台沙箱
           </a>
         )}
         <a
@@ -269,22 +251,6 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
           <IconGear size={14} />
           设置
         </a>
-        {!isMobile && active === "devices" && lastDeviceId !== null && (
-          <>
-            <a
-              className={linkClass("windows")}
-              href={`#/windows/${lastDeviceId}`}
-            >
-              窗口列表
-            </a>
-            <a
-              className={linkClass("session")}
-              href={`#/session/${lastDeviceId}`}
-            >
-              会话
-            </a>
-          </>
-        )}
       </div>
       {!isMobile && (
         <div className={styles.navRight}>

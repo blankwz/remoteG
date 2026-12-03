@@ -797,37 +797,41 @@ export function Settings() {
                 </button>
               </span>
             </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>中转服务器鉴权 Key 与默认监听端口</b>
-                <span className={styles.hint}>
-                  默认监听端口 21118（连接时无需填写端口）；如自建中转启用了私有 Key，可在此填入。
-                </span>
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  value={relayKey}
-                  placeholder="中转 Key（选填）"
-                  spellCheck={false}
-                  aria-label="中转服务器 Key"
-                  onChange={(e) => {
-                    setRelayKey(e.currentTarget.value);
-                    window.localStorage.setItem("rd.relayKey", e.currentTarget.value);
-                  }}
-                />
-                <input
-                  className={styles.relayInput}
-                  style={{ maxWidth: "88px" }}
-                  value={listenPort}
-                  placeholder="21118"
-                  aria-label="监听端口"
-                  onChange={(e) => {
-                    setListenPort(e.currentTarget.value);
-                    window.localStorage.setItem("rd.listenPort", e.currentTarget.value);
-                  }}
-                />
-              </span>
+            <li className={styles.row} style={{ display: "block" }}>
+              <details>
+                <summary style={{ cursor: "pointer", fontSize: "13px", color: "var(--rd-text-dim)" }}>
+                  高级参数：中转鉴权 Key 与默认监听端口（当前 {listenPort || "21118"}）
+                </summary>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px", alignItems: "center", justifyContent: "space-between" }}>
+                  <span className={styles.hint}>
+                    默认监听端口 21118（连接时免填端口）；如自建中转启用了私有 Key，可在此填入。
+                  </span>
+                  <span className={styles.relayEdit}>
+                    <input
+                      className={styles.relayInput}
+                      value={relayKey}
+                      placeholder="中转 Key（选填）"
+                      spellCheck={false}
+                      aria-label="中转服务器 Key"
+                      onChange={(e) => {
+                        setRelayKey(e.currentTarget.value);
+                        window.localStorage.setItem("rd.relayKey", e.currentTarget.value);
+                      }}
+                    />
+                    <input
+                      className={styles.relayInput}
+                      style={{ maxWidth: "88px" }}
+                      value={listenPort}
+                      placeholder="21118"
+                      aria-label="监听端口"
+                      onChange={(e) => {
+                        setListenPort(e.currentTarget.value);
+                        window.localStorage.setItem("rd.listenPort", e.currentTarget.value);
+                      }}
+                    />
+                  </span>
+                </div>
+              </details>
             </li>
             <li className={styles.row}>
               <span className={styles.label}>
@@ -1163,48 +1167,52 @@ export function Settings() {
               </>
             )}
         <li id="sec-about" className={styles.section}>ℹ️ 授权与关于</li>
-        <li className={styles.row}>
-          <span className={styles.label}>
-            <b>
+        <li className={styles.row} style={{ display: "block" }}>
+          <details>
+            <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: 500 }}>
               {license?.plan === "pro"
-                ? `专业版（Pro）${license.name ? ` · ${license.name}` : ""}`
-                : "免费版（Free）"}
-            </b>
-            <span className={styles.hint}>
-              {license?.plan === "pro"
-                ? `已解锁全部专业能力，支持最多 ${license.devicesMax} 台受信任设备。`
-                : `永久免费使用全部核心功能（限 ${license?.devicesMax ?? 2} 台受信任设备、1 路并发连接）。粘贴授权码即可一键升级专业版，无需手动找配置目录。`}
-              {licenseMsg !== null && ` · ${licenseMsg}`}
-            </span>
-            {licenseError !== null && (
-              <span className={styles.hintError} role="alert">
-                {licenseError}
+                ? `专业版（Pro）${license.name ? ` · ${license.name}` : ""}（点击管理授权）`
+                : "免费版（Free）· 点击粘贴专业版授权码"}
+            </summary>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "10px", alignItems: "center", justifyContent: "space-between" }}>
+              <span className={styles.label}>
+                <span className={styles.hint}>
+                  {license?.plan === "pro"
+                    ? `已解锁全部专业能力，支持最多 ${license.devicesMax} 台受信任设备。`
+                    : `永久免费使用全部核心功能（限 ${license?.devicesMax ?? 2} 台受信任设备、1 路并发连接）。`}
+                  {licenseMsg !== null && ` · ${licenseMsg}`}
+                </span>
+                {licenseError !== null && (
+                  <span className={styles.hintError} role="alert">
+                    {licenseError}
+                  </span>
+                )}
               </span>
-            )}
-          </span>
-          <span className={styles.relayEdit}>
-            <input
-              className={styles.relayInput}
-              value={licenseInput}
-              placeholder="粘贴 RD1. 开头的授权码"
-              spellCheck={false}
-              aria-label="授权码"
-              aria-invalid={licenseError !== null}
-              onChange={(e) => {
-                setLicenseInput(e.currentTarget.value);
-                setLicenseError(null);
-                setLicenseMsg(null);
-              }}
-            />
-            <button
-              type="button"
-              className={styles.stepBtn}
-              disabled={licenseBusy || licenseInput.trim().length === 0}
-              onClick={() => void onActivateLicense()}
-            >
-              {licenseBusy ? "激活中…" : "激活"}
-            </button>
-          </span>
+              <span className={styles.relayEdit}>
+                <input
+                  className={styles.relayInput}
+                  value={licenseInput}
+                  placeholder="粘贴 RD1. 开头的授权码"
+                  spellCheck={false}
+                  aria-label="授权码"
+                  aria-invalid={licenseError !== null}
+                  onChange={(e) => {
+                    setLicenseInput(e.currentTarget.value);
+                    setLicenseError(null);
+                    setLicenseMsg(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.stepBtn}
+                  disabled={licenseBusy || licenseInput.trim().length === 0}
+                  onClick={() => void onActivateLicense()}
+                >
+                  {licenseBusy ? "激活中…" : "激活"}
+                </button>
+              </span>
+            </div>
+          </details>
         </li>
         <li className={styles.section}>应用更新</li>
         <li className={styles.row}>
@@ -1318,53 +1326,56 @@ export function Settings() {
             </button>
           </span>
         </li>
-        <li className={styles.row}>
-          <span className={styles.label}>
-            <b>自定义常用语</b>
-            <span className={styles.hint}>
-              本页可直接新增与删除，与悬浮工具栏「常用语」面板同一份（内置 5
-              条不可删）
-            </span>
-          </span>
-          <span className={styles.phrases}>
-            {phrases.length === 0 && (
-              <span className={styles.hint}>暂无自定义短语</span>
-            )}
-            {phrases.map((p) => (
-              <span key={p} className={styles.phrase}>
-                {p}
-                <button
-                  type="button"
-                  className={styles.phraseDel}
-                  aria-label={`删除常用语「${p}」`}
-                  onClick={() => removePhrase(p)}
-                >
-                  ×
-                </button>
+        <li className={styles.row} style={{ display: "block" }}>
+          <details>
+            <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: 500 }}>
+              自定义常用语（已保存 {phrases.length} 条 · 点击展开管理）
+            </summary>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
+              <span className={styles.hint}>
+                本页可直接新增与删除，与悬浮工具栏「常用语」面板同一份（内置 5 条不可删）
               </span>
-            ))}
-            <span className={styles.phraseAdd}>
-              <input
-                className={styles.phraseInput}
-                value={phraseInput}
-                placeholder="新增常用语…"
-                aria-label="新增常用短语"
-                onChange={(e) => setPhraseInput(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    addPhrase();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className={styles.phraseAddBtn}
-                onClick={addPhrase}
-              >
-                添加
-              </button>
-            </span>
-          </span>
+              <span className={styles.phrases}>
+                {phrases.length === 0 && (
+                  <span className={styles.hint}>暂无自定义短语</span>
+                )}
+                {phrases.map((p) => (
+                  <span key={p} className={styles.phrase}>
+                    {p}
+                    <button
+                      type="button"
+                      className={styles.phraseDel}
+                      aria-label={`删除常用语「${p}」`}
+                      onClick={() => removePhrase(p)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <span className={styles.phraseAdd}>
+                  <input
+                    className={styles.phraseInput}
+                    value={phraseInput}
+                    placeholder="新增常用语…"
+                    aria-label="新增常用短语"
+                    onChange={(e) => setPhraseInput(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        addPhrase();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={styles.phraseAddBtn}
+                    onClick={addPhrase}
+                  >
+                    添加
+                  </button>
+                </span>
+              </span>
+            </div>
+          </details>
         </li>
         {IS_MAC && (
           <li className={styles.row}>

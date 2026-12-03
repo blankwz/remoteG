@@ -184,10 +184,10 @@ afterEach(() => {
 });
 
 describe("RD Geek Lab 极客操控台", () => {
-  it("默认进入智能寻优；切到「画质调优」后渲染链路实时解剖条、四组硬核旋钮与 1:1 微距像素检视镜", async () => {
+  it("默认直达「全部连接方式」；切到「画质调优」后渲染链路实时解剖条、四组硬核旋钮与 1:1 微距像素检视镜", async () => {
     render(<Lab deviceId="dev-studio" />);
     expect(await screen.findByRole("heading", { name: "方案实验室" })).toBeTruthy();
-    expect(screen.getByText("一键智能寻优")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "局域网直连" })).toBeTruthy();
     expect(screen.queryByText(/1:1 微距像素检视镜/)).toBeNull();
     fireEvent.click(screen.getByText("画质调优"));
     expect(await screen.findByText(/h264_nvenc/)).toBeTruthy();
@@ -300,6 +300,7 @@ describe("RD Geek Lab 极客操控台", () => {
     window.localStorage.clear();
     render(<Lab deviceId="dev-studio" />);
     await screen.findByRole("heading", { name: "方案实验室" });
+    fireEvent.click(screen.getByText("概览与站点"));
 
     fireEvent.click(screen.getByText("+ 收藏站点"));
     fireEvent.change(screen.getByLabelText("常用站点名称"), {

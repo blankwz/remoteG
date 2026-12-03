@@ -114,12 +114,11 @@ const ALL_MODES: readonly RemotePlanMode[] = [
 /** 实验室左侧导航分区：概览 + 统一连接方式页 + 工具。 */
 type LabSection = "overview" | "methods" | "speedtest" | "servers" | "tuning" | "logs";
 
-/** 工具类分区（导航第三组）。 */
+/** 工具类分区（左侧精简 4 大核心分区中的后 3 项）。 */
 const TOOL_SECTIONS: readonly { id: LabSection; title: string }[] = [
   { id: "speedtest", title: "线路测速" },
   { id: "servers", title: "节点与部署" },
   { id: "tuning", title: "画质调优" },
-  { id: "logs", title: "运行日志" },
 ];
 
 /** 待补填 6 位配对码的挂起连接上下文（任意通道首次连接未信任设备时触发）。 */
@@ -164,7 +163,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
    * 单一导航状态（左侧栏）：独立页默认「智能寻优」，会话抽屉默认「画质调优」。
    * 五大连接方式各自是一个分区，选中即进入其分步向导。
    */
-  const [section, setSection] = useState<LabSection>(drawer ? "tuning" : "overview");
+  const [section, setSection] = useState<LabSection>(drawer ? "tuning" : "methods");
   const [flowModalFamily, setFlowModalFamily] = useState<SchemeFamilyId | null>(null);
   const setActiveGuide = useCallback((g: SchemeFamilyId) => {
     setSection("methods");
@@ -733,50 +732,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       showToast,
     ],
   );
-
-  // ── 顶部快捷连接按钮 ──
-  const handleHeaderQuickConnect = useCallback(async () => {
-    if (customIp.trim()) {
-      await executeDirectOrMeshConnect({
-        targetAddr: customIp.trim(),
-        relayAddr: defaultRelayAddr || undefined,
-      });
-      return;
-    }
-    if (!selectedDevice) return;
-    setConnectingBusy(true);
-    try {
-      if (!selectedDevice.online) {
-        const ack = await connectDevice(selectedDevice.id);
-        rememberHostVersion(selectedDevice.id, ack.hostVersion);
-      }
-      enterRemoteDesktop(selectedDevice.id);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes("尚未信任") || msg.includes("未鉴权")) {
-        setPendingPair({
-          kind: "direct",
-          targetAddr: selectedDevice.addr,
-          relayAddr: selectedDevice.relay ?? undefined,
-          name: selectedDevice.name,
-          prompt: `设备「${selectedDevice.name}」需要重新验证 6 位配对码：`,
-        });
-      } else {
-        pushLog("warn", `连接 ${selectedDevice.name} 失败：${msg}`);
-        showToast(`连接失败：${msg}`);
-      }
-    } finally {
-      setConnectingBusy(false);
-    }
-  }, [
-    customIp,
-    defaultRelayAddr,
-    enterRemoteDesktop,
-    executeDirectOrMeshConnect,
-    pushLog,
-    selectedDevice,
-    showToast,
-  ]);
 
   // ── 提交补填的 6 位配对码完成连接并直入桌面 ──
   const handleSubmitPendingPair = useCallback(async () => {
@@ -1701,7 +1656,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
     return poolFilter === "all" || k === poolFilter;
   });
   const busyAny = smartRacing || runningBatch || testingPlanId !== null;
-  const targetLabel = customIp.trim() || selectedDevice?.name || "";
 
   /** 常用站点排序：置顶优先，其次按最近使用/创建时间倒序。 */
   const orderedSites = [...savedSites].sort((a, b) => {
@@ -2081,45 +2035,30 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
 
   return (
     <section className={drawer ? styles.labDrawer : styles.labPage} aria-label="方案实验室">
-      {/* ── 顶栏：标题 + 全局连接目标 + 高频动作 ── */}
+      {/* ── 顶栏：极简标题 + 辅助工具入口（去除冗余全局目标输入框） ── */}
       <header className={styles.topBar}>
         <div className={styles.titleGroup}>
           <span className={styles.labBadge}>RD LAB</span>
           <h1 className={styles.labTitle}>方案实验室</h1>
         </div>
 
-        <div className={styles.targetBar} role="group" aria-label="连接目标">
-          <span className={styles.targetLabel}>目标</span>
-          <select
-            className={styles.select}
-            aria-label="选择要测试的被控设备"
-            value={targetDeviceId}
-            onChange={(e) => {
-              setTargetDeviceId(e.target.value);
-              setCustomIp("");
-              setRealResults({});
-              setSmartHint(null);
-            }}
-          >
-            <option value="">新设备 / 自定义</option>
-            {savedDevices.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} ({d.addr.replace(/:21118$/, "")}){d.online ? " · 在线" : ""}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            className={styles.targetInput}
-            value={customIp}
-            onChange={(e) => setCustomIp(e.currentTarget.value)}
-            placeholder="或输入对方 IP"
-            title="支持局域网 IP / 100.x Tailscale / 10.126.x EasyTier"
-            aria-label="自定义测试目标 IP"
-          />
-        </div>
-
         <div className={styles.actionGroup}>
+          <button
+            type="button"
+            className={section === "overview" ? styles.btn : styles.btnGhost}
+            onClick={() => setSection(section === "overview" ? "methods" : "overview")}
+            title="智能寻优、常用站点与历史记录"
+          >
+            概览与站点
+          </button>
+          <button
+            type="button"
+            className={section === "logs" ? styles.btn : styles.btnGhost}
+            onClick={() => setSection(section === "logs" ? "methods" : "logs")}
+            title="查看实时探测与连接运行日志"
+          >
+            运行日志 ({eventLogs.length})
+          </button>
           <button
             type="button"
             className={styles.btnGhost}
@@ -2128,17 +2067,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
           >
             复制排障日志
           </button>
-          {targetLabel && (
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.btnPrimary}`}
-              disabled={connectingBusy}
-              onClick={() => void handleHeaderQuickConnect()}
-              title="用默认方案直接进入完整远程桌面"
-            >
-              {connectingBusy ? "连接中…" : `连接 ${targetLabel}`}
-            </button>
-          )}
           {drawer && onClose && (
             <button type="button" className={styles.btn} onClick={onClose}>
               收起 (Esc)
@@ -2148,11 +2076,9 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       </header>
 
       <div className={styles.labBody}>
-        {/* ── 左侧导航：开始 / 连接方式 / 工具 ── */}
+        {/* ── 左侧导航：精简 4 大核心分区 ── */}
         <nav className={styles.sideNav} aria-label="实验室导航">
-          <span className={styles.navGroupLabel}>开始</span>
-          {renderNavItem("overview", "概览与站点")}
-          <span className={styles.navGroupLabel}>连接方式</span>
+          <span className={styles.navGroupLabel}>连接</span>
           {renderNavItem("methods", "全部连接方式")}
           <span className={styles.navGroupLabel}>工具</span>
           {TOOL_SECTIONS.map((t) => renderNavItem(t.id, t.title))}
@@ -3693,6 +3619,39 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                           <span className={styles.planAddrText}>{tunnelProbeText}</span>
                         )}
                       </div>
+                    </div>
+                </article>
+
+                {/* ===== 卡片 6：专项工具直达（收纳原顶栏低频入口，保持顶栏极简） ===== */}
+                <article id="method-card-extras" className={styles.methodCard} aria-label="专项工具直达">
+                    <div className={styles.methodCardHead}>
+                      <div className={styles.guideTitleGroup}>
+                        <h2 className={styles.guideTitle}>专项连接与沙箱</h2>
+                        <p className={styles.guideSubtitle}>
+                          免装 Agent 直连 Mac，或在后台隔离沙箱中独立运行被控环境。
+                        </p>
+                      </div>
+                    </div>
+                    <div className={styles.cleanFormBlock}>
+                      <div className={styles.planFormRow}>
+                        <a
+                          className={styles.btn}
+                          href="#/apple-screen"
+                          style={{ textDecoration: "none" }}
+                        >
+                          Apple 原生屏幕共享 (Mac 5900)
+                        </a>
+                        <a
+                          className={styles.btn}
+                          href="#/sandbox"
+                          style={{ textDecoration: "none" }}
+                        >
+                          后台隔离沙箱
+                        </a>
+                      </div>
+                      <span className={styles.stepHint}>
+                        提示：STUN NAT 探测节点已由后台全自动拉取并测速优选，无需手动配置。
+                      </span>
                     </div>
                 </article>
               </div>

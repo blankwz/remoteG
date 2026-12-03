@@ -35,7 +35,7 @@ import { call, listenStub } from "../api/bridge";
 import { openDeviceSession } from "../ui/openSessionWindow";
 import { useDismiss } from "../ui/useDismiss";
 
-import { IconChevronDown, IconChevronUp, IconLab, IconMore, IconPlus, IconScan } from "../ui/Icon";
+import { IconChevronDown, IconChevronUp, IconMore, IconPlus, IconScan } from "../ui/Icon";
 import {
   formatRelativeTime,
   loadConnHistory,
@@ -391,11 +391,6 @@ export function Devices() {
     } finally {
       setScanning(false);
     }
-  }, []);
-
-  /** 方案实验室：直接在主窗口内切换到 #/lab，避免再弹第二个带导航栏的嵌套窗口。 */
-  const onOpenStudio = useCallback(() => {
-    window.location.hash = "#/lab";
   }, []);
 
   /** fec 高清链路开关（写 settings.json，下次连接生效）。经 bridge call()（D06）。 */
@@ -928,15 +923,6 @@ export function Devices() {
                 >
                   <path d="M6 9.5l6 6 6-6" />
                 </svg>
-              </button>
-              <button
-                type="button"
-                className={styles.linkBtn}
-                onClick={() => void onOpenStudio()}
-                title="画质方案对比与链路实测（高级）"
-              >
-                <IconLab size={12} />
-                方案实验室
               </button>
             </div>
             {helpOpen && (
