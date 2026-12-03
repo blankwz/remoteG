@@ -66,10 +66,10 @@ import {
 } from "../api/relayDeploy";
 import { GeekTuningDeck } from "./lab/GeekTuningDeck";
 import { EasyTierInstallModal } from "./lab/EasyTierInstallModal";
+import { MethodFlowModal } from "./lab/MethodFlowModal";
 import { RouteSpeedtestPanel } from "./lab/RouteSpeedtestPanel";
 import {
   buildSmartStarterPlans,
-  familyOfMode,
   inferNodeKind,
   MODE_META,
   SCHEME_FAMILIES,
@@ -111,10 +111,8 @@ const ALL_MODES: readonly RemotePlanMode[] = [
   "derp",
 ];
 
-/** 实验室左侧导航分区：概览 + 五大连接方式 + 工具。 */
-type LabSection = SchemeFamilyId | "overview" | "speedtest" | "servers" | "tuning" | "logs";
-
-const FAMILY_IDS: ReadonlySet<string> = new Set(SCHEME_FAMILIES.map((f) => f.id));
+/** 实验室左侧导航分区：概览 + 统一连接方式页 + 工具。 */
+type LabSection = "overview" | "methods" | "speedtest" | "servers" | "tuning" | "logs";
 
 /** 工具类分区（导航第三组）。 */
 const TOOL_SECTIONS: readonly { id: LabSection; title: string }[] = [
@@ -167,10 +165,16 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
    * 五大连接方式各自是一个分区，选中即进入其分步向导。
    */
   const [section, setSection] = useState<LabSection>(drawer ? "tuning" : "overview");
-  const activeGuide: SchemeFamilyId | null = FAMILY_IDS.has(section)
-    ? (section as SchemeFamilyId)
-    : null;
-  const setActiveGuide = useCallback((g: SchemeFamilyId) => setSection(g), []);
+  const [flowModalFamily, setFlowModalFamily] = useState<SchemeFamilyId | null>(null);
+  const setActiveGuide = useCallback((g: SchemeFamilyId) => {
+    setSection("methods");
+    window.setTimeout(() => {
+      const el = document.getElementById(`method-card-${g}`);
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }, 30);
+  }, []);
   const [toast, setToast] = useState<string | null>(null);
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -204,7 +208,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
 
   // ── 各连接方式内局部切换（降低单屏信息密度，小白零干扰） ──
   const [p2pRole, setP2pRole] = useState<"ctrl" | "host">("ctrl");
-  const [showStunConfig, setShowStunConfig] = useState(false);
   const [meshTab, setMeshTab] = useState<"connect" | "room">("connect");
   const [meshRoomRole, setMeshRoomRole] = useState<"join" | "create">("create");
   const [showMeshBootstrap, setShowMeshBootstrap] = useState(false);
@@ -358,9 +361,8 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
   const [lanIpInput, setLanIpInput] = useState("");
   const [lanPairCode, setLanPairCode] = useState("");
 
-  // ── 场景 2：零服务器公共 STUN P2P 打洞向导状态 ──
+  // ── 场景 2：P2P 打洞向导状态（STUN 探测节点已由后台全自动优选） ──
   const [selectedStunAddr, setSelectedStunAddr] = useState<string>("stun.miwifi.com:3478");
-  const [natBusy, setNatBusy] = useState(false);
   const [natResult, setNatResult] = useState<NatDiagnosisDto | null>(null);
   const [p2pHostBusy, setP2pHostBusy] = useState(false);
   const [p2pHostInfo, setP2pHostInfo] = useState<P2pHostOpenDto | null>(null);
@@ -1125,75 +1127,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
     }
   }, [lanIpInput, showToast]);
 
-  // ── 场景 2：一键拉取最快公共 STUN + NAT 体检 ──
-  const handleQuickSetupStun = useCallback(async () => {
-    setNatBusy(true);
-    try {
-      let pool = serverPool;
-      const res = await labFetchPublicNodes(customSubUrl || undefined);
-      const existing = new Set(pool.map((n) => n.addr.toLowerCase()));
-      const added: RelayNodeItem[] = [];
-      for (const n of res.nodes) {
-        if (!existing.has(n.addr.toLowerCase())) {
-          existing.add(n.addr.toLowerCase());
-          added.push({
-            id: `pub-${Date.now().toString(36)}-${added.length}`,
-            name: n.name,
-            addr: n.addr,
-            kind: n.kind,
-            region: n.region,
-            source: n.source,
-            lastRttMs: null,
-            status: "idle",
-          });
-        }
-      }
-      pool = [...pool, ...added];
-      const stunNodes = pool.filter((n) => inferNodeKind(n) === "stun").slice(0, 5);
-      const probed = await Promise.all(
-        stunNodes.map(async (node) => {
-          try {
-            const r = await labProbeNode("stun", node.addr);
-            return {
-              ...node,
-              kind: "stun" as const,
-              lastRttMs: r.rttMs,
-              mappedAddr: r.mappedAddr,
-              status: r.ok ? ("ok" as const) : ("fail" as const),
-            };
-          } catch {
-            return { ...node, status: "fail" as const };
-          }
-        }),
-      );
-      const byId = new Map(probed.map((p) => [p.id, p]));
-      const merged = pool.map((n) => byId.get(n.id) ?? n);
-      saveServerPool(merged);
-
-      const okStuns = probed
-        .filter((p) => p.status === "ok" && p.lastRttMs !== null)
-        .sort((a, b) => (a.lastRttMs ?? 9999) - (b.lastRttMs ?? 9999));
-      if (okStuns[0]) {
-        setSelectedStunAddr(okStuns[0].addr);
-      }
-      const diagAddrs =
-        okStuns.length >= 2
-          ? [okStuns[0]!.addr, okStuns[1]!.addr]
-          : ["stun.miwifi.com:3478", "stun.chat.bilibili.com:3478"];
-      const diag = await labDiagnoseNat(diagAddrs);
-      setNatResult(diag);
-      pushLog(
-        "ok",
-        `STUN 优选完成：已选「${okStuns[0]?.name ?? diag.serverA}」，NAT 诊断：${diag.label}`,
-      );
-      showToast(`已选最快 STUN（${okStuns[0]?.lastRttMs ?? diag.rttAMs ?? 20}ms）· ${diag.label}`);
-    } catch (e) {
-      showToast(`STUN 检测失败：${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setNatBusy(false);
-    }
-  }, [customSubUrl, pushLog, saveServerPool, serverPool, showToast]);
-
   // ── 场景 2：被控端生成真实 STUN 打洞连接码 ──
   const handleGenerateP2pHostCode = useCallback(async () => {
     setP2pHostBusy(true);
@@ -1762,44 +1695,13 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
     [pushLog, saveServerPool, serverPool],
   );
 
-  // ── 计算 5 大家族卡片状态 ──
-  const familyStatus = (famId: SchemeFamilyId) => {
-    if (famId === "p2p" && p2pHostInfo) {
-      return { tone: "ok" as const, text: "洞口保活中" };
-    }
-    if (famId === "mesh" && etStatus?.running) {
-      return { tone: "ok" as const, text: `已组网 (${etStatus.peers.length}台)` };
-    }
-    if (famId === "relay" && defaultRelayAddr) {
-      return { tone: "ok" as const, text: "9位ID 就绪" };
-    }
-    const famPlans = activePlans.filter((p) => familyOfMode(p.mode) === famId);
-    const okResults = famPlans
-      .map((p) => realResults[p.planId])
-      .filter((r): r is RealPlanProbeResultDto => Boolean(r?.ok));
-    if (okResults.length > 0) {
-      const best = Math.min(...okResults.map((r) => r.avgRttMs ?? 999));
-      return { tone: "ok" as const, text: `可达 ${best.toFixed(0)}ms` };
-    }
-    const idleCue: Record<SchemeFamilyId, string> = {
-      lan: "同 WiFi · 4K@144Hz",
-      p2p: "免服务器 · 交换码",
-      relay: "9位ID · 稳连跨网",
-      mesh: "复杂网络 · 口令组网",
-      tunnel: "frp / CF / DERP",
-    };
-    return { tone: "idle" as const, text: idleCue[famId] };
-  };
-
-  const stunPoolNodes = serverPool.filter((n) => inferNodeKind(n) === "stun");
-  const visiblePool = serverPool.filter(
-    (n) => poolFilter === "all" || inferNodeKind(n) === poolFilter,
-  );
+  const visiblePool = serverPool.filter((n) => {
+    const k = inferNodeKind(n);
+    if (k === "stun") return false;
+    return poolFilter === "all" || k === poolFilter;
+  });
   const busyAny = smartRacing || runningBatch || testingPlanId !== null;
   const targetLabel = customIp.trim() || selectedDevice?.name || "";
-  const familyPlans = activeGuide
-    ? activePlans.filter((p) => familyOfMode(p.mode) === activeGuide)
-    : [];
 
   /** 常用站点排序：置顶优先，其次按最近使用/创建时间倒序。 */
   const orderedSites = [...savedSites].sort((a, b) => {
@@ -1818,7 +1720,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       if (entry.mode === "punch") {
         setP2pRole("ctrl");
         setP2pTokenInput(entry.targetAddr);
-        setSection("p2p");
+        setActiveGuide("p2p");
         showToast("已填入打洞码，点击「连接桌面」开始穿透");
         return;
       }
@@ -1828,7 +1730,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         if (!relay) {
           setPeerNumericId(entry.targetAddr);
           setRelayRole("ctrl");
-          setSection("relay");
+          setActiveGuide("relay");
           showToast("请先配置自建中转服务器地址");
           return;
         }
@@ -1952,18 +1854,18 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         return savedSites.length > 0
           ? { tone: "ok", text: `${savedSites.length} 个常用站点` }
           : { tone: "idle", text: "站点 · 历史 · 寻优" };
+      case "methods":
+        return { tone: "ok", text: `${SCHEME_FAMILIES.length} 种方式 · 含流程说明` };
       case "speedtest":
         return { tone: "idle", text: "多线路真机对比" };
       case "servers":
         return defaultRelayAddr
-          ? { tone: "ok", text: `中转在线 · ${serverPool.length} 节点` }
+          ? { tone: "ok", text: `中转在线 · ${visiblePool.length} 节点` }
           : { tone: "idle", text: "SSH 部署与节点池" };
       case "tuning":
         return { tone: "idle", text: "4K@144Hz · 弱网" };
       case "logs":
         return { tone: "idle", text: `${eventLogs.length} 条记录` };
-      default:
-        return familyStatus(id);
     }
   };
 
@@ -2177,13 +2079,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
     </div>
   );
 
-  const selectedStunLabel =
-    selectedStunAddr === "stun.miwifi.com:3478"
-      ? "小米公共 STUN"
-      : selectedStunAddr === "stun.chat.bilibili.com:3478"
-        ? "B站公共 STUN"
-        : selectedStunAddr;
-
   return (
     <section className={drawer ? styles.labDrawer : styles.labPage} aria-label="方案实验室">
       {/* ── 顶栏：标题 + 全局连接目标 + 高频动作 ── */}
@@ -2258,7 +2153,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
           <span className={styles.navGroupLabel}>开始</span>
           {renderNavItem("overview", "概览与站点")}
           <span className={styles.navGroupLabel}>连接方式</span>
-          {SCHEME_FAMILIES.map((fam) => renderNavItem(fam.id, fam.title))}
+          {renderNavItem("methods", "全部连接方式")}
           <span className={styles.navGroupLabel}>工具</span>
           {TOOL_SECTIONS.map((t) => renderNavItem(t.id, t.title))}
         </nav>
@@ -2315,7 +2210,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                   type="button"
                   className={styles.statusPill}
                   data-tone="ok"
-                  onClick={() => setSection("lan")}
+                  onClick={() => setActiveGuide("lan")}
                 >
                   <span className={styles.statusDot} aria-hidden="true" />
                   局域网直连就绪
@@ -2324,7 +2219,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                   type="button"
                   className={styles.statusPill}
                   data-tone={defaultRelayAddr ? "ok" : "idle"}
-                  onClick={() => setSection("relay")}
+                  onClick={() => setActiveGuide("relay")}
                 >
                   <span className={styles.statusDot} aria-hidden="true" />
                   {defaultRelayAddr ? `自建中转在线 (${defaultRelayAddr})` : "未配置自建中转"}
@@ -2333,21 +2228,12 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                   type="button"
                   className={styles.statusPill}
                   data-tone={etStatus?.running ? "ok" : "idle"}
-                  onClick={() => setSection("mesh")}
+                  onClick={() => setActiveGuide("mesh")}
                 >
                   <span className={styles.statusDot} aria-hidden="true" />
                   {etStatus?.running
                     ? `EasyTier 运行中${etStatus.virtualIp ? ` · ${etStatus.virtualIp}` : ""}`
                     : "虚拟组网未启动"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.statusPill}
-                  data-tone={natResult ? (natResult.natType === "cone" ? "ok" : "warn") : "idle"}
-                  onClick={() => setSection("p2p")}
-                >
-                  <span className={styles.statusDot} aria-hidden="true" />
-                  {natResult ? `NAT：${natResult.label}` : "NAT 未检测"}
                 </button>
               </div>
 
@@ -2385,7 +2271,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                   <button
                     type="button"
                     className={styles.quickPickCard}
-                    onClick={() => setSection("lan")}
+                    onClick={() => setActiveGuide("lan")}
                   >
                     <strong className={styles.quickPickTitle}>同一 WiFi / 局域网</strong>
                     <span className={styles.quickPickDesc}>零中转，最高 4K@144Hz 原画流畅</span>
@@ -2393,7 +2279,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                   <button
                     type="button"
                     className={styles.quickPickCard}
-                    onClick={() => setSection("p2p")}
+                    onClick={() => setActiveGuide("p2p")}
                   >
                     <strong className={styles.quickPickTitle}>异地 · 没有服务器</strong>
                     <span className={styles.quickPickDesc}>免费 P2P 打洞，或用 EasyTier 口令组网</span>
@@ -2401,7 +2287,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                   <button
                     type="button"
                     className={styles.quickPickCard}
-                    onClick={() => setSection("relay")}
+                    onClick={() => setActiveGuide("relay")}
                   >
                     <strong className={styles.quickPickTitle}>异地 · 自建中转</strong>
                     <span className={styles.quickPickDesc}>SSH 一键部署，像 RustDesk 输 9 位 ID 秒连</span>
@@ -2848,28 +2734,36 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
             </div>
           )}
 
-          {/* ── 分区：五大连接方式（极简克制 · 按角色分段 · 高级选项折叠） ── */}
-          {activeGuide && (
+          {/* ── 分区：全部连接方式（一页展示 · 一行两张卡片 · 每张带「流程说明」） ── */}
+          {section === "methods" && (
             <div className={styles.centerBody}>
-              <div className={styles.guideSurface} aria-label="当前方案操作面板">
-                {/* ===== A：局域网直连 ===== */}
-                {activeGuide === "lan" && (
-                  <>
-                    <div className={styles.guideHeader}>
+              <div className={styles.methodsGrid} aria-label="全部连接方式卡片网格">
+                {/* ===== 卡片 1：局域网直连 ===== */}
+                <article id="method-card-lan" className={styles.methodCard} aria-label="局域网直连">
+                    <div className={styles.methodCardHead}>
                       <div className={styles.guideTitleGroup}>
                         <h2 className={styles.guideTitle}>局域网直连</h2>
                         <p className={styles.guideSubtitle}>
-                          两台设备在同一路由器或 WiFi 下，零中转直连，支持 4K@144Hz。
+                          同一路由器或 WiFi 下，零中转直连，支持 4K@144Hz。
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        className={styles.btn}
-                        disabled={lanScanning}
-                        onClick={() => void handleScanLan()}
-                      >
-                        {lanScanning ? "扫描中…" : "扫描局域网"}
-                      </button>
+                      <div className={styles.methodHeadRight}>
+                        <button
+                          type="button"
+                          className={styles.flowBtn}
+                          onClick={() => setFlowModalFamily("lan")}
+                        >
+                          流程说明
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btn}
+                          disabled={lanScanning}
+                          onClick={() => void handleScanLan()}
+                        >
+                          {lanScanning ? "扫描中…" : "扫描局域网"}
+                        </button>
+                      </div>
                     </div>
 
                     <div className={styles.cleanFormBlock}>
@@ -2974,20 +2868,26 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         </button>
                       </div>
                     </div>
-                  </>
-                )}
+                </article>
 
-                {/* ===== B：P2P 打洞（按角色切换：我要连别人 / 让别人连我） ===== */}
-                {activeGuide === "p2p" && (
-                  <>
-                    <div className={styles.guideHeader}>
+                {/* ===== 卡片 2：P2P 打洞（按角色切换：我要连别人 / 让别人连我） ===== */}
+                <article id="method-card-p2p" className={styles.methodCard} aria-label="P2P 打洞直连">
+                    <div className={styles.methodCardHead}>
                       <div className={styles.guideTitleGroup}>
                         <h2 className={styles.guideTitle}>P2P 打洞直连</h2>
                         <p className={styles.guideSubtitle}>
-                          无需自建服务器，通过公共 STUN 交换一次性打洞码即可跨网直连。
+                          无需自建服务器，用 Iroh 口令或一次性连接码直接跨网穿透（NAT 探测后台全自动）。
                         </p>
                       </div>
-                      <div className={styles.roleSwitch} role="tablist" aria-label="选择本机角色">
+                      <div className={styles.methodHeadRight}>
+                        <button
+                          type="button"
+                          className={styles.flowBtn}
+                          onClick={() => setFlowModalFamily("p2p")}
+                        >
+                          流程说明
+                        </button>
+                        <div className={styles.roleSwitch} role="tablist" aria-label="选择本机角色">
                         <button
                           type="button"
                           role="tab"
@@ -3014,6 +2914,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         >
                           让别人连我
                         </button>
+                        </div>
                       </div>
                     </div>
 
@@ -3183,71 +3084,26 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         </details>
                       </div>
                     )}
+                </article>
 
-                    {/* 底部静默状态行：STUN 节点与 NAT 体检（默认折叠，不打扰主线） */}
-                    <div className={styles.quietStatusBar}>
-                      <span className={styles.planAddrText}>
-                        STUN 节点：{selectedStunLabel}
-                        {natResult ? ` · NAT：${natResult.label}` : ""}
-                      </span>
-                      <div className={styles.planActions}>
-                        <button
-                          type="button"
-                          className={styles.btnGhost}
-                          disabled={natBusy}
-                          onClick={() => void handleQuickSetupStun()}
-                        >
-                          {natBusy ? "检测中…" : "自动优选 STUN & 检测 NAT"}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.btnGhost}
-                          onClick={() => setShowStunConfig((v) => !v)}
-                        >
-                          {showStunConfig ? "收起设置" : "更换节点"}
-                        </button>
-                      </div>
-                    </div>
-
-                    {showStunConfig && (
-                      <div className={styles.subtleForm}>
-                        <div className={styles.planFormRow}>
-                          <span className={styles.fieldLabel}>公共 STUN 服务器</span>
-                          <select
-                            className={styles.select}
-                            aria-label="选择打洞使用的公共 STUN 服务器"
-                            value={selectedStunAddr}
-                            onChange={(e) => setSelectedStunAddr(e.target.value)}
-                          >
-                            <option value="stun.miwifi.com:3478">小米公共 STUN (stun.miwifi.com:3478)</option>
-                            <option value="stun.chat.bilibili.com:3478">B站公共 STUN (stun.chat.bilibili.com:3478)</option>
-                            <option value="stun.hitv.com:3478">芒果TV STUN (stun.hitv.com:3478)</option>
-                            <option value="stun.qq.com:3478">腾讯 QQ STUN (stun.qq.com:3478)</option>
-                            <option value="stun.cloudflare.com:3478">Cloudflare STUN (stun.cloudflare.com:3478)</option>
-                            {stunPoolNodes.map((n) => (
-                              <option key={n.id} value={n.addr}>
-                                {n.name} ({n.addr}){n.lastRttMs !== null ? ` · ${n.lastRttMs}ms` : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        {natResult && <p className={styles.stepHint}>{natResult.advice}</p>}
-                      </div>
-                    )}
-                  </>
-                )}
-
-                {/* ===== C：虚拟组网（EasyTier / Tailscale / ZeroTier） ===== */}
-                {activeGuide === "mesh" && (
-                  <>
-                    <div className={styles.guideHeader}>
+                {/* ===== 卡片 3：虚拟组网（EasyTier / Tailscale / ZeroTier） ===== */}
+                <article id="method-card-mesh" className={styles.methodCard} aria-label="虚拟组网直连">
+                    <div className={styles.methodCardHead}>
                       <div className={styles.guideTitleGroup}>
                         <h2 className={styles.guideTitle}>虚拟组网直连</h2>
                         <p className={styles.guideSubtitle}>
                           把多台设备拉进同一虚拟局域网（EasyTier / Tailscale / ZeroTier），穿透任意复杂网络。
                         </p>
                       </div>
-                      <div className={styles.roleSwitch} role="tablist" aria-label="虚拟组网操作">
+                      <div className={styles.methodHeadRight}>
+                        <button
+                          type="button"
+                          className={styles.flowBtn}
+                          onClick={() => setFlowModalFamily("mesh")}
+                        >
+                          流程说明
+                        </button>
+                        <div className={styles.roleSwitch} role="tablist" aria-label="虚拟组网操作">
                         <button
                           type="button"
                           role="tab"
@@ -3274,6 +3130,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         >
                           组网房间
                         </button>
+                        </div>
                       </div>
                     </div>
 
@@ -3544,20 +3401,26 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         )}
                       </div>
                     )}
-                  </>
-                )}
+                </article>
 
-                {/* ===== D：自建中转（9 位 ID 连接） ===== */}
-                {activeGuide === "relay" && (
-                  <>
-                    <div className={styles.guideHeader}>
+                {/* ===== 卡片 4：自建中转（9 位 ID 连接） ===== */}
+                <article id="method-card-relay" className={styles.methodCard} aria-label="自建中转 · 9 位 ID 连接">
+                    <div className={styles.methodCardHead}>
                       <div className={styles.guideTitleGroup}>
                         <h2 className={styles.guideTitle}>自建中转 · 9 位 ID 连接</h2>
                         <p className={styles.guideSubtitle}>
                           双端填写同一自建 rd-relay 地址，自动优先打洞直连，打不通无缝走中转。
                         </p>
                       </div>
-                      <div className={styles.roleSwitch} role="tablist" aria-label="选择本机角色">
+                      <div className={styles.methodHeadRight}>
+                        <button
+                          type="button"
+                          className={styles.flowBtn}
+                          onClick={() => setFlowModalFamily("relay")}
+                        >
+                          流程说明
+                        </button>
+                        <div className={styles.roleSwitch} role="tablist" aria-label="选择本机角色">
                         <button
                           type="button"
                           role="tab"
@@ -3584,6 +3447,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         >
                           我的 9 位 ID
                         </button>
+                        </div>
                       </div>
                     </div>
 
@@ -3716,18 +3580,25 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         </span>
                       </div>
                     )}
-                  </>
-                )}
+                </article>
 
-                {/* ===== E：轻量穿透（frp / CF Workers / DERP） ===== */}
-                {activeGuide === "tunnel" && (
-                  <>
-                    <div className={styles.guideHeader}>
+                {/* ===== 卡片 5：轻量穿透（frp / CF Workers / DERP） ===== */}
+                <article id="method-card-tunnel" className={styles.methodCard} aria-label="轻量 / 无服务器穿透">
+                    <div className={styles.methodCardHead}>
                       <div className={styles.guideTitleGroup}>
                         <h2 className={styles.guideTitle}>轻量 / 无服务器穿透</h2>
                         <p className={styles.guideSubtitle}>
                           适合已配置好 frp 端口映射，或自建 Cloudflare Workers / DERP 边缘节点的场景。
                         </p>
+                      </div>
+                      <div className={styles.methodHeadRight}>
+                        <button
+                          type="button"
+                          className={styles.flowBtn}
+                          onClick={() => setFlowModalFamily("tunnel")}
+                        >
+                          流程说明
+                        </button>
                       </div>
                     </div>
 
@@ -3823,18 +3694,8 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                         )}
                       </div>
                     </div>
-                  </>
-                )}
+                </article>
               </div>
-
-              {familyPlans.length > 0 && (
-                <div className={styles.planListCard}>
-                  <div className={styles.sectionHeadRow}>
-                    <h2 className={styles.sectionHeading}>本方式已保存的方案（{familyPlans.length}）</h2>
-                  </div>
-                  {renderPlanList(familyPlans)}
-                </div>
-              )}
             </div>
           )}
 
@@ -3886,8 +3747,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                     value={poolFilter}
                     onChange={(e) => setPoolFilter(e.target.value as "all" | PoolNodeKind)}
                   >
-                    <option value="all">全部类型 ({serverPool.length})</option>
-                    <option value="stun">STUN 打洞</option>
+                    <option value="all">全部类型 ({visiblePool.length})</option>
                     <option value="relay">自建中转</option>
                     <option value="easytier">EasyTier</option>
                     <option value="cf_worker">CF Workers</option>
@@ -3912,7 +3772,6 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                     onChange={(e) => setBatchKind(e.target.value as "auto" | PoolNodeKind)}
                   >
                     <option value="auto">自动识别类型</option>
-                    <option value="stun">STUN</option>
                     <option value="relay">自建中转</option>
                     <option value="easytier">EasyTier</option>
                     <option value="cf_worker">CF Workers</option>
@@ -3934,7 +3793,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
 
                 {visiblePool.length === 0 ? (
                   <p className={styles.emptyHint}>
-                    节点池为空。点「拉取公共节点」获取公共 STUN / EasyTier / DERP，或用上方 SSH 部署自己的服务器。
+                    节点池为空。点「拉取公共节点」获取 EasyTier / DERP 节点，或用上方 SSH 部署自己的服务器（STUN 探测节点已由后台全自动维护）。
                   </p>
                 ) : (
                   <ul className={styles.poolList}>
@@ -4073,6 +3932,8 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         onCopyText={copyTextSafe}
         onToast={showToast}
       />
+      {/* 连接方式「流程说明」图解弹窗 */}
+      <MethodFlowModal familyId={flowModalFamily} onClose={() => setFlowModalFamily(null)} />
     </section>
   );
 }

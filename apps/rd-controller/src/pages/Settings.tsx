@@ -67,6 +67,11 @@ import {
   crashReportUrl,
   type CrashEntry,
 } from "../api/crash";
+import {
+  labStunAutoRefresh,
+  labStunAutoStatus,
+  type StunAutoStatusDto,
+} from "../api/lab";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import styles from "./Settings.module.css";
 
@@ -165,6 +170,9 @@ export function Settings() {
   const updater = useUpdater();
   /** 崩溃报告（T-040）：本地 dump 列表；null=读取中/读取失败（按钮禁用）。 */
   const [crashes, setCrashes] = useState<CrashEntry[] | null>(null);
+  /** 后台自动维护的 STUN 节点优选状态（仅高级模式展示一行极简状态）。 */
+  const [stunStatus, setStunStatus] = useState<StunAutoStatusDto | null>(null);
+  const [stunRefreshing, setStunRefreshing] = useState(false);
   /** 授权状态与激活输入（告别手建 AppData\...\license.key）。 */
   const [license, setLicense] = useState<LicenseStatusDto | null>(null);
   const [licenseInput, setLicenseInput] = useState("");
@@ -247,6 +255,23 @@ export function Settings() {
     void crashDumps()
       .then((v) => setCrashes(v ?? []))
       .catch(() => setCrashes(null));
+    void labStunAutoStatus()
+      .then((v) => {
+        if (v && typeof v === "object") setStunStatus(v);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const onRefreshStun = useCallback(async () => {
+    setStunRefreshing(true);
+    try {
+      const res = await labStunAutoRefresh();
+      if (res && typeof res === "object") setStunStatus(res);
+    } catch {
+      // ignore
+    } finally {
+      setStunRefreshing(false);
+    }
   }, []);
 
   // EasyTier 设置（挂载一次；读取失败保持 null，仅提示不阻塞其他节）
@@ -821,6 +846,26 @@ export function Settings() {
             </li>
             {advancedMode && (
               <>
+            <li className={styles.row}>
+              <span className={styles.label}>
+                <b>NAT 穿透探测（STUN 自动优选）</b>
+                <span className={styles.hint}>
+                  {stunStatus
+                    ? `后台自动维护 · 已就绪 ${stunStatus.readyCount} 节点${
+                        stunStatus.bestRttMs !== null ? ` · 最佳 ${stunStatus.bestRttMs} ms` : ""
+                      }${stunStatus.bestServer ? ` (${stunStatus.bestServer})` : ""}`
+                    : "启动时自动后台拉取公共 STUN 并测速择优，无需手动配置"}
+                </span>
+              </span>
+              <button
+                type="button"
+                className={styles.stepBtn}
+                disabled={stunRefreshing || stunStatus?.refreshing}
+                onClick={() => void onRefreshStun()}
+              >
+                {stunRefreshing || stunStatus?.refreshing ? "测速中…" : "重新测速"}
+              </button>
+            </li>
             <li className={styles.row}>
               <span className={styles.label}>
                 <b>SSH 一键部署自建中转服务器</b>

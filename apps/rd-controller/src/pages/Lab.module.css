@@ -2023,3 +2023,265 @@
   background: var(--rd-bg-deep);
   border: 1px solid var(--rd-border-strong);
 }
+
+
+/* ── 统一连接方式页：一行两张卡片 + 流程说明弹窗 ── */
+.methodsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .methodsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.methodCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-card);
+  border: 1px solid var(--rd-border);
+  min-width: 0;
+  transition: border-color var(--rd-dur-fast) var(--rd-ease);
+}
+
+.methodCard:hover {
+  border-color: color-mix(in srgb, var(--rd-accent) 45%, var(--rd-border));
+}
+
+.methodCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.methodHeadRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.flowBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--rd-accent) 45%, var(--rd-border));
+  background: color-mix(in srgb, var(--rd-accent) 12%, transparent);
+  color: var(--rd-accent);
+  font-size: var(--rd-fs-micro);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--rd-dur-fast) var(--rd-ease), border-color var(--rd-dur-fast) var(--rd-ease);
+}
+
+.flowBtn:hover {
+  background: color-mix(in srgb, var(--rd-accent) 22%, transparent);
+  border-color: var(--rd-accent);
+}
+
+.flowModalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.flowModalCard {
+  width: min(760px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--rd-radius-lg, 14px);
+  background: var(--rd-card);
+  border: 1px solid var(--rd-border);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.flowModalHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--rd-border);
+  background: var(--rd-bg-deep);
+}
+
+.flowModalTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flowModalTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--rd-text);
+}
+
+.flowDiscoverBox {
+  margin: 8px 0 0;
+  font-size: var(--rd-fs-dim);
+  line-height: 1.55;
+  color: var(--rd-text-dim);
+}
+
+.flowModalBody {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.flowSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flowSectionTitle {
+  font-size: var(--rd-fs-dim);
+  font-weight: 600;
+  color: var(--rd-text);
+}
+
+.flowNodesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.flowNodeCard {
+  padding: 10px 12px;
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-bg-deep);
+  border: 1px solid var(--rd-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flowNodeTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--rd-fs-dim);
+}
+
+.flowNodeRole {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rd-accent) 16%, transparent);
+  color: var(--rd-accent);
+  white-space: nowrap;
+}
+
+.flowNodeMeta {
+  font-size: 11px;
+  color: var(--rd-ok);
+}
+
+.flowNodeDesc {
+  margin: 2px 0 0;
+  font-size: var(--rd-fs-micro);
+  line-height: 1.5;
+  color: var(--rd-text-dim);
+}
+
+.flowStepsList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flowStepItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-bg-deep);
+  border: 1px solid var(--rd-border);
+}
+
+.flowStepBadge {
+  flex-shrink: 0;
+  font-family: var(--rd-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--rd-accent) 18%, transparent);
+  color: var(--rd-accent);
+  margin-top: 2px;
+}
+
+.flowStepContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flowStepHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--rd-fs-dim);
+}
+
+.flowRouteTag {
+  font-family: var(--rd-font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--rd-card);
+  border: 1px solid var(--rd-border);
+  color: var(--rd-text);
+}
+
+.flowStepDetail {
+  margin: 0;
+  font-size: var(--rd-fs-micro);
+  line-height: 1.5;
+  color: var(--rd-text-dim);
+}
+
+.flowFallbackNote {
+  padding: 10px 12px;
+  border-radius: var(--rd-radius-sm);
+  background: color-mix(in srgb, var(--rd-warn, #f59e0b) 10%, var(--rd-bg-deep));
+  border: 1px solid color-mix(in srgb, var(--rd-warn, #f59e0b) 35%, var(--rd-border));
+  font-size: var(--rd-fs-micro);
+  line-height: 1.5;
+  color: var(--rd-text-dim);
+}

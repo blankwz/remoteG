@@ -178,6 +178,15 @@ async fn probe_one(sock: &UdpSocket, server: &str, tx_id: [u8; 12], timeout: Dur
     }
 }
 
+/// 单独测速一个 STUN 节点（用于后台静默优选最快节点池），成功返回实测 RTT（ms）。
+pub async fn probe_server_rtt(server: &str, timeout: Duration) -> Option<u32> {
+    let sock = UdpSocket::bind("0.0.0.0:0").await.ok()?;
+    let tx_id: [u8; 12] = [0x52, 0x44, 0x50, 0x49, 0x4E, 0x47, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
+    let started = tokio::time::Instant::now();
+    probe_one(&sock, server, tx_id, timeout).await?;
+    Some(started.elapsed().as_millis().min(u32::MAX as u128) as u32)
+}
+
 /// 在 `DIAL` 同一 UDP socket 上用 2 个不同 STUN 节点快速探测本机 NAT 画像（总耗时 ≤ 260ms）。
 pub async fn probe_nat_on_socket(sock: &UdpSocket) -> NatProfile {
     let servers = active_stun_servers();

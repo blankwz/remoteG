@@ -483,3 +483,20 @@ export function labRunRouteSpeedtest(
 ): Promise<RouteSpeedtestReportDto> {
   return call("lab_run_route_speedtest", { req });
 }
+
+export interface StunAutoStatusDto {
+  readyCount: number;
+  bestRttMs: number | null;
+  bestServer: string | null;
+  updatedAtMs: number;
+  source: string;
+  refreshing: boolean;
+}
+
+export function labStunAutoStatus(): Promise<StunAutoStatusDto> {
+  return call("lab_stun_auto_status", {});
+}
+
+export function labStunAutoRefresh(): Promise<StunAutoStatusDto> {
+  return call("lab_stun_auto_refresh", {});
+}

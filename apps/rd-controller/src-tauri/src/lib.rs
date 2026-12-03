@@ -120,6 +120,13 @@ pub fn run() {
                     }
                 }
             }
+            // 启动后台 STUN 自动拉取与并发测速优选（先秒加载本地缓存，再静默刷新并持久化）
+            {
+                let stun_cfg_dir = platform::app_config_dir();
+                tauri::async_runtime::spawn(async move {
+                    commands::lab::init_background_stun_pool(stun_cfg_dir).await;
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -237,6 +244,8 @@ pub fn run() {
             commands::lab::lab_iroh_connect_ticket,
             commands::lab::lab_export_diagnostic_log,
             commands::lab::lab_scan_mesh_peers,
+            commands::lab::lab_stun_auto_status,
+            commands::lab::lab_stun_auto_refresh,
             commands::speedtest::lab_run_route_speedtest,
             // 方案 B：EasyTier 一键组网口令 & 在线成员探测 & 任意方案一键配对直连
             commands::devices::easytier_detect_status,

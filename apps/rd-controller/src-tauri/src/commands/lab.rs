@@ -4295,6 +4295,231 @@ pub async fn lab_scan_mesh_peers(app: AppHandle) -> Result<Vec<MeshPeerItemDto>,
     Ok(out)
 }
 
+/// 后台自动维护的 STUN 优选状态（供「设置 → 高级模式」展示一行极简状态，用户无需手动干预）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StunAutoStatusDto {
+    pub ready_count: usize,
+    pub best_rtt_ms: Option<u32>,
+    pub best_server: Option<String>,
+    pub updated_at_ms: u64,
+    pub source: String,
+    pub refreshing: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StunPoolCache {
+    servers: Vec<String>,
+    best_rtt_ms: Option<u32>,
+    best_server: Option<String>,
+    updated_at_ms: u64,
+    source: String,
+}
+
+fn stun_auto_state() -> &'static Mutex<StunAutoStatusDto> {
+    static STATE: OnceLock<Mutex<StunAutoStatusDto>> = OnceLock::new();
+    STATE.get_or_init(|| {
+        Mutex::new(StunAutoStatusDto {
+            ready_count: rd_transport::stun::active_stun_servers().len(),
+            best_rtt_ms: None,
+            best_server: None,
+            updated_at_ms: 0,
+            source: "内置高速节点".into(),
+            refreshing: false,
+        })
+    })
+}
+
+fn stun_cache_path(config_dir: &std::path::Path) -> std::path::PathBuf {
+    config_dir.join("stun_pool_cache.json")
+}
+
+fn now_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 从本地缓存热加载上次优选好的 STUN 节点池（启动瞬间生效，零等待）。
+fn load_stun_cache(config_dir: &std::path::Path) {
+    let path = stun_cache_path(config_dir);
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(cache) = serde_json::from_str::<StunPoolCache>(&raw) else {
+        return;
+    };
+    if !cache.servers.is_empty() {
+        rd_transport::stun::set_active_stun_servers(cache.servers.clone());
+        if let Ok(mut st) = stun_auto_state().lock() {
+            st.ready_count = cache.servers.len();
+            st.best_rtt_ms = cache.best_rtt_ms;
+            st.best_server = cache.best_server;
+            st.updated_at_ms = cache.updated_at_ms;
+            st.source = cache.source;
+        }
+    }
+}
+
+/// 静默拉取 `pradt2/always-online-stun`（国内 jsDelivr 镜像优先）+ 并发 UDP 测速择优 + 持久化缓存。
+async fn refresh_stun_pool_internal(config_dir: std::path::PathBuf) -> StunAutoStatusDto {
+    if let Ok(mut st) = stun_auto_state().lock() {
+        st.refreshing = true;
+    }
+
+    let mut candidates: Vec<String> = vec![
+        "stun.miwifi.com:3478".into(),
+        "stun.chat.bilibili.com:3478".into(),
+        "stun.hitv.com:3478".into(),
+        "stun.cloudflare.com:3478".into(),
+    ];
+    let mut seen: std::collections::HashSet<String> =
+        candidates.iter().map(|s| s.to_ascii_lowercase()).collect();
+    let mut source_label = "内置高速节点".to_string();
+
+    if let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .user_agent("rd-controller/0.4.7")
+        .build()
+    {
+        let stun_urls = [
+            (
+                "always-online-stun (jsDelivr)",
+                "https://cdn.jsdelivr.net/gh/pradt2/always-online-stun@master/valid_ipv4s.txt",
+            ),
+            (
+                "always-online-stun (jsDelivr hosts)",
+                "https://cdn.jsdelivr.net/gh/pradt2/always-online-stun@master/valid_hosts.txt",
+            ),
+            (
+                "always-online-stun (GitHub)",
+                "https://raw.githubusercontent.com/pradt2/always-online-stun/master/valid_ipv4s.txt",
+            ),
+        ];
+        for (label, url) in stun_urls {
+            if let Ok(resp) = client.get(url).send().await {
+                if resp.status().is_success() {
+                    if let Ok(body) = resp.text().await {
+                        let mut added = 0usize;
+                        for line in body.lines() {
+                            let addr = line.trim();
+                            if addr.is_empty() || !addr.contains(':') || addr.starts_with('#') {
+                                continue;
+                            }
+                            if seen.insert(addr.to_ascii_lowercase()) {
+                                candidates.push(addr.to_string());
+                                added += 1;
+                                if added >= 16 {
+                                    break;
+                                }
+                            }
+                        }
+                        if added > 0 {
+                            source_label = label.to_string();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 并发 UDP Binding 真实测速（每个节点限时 450ms），按延迟从小到大优选最快前 12 个
+    let mut set = tokio::task::JoinSet::new();
+    for srv in candidates.into_iter().take(20) {
+        set.spawn(async move {
+            let rtt = rd_transport::stun::probe_server_rtt(&srv, Duration::from_millis(450)).await;
+            (srv, rtt)
+        });
+    }
+    let mut ranked: Vec<(String, u32)> = Vec::new();
+    while let Some(res) = set.join_next().await {
+        if let Ok((srv, Some(rtt))) = res {
+            ranked.push((srv, rtt));
+        }
+    }
+    ranked.sort_by_key(|(_, rtt)| *rtt);
+    ranked.truncate(12);
+
+    let best_server = ranked.first().map(|(s, _)| s.clone());
+    let best_rtt_ms = ranked.first().map(|(_, r)| *r);
+    let ordered_servers: Vec<String> = ranked.iter().map(|(s, _)| s.clone()).collect();
+    if !ordered_servers.is_empty() {
+        rd_transport::stun::set_active_stun_servers(ordered_servers.clone());
+    }
+
+    let now_ms = now_unix_ms();
+    let final_count = if ordered_servers.is_empty() {
+        rd_transport::stun::active_stun_servers().len()
+    } else {
+        ordered_servers.len()
+    };
+
+    if !ordered_servers.is_empty() {
+        let cache = StunPoolCache {
+            servers: ordered_servers,
+            best_rtt_ms,
+            best_server: best_server.clone(),
+            updated_at_ms: now_ms,
+            source: source_label.clone(),
+        };
+        if let Ok(json) = serde_json::to_string_pretty(&cache) {
+            let _ = std::fs::create_dir_all(&config_dir);
+            let _ = std::fs::write(stun_cache_path(&config_dir), json);
+        }
+    }
+
+    let dto = StunAutoStatusDto {
+        ready_count: final_count,
+        best_rtt_ms,
+        best_server,
+        updated_at_ms: now_ms,
+        source: source_label,
+        refreshing: false,
+    };
+    if let Ok(mut st) = stun_auto_state().lock() {
+        *st = dto.clone();
+    }
+    tracing::info!(
+        ready_count = dto.ready_count,
+        best_rtt_ms = ?dto.best_rtt_ms,
+        best_server = ?dto.best_server,
+        source = %dto.source,
+        "后台 STUN 节点池自动优选完成"
+    );
+    dto
+}
+
+/// 应用启动时调用：先秒加载本地缓存，再静默后台拉取并测速优选最快 STUN 节点。
+pub async fn init_background_stun_pool(config_dir: std::path::PathBuf) {
+    load_stun_cache(&config_dir);
+    let _ = refresh_stun_pool_internal(config_dir).await;
+}
+
+/// 读取当前后台 STUN 自动优选状态（设置页高级模式极简状态行使用）。
+#[tauri::command]
+pub async fn lab_stun_auto_status() -> StunAutoStatusDto {
+    stun_auto_state()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or(StunAutoStatusDto {
+            ready_count: rd_transport::stun::active_stun_servers().len(),
+            best_rtt_ms: None,
+            best_server: None,
+            updated_at_ms: 0,
+            source: "内置高速节点".into(),
+            refreshing: false,
+        })
+}
+
+/// 手动触发一次后台 STUN 节点拉取与并发测速（设置页高级模式可选刷新按钮）。
+#[tauri::command]
+pub async fn lab_stun_auto_refresh() -> StunAutoStatusDto {
+    let dir = crate::platform::app_config_dir();
+    refresh_stun_pool_internal(dir).await
+}
+
 #[cfg(test)]
 mod stun_and_pool_tests {
     use super::*;

@@ -235,15 +235,25 @@ describe("RD Geek Lab 极客操控台", () => {
     });
   });
 
-  it("智能连接中心覆盖 5 大远程方案家族并支持自定义方案绑定", async () => {
+  it("统一连接方式页以一行两张卡片展示全部 5 大连接方式，并支持打开「流程说明」弹窗", async () => {
     render(<Lab deviceId="dev-studio" />);
-    expect(await screen.findByText("局域网直连")).toBeTruthy();
-    expect(screen.getByText("P2P 打洞")).toBeTruthy();
-    expect(screen.getByText("自建中转")).toBeTruthy();
-    expect(screen.getByText("虚拟组网")).toBeTruthy();
-    expect(screen.getByText("轻量/无服务器")).toBeTruthy();
+    fireEvent.click(await screen.findByText("全部连接方式"));
+    expect(await screen.findByRole("heading", { name: "局域网直连" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "P2P 打洞直连" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "自建中转 · 9 位 ID 连接" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "虚拟组网直连" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "轻量 / 无服务器穿透" })).toBeTruthy();
 
-    // 打开自定义方案表单，验证支持 Cloudflare Workers / frp / ZeroTier / DERP 等全部 9 种通道
+    // 每个连接方式都有「流程说明」按钮，点开后清晰展示如何发现对方与各节点流转
+    const flowBtns = screen.getAllByRole("button", { name: "流程说明" });
+    expect(flowBtns.length).toBe(5);
+    fireEvent.click(flowBtns[0]!);
+    expect(await screen.findByRole("dialog", { name: /局域网直连 · 连接流程说明/ })).toBeTruthy();
+    expect(screen.getByText(/如何发现 \/ 推测对方电脑/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "关闭流程说明" }));
+
+    // 切回概览页，验证自定义方案表单覆盖全部通道
+    fireEvent.click(screen.getByText("概览与站点"));
     fireEvent.click(screen.getByText("+ 自定义方案"));
     const modeSelect = screen.getByLabelText("方案类型") as HTMLSelectElement;
     const optionValues = Array.from(modeSelect.options).map((o) => o.value);
@@ -262,9 +272,9 @@ describe("RD Geek Lab 极客操控台", () => {
     );
   });
 
-  it("P2P 打洞向导与虚拟组网向导提供真实可走通的分步交互（生成打洞码/回执码/扫描组网成员直连）", async () => {
+  it("P2P 打洞卡片与虚拟组网卡片提供真实可走通的交互（生成打洞码/回执码/扫描组网成员直连）", async () => {
     render(<Lab deviceId="dev-studio" />);
-    fireEvent.click(await screen.findByText("P2P 打洞"));
+    fireEvent.click(await screen.findByText("全部连接方式"));
     expect(await screen.findByRole("heading", { name: "P2P 打洞直连" })).toBeTruthy();
 
     // 1) 切到「让别人连我」，一键生成 STUN 打洞连接码
@@ -279,9 +289,8 @@ describe("RD Geek Lab 极客操控台", () => {
     fireEvent.click(screen.getByText(/一键打洞并进入远程桌面/));
     expect(await screen.findByText("rd-punch://112.80.248.99:51234")).toBeTruthy();
 
-    // 3) 切换到虚拟组网向导，扫描在线组网设备并呈现「连接桌面」按钮
-    fireEvent.click(screen.getByText("虚拟组网"));
-    expect(await screen.findByRole("heading", { name: "虚拟组网直连" })).toBeTruthy();
+    // 3) 同页虚拟组网卡片，扫描在线组网设备并呈现「连接桌面」按钮
+    expect(screen.getByRole("heading", { name: "虚拟组网直连" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "刷新在线组网设备" }));
     expect(await screen.findByText("Office-PC")).toBeTruthy();
     expect(screen.getByText("10.126.126.2")).toBeTruthy();
