@@ -12,6 +12,7 @@ pub mod identity;
 pub mod netem;
 pub mod relay;
 pub mod relay_ws;
+pub mod stun;
 pub mod turn;
 pub mod verify;
 

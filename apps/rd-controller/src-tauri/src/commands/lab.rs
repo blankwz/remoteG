@@ -2399,52 +2399,77 @@ pub async fn lab_fetch_public_nodes(
         .build()
         .map_err(|e| format!("初始化 HTTP 客户端失败：{e}"))?;
 
-    // 1) 在线拉取 GitHub pradt2/always-online-stun 每小时更新存活表
-    let stun_url =
-        "https://raw.githubusercontent.com/pradt2/always-online-stun/master/valid_hosts.txt";
-    match client.get(stun_url).send().await {
-        Ok(resp) if resp.status().is_success() => {
-            if let Ok(body) = resp.text().await {
-                let mut added = 0usize;
-                for line in body.lines() {
-                    let addr = line.trim();
-                    if addr.is_empty() || !addr.contains(':') || addr.starts_with('#') {
-                        continue;
-                    }
-                    if seen.insert(addr.to_ascii_lowercase()) {
-                        let host = addr.split(':').next().unwrap_or(addr);
-                        nodes.push(PublicNodeItemDto {
-                            name: format!("STUN · {host}"),
-                            kind: "stun".into(),
-                            addr: addr.to_string(),
-                            region: "全球保活".into(),
-                            source: "always-online-stun".into(),
-                            note: "GitHub 每小时自动测活公共 STUN".into(),
-                        });
-                        added += 1;
-                        fetched_online_count += 1;
-                        if added >= 8 {
-                            break;
+    // 1) 在线拉取 GitHub pradt2/always-online-stun 每小时更新存活表（jsDelivr 国内镜像优先 + GitHub Raw 兜底）
+    let stun_urls = [
+        (
+            "jsDelivr 镜像 (valid_ipv4s.txt)",
+            "https://cdn.jsdelivr.net/gh/pradt2/always-online-stun@master/valid_ipv4s.txt",
+        ),
+        (
+            "jsDelivr 镜像 (valid_hosts.txt)",
+            "https://cdn.jsdelivr.net/gh/pradt2/always-online-stun@master/valid_hosts.txt",
+        ),
+        (
+            "GitHub Raw (valid_ipv4s.txt)",
+            "https://raw.githubusercontent.com/pradt2/always-online-stun/master/valid_ipv4s.txt",
+        ),
+        (
+            "GitHub Raw (valid_hosts.txt)",
+            "https://raw.githubusercontent.com/pradt2/always-online-stun/master/valid_hosts.txt",
+        ),
+    ];
+    let mut stun_pulled = false;
+    for (src_label, stun_url) in stun_urls {
+        match client.get(stun_url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(body) = resp.text().await {
+                    let mut added = 0usize;
+                    for line in body.lines() {
+                        let addr = line.trim();
+                        if addr.is_empty() || !addr.contains(':') || addr.starts_with('#') {
+                            continue;
+                        }
+                        if seen.insert(addr.to_ascii_lowercase()) {
+                            let host = addr.split(':').next().unwrap_or(addr);
+                            nodes.push(PublicNodeItemDto {
+                                name: format!("STUN · {host}"),
+                                kind: "stun".into(),
+                                addr: addr.to_string(),
+                                region: "全球保活".into(),
+                                source: "always-online-stun".into(),
+                                note: format!("来自 {src_label}，已自动注入底层 P2P NAT 探测引擎"),
+                            });
+                            added += 1;
+                            fetched_online_count += 1;
+                            if added >= 24 {
+                                break;
+                            }
                         }
                     }
+                    if added > 0 {
+                        stun_pulled = true;
+                        logs.push(format!(
+                            "✓ 从 {src_label} 拉取 always-online-stun 成功：新增 {added} 个实时存活 STUN 节点并已注入底层 P2P 引擎"
+                        ));
+                        break;
+                    }
                 }
-                logs.push(format!(
-                    "✓ 在线拉取 always-online-stun 成功：新增 {added} 个实时存活 STUN 节点"
-                ));
             }
-        }
-        Ok(resp) => {
-            logs.push(format!(
-                "⚠ 在线拉取 always-online-stun 返回 HTTP {}（已保留内置国内节点）",
-                resp.status()
-            ));
-        }
-        Err(e) => {
-            logs.push(format!(
-                "⚠ 访问 GitHub always-online-stun 超时/不可达（{e}），已使用内置国内高速 STUN"
-            ));
+            _ => continue,
         }
     }
+    if !stun_pulled {
+        logs.push(
+            "⚠ 访问 always-online-stun 镜像与 GitHub 均超时（已保留内置国内高速 STUN 节点）".into(),
+        );
+    }
+    // 立即将最新 STUN 池同步给底层 rd-transport 打洞引擎（真正用于 P2P 建连时的 NAT 步长自适应探测！）
+    let active_stuns: Vec<String> = nodes
+        .iter()
+        .filter(|n| n.kind == "stun")
+        .map(|n| n.addr.clone())
+        .collect();
+    rd_transport::stun::set_active_stun_servers(active_stuns);
 
     // 2) 在线拉取 EasyTier 公共社区订阅源（优先用户自定义 URL，其次社区公开 API）
     let mut easytier_sources: Vec<(&str, String)> = Vec::new();

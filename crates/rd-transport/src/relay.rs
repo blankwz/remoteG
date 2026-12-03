@@ -1004,13 +1004,38 @@ async fn punch_over_dial_sock(
     }
     let deadline = Instant::now() + window;
     let mut buf = [0u8; 64];
-    let spray = symmetric_port_spray(candidates[0]);
+    // 利用公共 STUN 节点池（含 always-online-stun）在 DIAL 同端口上快速探测本机 NAT 画像：
+    // - Cone: 精准直打；
+    // - SymmetricSequential(stride): 按实测步长精准预测；
+    // - SymmetricRandom: t=0ms 立即启动 256 端口生日攻击，省下 300ms+ 等待！
+    let nat_profile = if candidates[0].ip().is_loopback() {
+        crate::stun::NatProfile::Unknown
+    } else {
+        let p = crate::stun::probe_nat_on_socket(&sock).await;
+        tracing::info!(?p, target = %candidates[0], "STUN 实时 NAT 画像已驱动 P2P 打洞策略");
+        p
+    };
+    let mut spray = symmetric_port_spray(candidates[0]);
+    if let crate::stun::NatProfile::SymmetricSequential { stride, .. } = nat_profile {
+        if stride != 0 {
+            let base_p = i32::from(candidates[0].port());
+            let mut targeted: Vec<SocketAddr> = (1..=16i32)
+                .filter_map(|k| {
+                    let p = base_p + k * stride;
+                    (1024..=65535).contains(&p).then(|| SocketAddr::new(candidates[0].ip(), p as u16))
+                })
+                .collect();
+            targeted.extend(spray);
+            spray = targeted;
+        }
+    }
     let bday_seed = u64::from(candidates[0].port())
         ^ (std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(0));
     let bday_ports = birthday_random_ports(candidates[0].ip(), 256, bday_seed);
+    let immediate_birthday = matches!(nat_profile, crate::stun::NatProfile::SymmetricRandom(_));
     let mut round = 0u32;
     loop {
         if Instant::now() >= deadline {
@@ -1019,8 +1044,12 @@ async fn punch_over_dial_sock(
         for &target in candidates {
             let _ = sock.send_to(PUNCH_PROBE, target).await;
         }
-        // 第 2/4 轮顺序端口预测扫洞；第 3/6/10/15/20 轮生日攻击（向 256 个随机端口开洞，与被控端 2×128 临时端口碰撞穿透移动 CGNAT！）
-        if matches!(round, 2 | 4) {
+        // 按 STUN NAT 画像自适应发包：随机对称 NAT 首轮即发 256 端口生日攻击；顺序对称按步长扫洞
+        if immediate_birthday && matches!(round, 0 | 2 | 5 | 9 | 14) {
+            for &pred in &bday_ports {
+                let _ = sock.send_to(PUNCH_PROBE, pred).await;
+            }
+        } else if matches!(round, 2 | 4) {
             for &pred in &spray {
                 let _ = sock.send_to(PUNCH_PROBE, pred).await;
             }
