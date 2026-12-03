@@ -727,12 +727,8 @@ impl RelayUdpSocket {
                     // 已处于直连态：检查黑洞超时；仅当距上次直连收包 ≥ 1s 才发轻量保活探针
                     let cur_peer = { *upgraded_slot.lock().expect("upgraded_peer") };
                     if let Some(peer) = cur_peer {
-                        let elapsed = {
-                            rx_ts
-                                .lock()
-                                .expect("last_direct_rx")
-                                .map(|t| t.elapsed())
-                        };
+                        let elapsed =
+                            { rx_ts.lock().expect("last_direct_rx").map(|t| t.elapsed()) };
                         if elapsed.is_some_and(|e| e > DIRECT_BLACKHOLE_TIMEOUT) {
                             *upgraded_slot.lock().expect("upgraded_peer") = None;
                             *rx_ts.lock().expect("last_direct_rx") = None;
@@ -1141,7 +1137,9 @@ async fn punch_over_dial_sock(
             let mut targeted: Vec<SocketAddr> = (1..=16i32)
                 .filter_map(|k| {
                     let p = base_p + k * stride;
-                    (1024..=65535).contains(&p).then(|| SocketAddr::new(candidates[0].ip(), p as u16))
+                    (1024..=65535)
+                        .contains(&p)
+                        .then(|| SocketAddr::new(candidates[0].ip(), p as u16))
                 })
                 .collect();
             targeted.extend(spray);
@@ -1399,7 +1397,8 @@ pub async fn connect_via_relay_punch(
         sock
     };
 
-    let conn = connect_relay_session_with_upgrade(sock, tag, relay, id, expected, direct_addrs).await?;
+    let conn =
+        connect_relay_session_with_upgrade(sock, tag, relay, id, expected, direct_addrs).await?;
     Ok((ConnPath::Relay, conn))
 }
 
@@ -1925,8 +1924,8 @@ mod tests {
 
         // 1) 等待后台探测任务发来 RDPUNCH1
         let mut buf = [0u8; 64];
-        let (n, from) = tokio::time::timeout(Duration::from_secs(2), peer_sock.recv_from(&mut buf))
-            .await??;
+        let (n, from) =
+            tokio::time::timeout(Duration::from_secs(2), peer_sock.recv_from(&mut buf)).await??;
         assert_eq!(&buf[..n], PUNCH_PROBE);
 
         // 2) 对端回发 RDPUNCH1 触发后台无感热升级

@@ -249,7 +249,10 @@ mod tests {
         raw.extend_from_slice(&name_field);
 
         let init = ServerInit::parse(&raw, true).unwrap();
-        assert_eq!((init.framebuffer_width, init.framebuffer_height), (3840, 2160));
+        assert_eq!(
+            (init.framebuffer_width, init.framebuffer_height),
+            (3840, 2160)
+        );
         assert_eq!(init.desktop_name, "Studio Mac");
         let caps = init.apple_capabilities.expect("should parse apple caps");
         assert!(caps.supports_command(AppleServerCapabilities::VIEWER_INFO_COMMAND));

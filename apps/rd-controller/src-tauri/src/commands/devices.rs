@@ -2238,7 +2238,9 @@ pub async fn easytier_detect_status() -> Result<EasyTierStatusDto, String> {
                         } else {
                             ipv4
                         };
-                        if !peers.iter().any(|p: &EasyTierPeerDto| p.hostname == hostname && p.ipv4 == display_ip) {
+                        if !peers.iter().any(|p: &EasyTierPeerDto| {
+                            p.hostname == hostname && p.ipv4 == display_ip
+                        }) {
                             peers.push(EasyTierPeerDto {
                                 hostname,
                                 ipv4: display_ip,

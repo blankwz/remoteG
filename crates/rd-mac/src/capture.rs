@@ -72,14 +72,15 @@ pub const fn even_dimensions(width: u32, height: u32) -> (u32, u32) {
 pub fn list_monitors() -> Vec<MonitorInfo> {
     #[cfg(target_os = "macos")]
     {
-        use crate::ffi::{CGDirectDisplayID, CGDisplayBounds, CGGetActiveDisplayList, CGMainDisplayID};
+        use crate::ffi::{
+            CGDirectDisplayID, CGDisplayBounds, CGGetActiveDisplayList, CGMainDisplayID,
+        };
         const MAX_DISPLAYS: usize = 16;
         let mut ids: [CGDirectDisplayID; MAX_DISPLAYS] = [0; MAX_DISPLAYS];
         let mut count: u32 = 0;
         let main_id = unsafe { CGMainDisplayID() };
-        let rc = unsafe {
-            CGGetActiveDisplayList(MAX_DISPLAYS as u32, ids.as_mut_ptr(), &mut count)
-        };
+        let rc =
+            unsafe { CGGetActiveDisplayList(MAX_DISPLAYS as u32, ids.as_mut_ptr(), &mut count) };
         let active_ids: Vec<CGDirectDisplayID> = if rc == 0 && count > 0 {
             let mut list = ids[..usize::min(count as usize, MAX_DISPLAYS)].to_vec();
             list.sort_by_key(|id| if *id == main_id { 0 } else { 1 });
@@ -92,7 +93,8 @@ pub fn list_monitors() -> Vec<MonitorInfo> {
             .enumerate()
             .map(|(index, id)| {
                 let b = unsafe { CGDisplayBounds(id) };
-                let (w, h) = even_dimensions(b.size.width.max(2.0) as u32, b.size.height.max(2.0) as u32);
+                let (w, h) =
+                    even_dimensions(b.size.width.max(2.0) as u32, b.size.height.max(2.0) as u32);
                 let primary = id == main_id;
                 let label = if primary {
                     format!("完整桌面（主显示器 {w}×{h}）")

@@ -91,7 +91,10 @@ pub async fn probe_apple_screen(
     let timeout = Duration::from_millis(timeout_ms.unwrap_or(3000).clamp(500, 10_000));
     let res = rd_apple_screen::probe_apple_screen_sharing(&resolved, timeout).await?;
 
-    let server_version = format!("{}.{:03}", res.server_version.major, res.server_version.minor);
+    let server_version = format!(
+        "{}.{:03}",
+        res.server_version.major, res.server_version.minor
+    );
     let negotiated_version = format!(
         "{}.{:03}",
         res.negotiated_version.major, res.negotiated_version.minor
@@ -113,7 +116,10 @@ pub async fn probe_apple_screen(
             res.rtt_ms
         )
     } else {
-        format!("标准 VNC/RFB 服务（RFB {negotiated_version}，RTT {}ms）", res.rtt_ms)
+        format!(
+            "标准 VNC/RFB 服务（RFB {negotiated_version}，RTT {}ms）",
+            res.rtt_ms
+        )
     };
 
     Ok(AppleScreenProbeDto {

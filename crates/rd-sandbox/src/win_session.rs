@@ -166,7 +166,10 @@ pub(crate) fn parse_qwinsta_output(stdout: &str) -> Vec<SandboxInstance> {
         }
 
         // 找到纯数字的 Session ID（兼容 SESSIONNAME 为空的情况）
-        let Some(id_idx) = tokens.iter().position(|t| t.chars().all(|c| c.is_ascii_digit())) else {
+        let Some(id_idx) = tokens
+            .iter()
+            .position(|t| t.chars().all(|c| c.is_ascii_digit()))
+        else {
             continue;
         };
         let session_id = tokens[id_idx];

@@ -81,7 +81,10 @@ pub async fn collect(listen_port: u16, easytier_ip: Option<IpAddr>) -> Vec<Socke
     out.extend(other);
 
     out.truncate(MAX_CANDIDATES);
-    tracing::info!(?out, "直连候选采集完成（已按 IPv6/UPnP/Mesh/LAN 优先级排序）");
+    tracing::info!(
+        ?out,
+        "直连候选采集完成（已按 IPv6/UPnP/Mesh/LAN 优先级排序）"
+    );
     out
 }
 

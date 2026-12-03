@@ -64,15 +64,12 @@ pub fn set_active_stun_servers(addrs: Vec<String>) {
 
 /// 读取当前运行时 STUN 节点池快照。
 pub fn active_stun_servers() -> Vec<String> {
-    stun_pool()
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_else(|_| {
-            DEFAULT_STUN_SERVERS
-                .iter()
-                .map(|s| (*s).to_string())
-                .collect()
-        })
+    stun_pool().lock().map(|g| g.clone()).unwrap_or_else(|_| {
+        DEFAULT_STUN_SERVERS
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect()
+    })
 }
 
 /// 实测 NAT 行为画像（直接决定 `punch_over_dial_sock` 的发包节奏）。
@@ -152,7 +149,12 @@ pub fn parse_binding_response(pkt: &[u8], expected_tx: &[u8; 12]) -> Option<Sock
 }
 
 /// 在给定 `sock` 上向单个 STUN 服务器做一次快速 Binding 探测（限时 `timeout`）。
-async fn probe_one(sock: &UdpSocket, server: &str, tx_id: [u8; 12], timeout: Duration) -> Option<SocketAddr> {
+async fn probe_one(
+    sock: &UdpSocket,
+    server: &str,
+    tx_id: [u8; 12],
+    timeout: Duration,
+) -> Option<SocketAddr> {
     let target = tokio::time::timeout(Duration::from_millis(120), tokio::net::lookup_host(server))
         .await
         .ok()?
@@ -181,7 +183,9 @@ async fn probe_one(sock: &UdpSocket, server: &str, tx_id: [u8; 12], timeout: Dur
 /// 单独测速一个 STUN 节点（用于后台静默优选最快节点池），成功返回实测 RTT（ms）。
 pub async fn probe_server_rtt(server: &str, timeout: Duration) -> Option<u32> {
     let sock = UdpSocket::bind("0.0.0.0:0").await.ok()?;
-    let tx_id: [u8; 12] = [0x52, 0x44, 0x50, 0x49, 0x4E, 0x47, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
+    let tx_id: [u8; 12] = [
+        0x52, 0x44, 0x50, 0x49, 0x4E, 0x47, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+    ];
     let started = tokio::time::Instant::now();
     probe_one(&sock, server, tx_id, timeout).await?;
     Some(started.elapsed().as_millis().min(u32::MAX as u128) as u32)

@@ -57,8 +57,9 @@ pub async fn probe() -> BackendProbe {
             ready: true,
             recommended: true,
             version: Some(bin.into()),
-            detail: "已检测到 UTM（utmctl），可后台启停轻量级 macOS/Linux/Windows VM 并零干扰控制。"
-                .into(),
+            detail:
+                "已检测到 UTM（utmctl），可后台启停轻量级 macOS/Linux/Windows VM 并零干扰控制。"
+                    .into(),
             install_hint,
         },
         None => BackendProbe {

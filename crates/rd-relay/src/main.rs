@@ -17,10 +17,10 @@ fn parse_cli_args<I: IntoIterator<Item = String>>(
 
     while let Some(arg) = iter.next() {
         if arg == "--listen" || arg == "-l" {
-            raw_bind = Some(
-                iter.next()
-                    .ok_or_else(|| anyhow::anyhow!("{arg} 缺少监听地址参数（示例 0.0.0.0:21118）"))?,
-            );
+            raw_bind =
+                Some(iter.next().ok_or_else(|| {
+                    anyhow::anyhow!("{arg} 缺少监听地址参数（示例 0.0.0.0:21118）")
+                })?);
         } else if let Some(v) = arg.strip_prefix("--listen=") {
             raw_bind = Some(v.to_string());
         } else if arg == "--secret" || arg == "-s" {

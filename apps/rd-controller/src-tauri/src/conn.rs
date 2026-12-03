@@ -651,10 +651,9 @@ impl DeviceConn {
             let relay_addr = resolve_relay_socket(relay_raw)
                 .await
                 .context("中继地址无效")?;
-            let c =
-                rd_transport::connect_via_relay_only(relay_addr, target_fp, identity, expected)
-                    .await
-                    .context("强制中继连接失败")?;
+            let c = rd_transport::connect_via_relay_only(relay_addr, target_fp, identity, expected)
+                .await
+                .context("强制中继连接失败")?;
             active_route = format!("rd-relay ({relay_addr})");
             Arc::new(c)
         } else if force_route == "punch" {
@@ -1090,7 +1089,11 @@ impl DeviceConn {
     }
 
     pub fn host_version(&self) -> String {
-        self.inner.host_version.lock().expect("host_version").clone()
+        self.inner
+            .host_version
+            .lock()
+            .expect("host_version")
+            .clone()
     }
 
     pub fn media_fec(&self) -> bool {

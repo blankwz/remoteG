@@ -98,8 +98,8 @@ pub fn parse_rich_ticket(raw: &str) -> anyhow::Result<IrohTicketPayload> {
         anyhow::bail!("Iroh 节点 ID 不能为空");
     }
     let (id_part, query) = stripped.split_once('?').unwrap_or((stripped, ""));
-    let peer_id =
-        EndpointId::from_str(id_part.trim()).context("Iroh 节点 ID 格式无效（应为 64 位公钥 hex）")?;
+    let peer_id = EndpointId::from_str(id_part.trim())
+        .context("Iroh 节点 ID 格式无效（应为 64 位公钥 hex）")?;
     let mut pair_code = String::new();
     let mut fingerprint_hex = String::new();
     let mut host_name = String::new();

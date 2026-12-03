@@ -673,7 +673,14 @@ pub async fn spawn_with_secret(
             let tag = u64::from_le_bytes(buf[..8].try_into().expect("8 字节"));
             let pkt = &buf[..n];
             if tag == TAG_CONTROL {
-                handle_control(&sock, &table, pkt, from, secret.as_deref().map(|s| s.as_str())).await;
+                handle_control(
+                    &sock,
+                    &table,
+                    pkt,
+                    from,
+                    secret.as_deref().map(|s| s.as_str()),
+                )
+                .await;
             } else {
                 // 原样转发（含 tag）：两端虚拟 socket 用 tag 验证会话归属，
                 // 且 QUIC 包一个字节都不能动（密文完整性）
@@ -1476,7 +1483,9 @@ mod tests {
         let ctrl = UdpSocket::bind("127.0.0.1:0").await?;
         let fp_agent = [0x66u8; 32];
 
-        agent.send_to(&encode_control(TYPE_REG, &fp_agent), relay).await?;
+        agent
+            .send_to(&encode_control(TYPE_REG, &fp_agent), relay)
+            .await?;
         wait_for(
             || {
                 let mut b = [0u8; 64];
@@ -1488,7 +1497,8 @@ mod tests {
         .await?;
 
         // 1) 未带凭证的 legacy DIAL → STATUS_UNAUTHORIZED
-        ctrl.send_to(&encode_control(TYPE_DIAL, &fp_agent), relay).await?;
+        ctrl.send_to(&encode_control(TYPE_DIAL, &fp_agent), relay)
+            .await?;
         let (st1, _) = wait_for(
             || {
                 let mut b = [0u8; 128];

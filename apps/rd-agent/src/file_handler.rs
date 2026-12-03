@@ -584,7 +584,11 @@ fn launch_host_app(cmd: &str) -> anyhow::Result<String> {
                 }
             }
             "powershell" | "powershell.exe" | "pwsh" => {
-                let exe = if lower == "pwsh" { "pwsh.exe" } else { "powershell.exe" };
+                let exe = if lower == "pwsh" {
+                    "pwsh.exe"
+                } else {
+                    "powershell.exe"
+                };
                 std::process::Command::new("cmd.exe")
                     .args(["/c", "start", "", exe])
                     .creation_flags(CREATE_NO_WINDOW)
@@ -631,7 +635,9 @@ fn launch_host_app(cmd: &str) -> anyhow::Result<String> {
             "powershell" | "cmd" | "wt" | "terminal" => "Terminal",
             _ => cmd,
         };
-        std::process::Command::new("open").args(["-a", target]).spawn()?;
+        std::process::Command::new("open")
+            .args(["-a", target])
+            .spawn()?;
         Ok(target.to_string())
     }
     #[cfg(all(not(windows), not(target_os = "macos")))]

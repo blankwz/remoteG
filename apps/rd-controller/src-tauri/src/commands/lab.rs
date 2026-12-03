@@ -1419,7 +1419,9 @@ pub async fn lab_probe_target_plan(
     if plan.mode == "iroh" {
         #[cfg(target_os = "ios")]
         {
-            logs.push("✗ iOS 初版暂未启用 Iroh 通道，请改用局域网直连、空间站 9 位短码或自建中转".into());
+            logs.push(
+                "✗ iOS 初版暂未启用 Iroh 通道，请改用局域网直连、空间站 9 位短码或自建中转".into(),
+            );
             return Ok(RealPlanProbeResultDto {
                 plan_id: plan.plan_id,
                 plan_name: plan.plan_name,
@@ -1442,73 +1444,73 @@ pub async fn lab_probe_target_plan(
         }
         #[cfg(not(target_os = "ios"))]
         {
-        let target_raw = plan.target_addr.trim();
-        let peer_id = match rd_iroh::parse_ticket(target_raw) {
-            Ok(id) => id,
-            Err(e) => {
-                logs.push(format!("✗ {e}"));
-                return Ok(RealPlanProbeResultDto {
-                    plan_id: plan.plan_id,
-                    plan_name: plan.plan_name,
-                    mode: plan.mode,
-                    resolved_addr: target_raw.to_string(),
-                    ok: false,
-                    reachable_count: 0,
-                    total_probes: rounds,
-                    loss_pct: 100.0,
-                    min_rtt_ms: None,
-                    avg_rtt_ms: None,
-                    max_rtt_ms: None,
-                    jitter_ms: None,
-                    node_rtt_ms: None,
-                    target_rtt_ms: None,
-                    peer_fingerprint: None,
-                    route_detail: format!("Iroh 口令无效：{e}"),
-                    logs,
-                });
-            }
-        };
-        let node = rd_iroh::IrohNode::bind()
-            .await
-            .map_err(|e| format!("启动 Iroh 探针节点失败：{e}"))?;
-        for idx in 1..=rounds {
-            match node.probe_addr(peer_id, Duration::from_secs(6)).await {
-                Ok(res) => {
-                    rtts.push(res.rtt_ms);
-                    logs.push(format!("✓ 第 {idx}/{rounds} 轮：{}", res.detail));
-                }
+            let target_raw = plan.target_addr.trim();
+            let peer_id = match rd_iroh::parse_ticket(target_raw) {
+                Ok(id) => id,
                 Err(e) => {
-                    logs.push(format!("✗ 第 {idx}/{rounds} 轮失败：{e}"));
+                    logs.push(format!("✗ {e}"));
+                    return Ok(RealPlanProbeResultDto {
+                        plan_id: plan.plan_id,
+                        plan_name: plan.plan_name,
+                        mode: plan.mode,
+                        resolved_addr: target_raw.to_string(),
+                        ok: false,
+                        reachable_count: 0,
+                        total_probes: rounds,
+                        loss_pct: 100.0,
+                        min_rtt_ms: None,
+                        avg_rtt_ms: None,
+                        max_rtt_ms: None,
+                        jitter_ms: None,
+                        node_rtt_ms: None,
+                        target_rtt_ms: None,
+                        peer_fingerprint: None,
+                        route_detail: format!("Iroh 口令无效：{e}"),
+                        logs,
+                    });
+                }
+            };
+            let node = rd_iroh::IrohNode::bind()
+                .await
+                .map_err(|e| format!("启动 Iroh 探针节点失败：{e}"))?;
+            for idx in 1..=rounds {
+                match node.probe_addr(peer_id, Duration::from_secs(6)).await {
+                    Ok(res) => {
+                        rtts.push(res.rtt_ms);
+                        logs.push(format!("✓ 第 {idx}/{rounds} 轮：{}", res.detail));
+                    }
+                    Err(e) => {
+                        logs.push(format!("✗ 第 {idx}/{rounds} 轮失败：{e}"));
+                    }
                 }
             }
-        }
-        node.close().await;
-        let reachable = rtts.len() as u32;
-        let ok = reachable > 0;
-        let avg_rtt = ok.then(|| rtts.iter().sum::<f64>() / rtts.len() as f64);
-        return Ok(RealPlanProbeResultDto {
-            plan_id: plan.plan_id,
-            plan_name: plan.plan_name,
-            mode: plan.mode,
-            resolved_addr: rd_iroh::encode_ticket(&peer_id),
-            ok,
-            reachable_count: reachable,
-            total_probes: rounds,
-            loss_pct: ((rounds - reachable) as f64 / rounds as f64) * 100.0,
-            min_rtt_ms: rtts.iter().copied().reduce(f64::min),
-            avg_rtt_ms: avg_rtt,
-            max_rtt_ms: rtts.iter().copied().reduce(f64::max),
-            jitter_ms: avg_rtt.map(|_| 0.0),
-            node_rtt_ms: None,
-            target_rtt_ms: avg_rtt,
-            peer_fingerprint: Some(peer_id.to_string()),
-            route_detail: if ok {
-                "Iroh 零服务器全自动 P2P 可达（自动打洞 + 免费中继热升级）".into()
-            } else {
-                "Iroh 对端未在线或公网中继受阻".into()
-            },
-            logs,
-        });
+            node.close().await;
+            let reachable = rtts.len() as u32;
+            let ok = reachable > 0;
+            let avg_rtt = ok.then(|| rtts.iter().sum::<f64>() / rtts.len() as f64);
+            return Ok(RealPlanProbeResultDto {
+                plan_id: plan.plan_id,
+                plan_name: plan.plan_name,
+                mode: plan.mode,
+                resolved_addr: rd_iroh::encode_ticket(&peer_id),
+                ok,
+                reachable_count: reachable,
+                total_probes: rounds,
+                loss_pct: ((rounds - reachable) as f64 / rounds as f64) * 100.0,
+                min_rtt_ms: rtts.iter().copied().reduce(f64::min),
+                avg_rtt_ms: avg_rtt,
+                max_rtt_ms: rtts.iter().copied().reduce(f64::max),
+                jitter_ms: avg_rtt.map(|_| 0.0),
+                node_rtt_ms: None,
+                target_rtt_ms: avg_rtt,
+                peer_fingerprint: Some(peer_id.to_string()),
+                route_detail: if ok {
+                    "Iroh 零服务器全自动 P2P 可达（自动打洞 + 免费中继热升级）".into()
+                } else {
+                    "Iroh 对端未在线或公网中继受阻".into()
+                },
+                logs,
+            });
         }
     }
 
@@ -2598,32 +2600,41 @@ pub async fn lab_probe_node(kind: String, addr: String) -> Result<NodeProbeResul
     }
 
     let k = kind.trim().to_ascii_lowercase();
-    if k == "turn" || trimmed.to_ascii_lowercase().starts_with("turn:") || trimmed.to_ascii_lowercase().starts_with("turns:") {
+    if k == "turn"
+        || trimmed.to_ascii_lowercase().starts_with("turn:")
+        || trimmed.to_ascii_lowercase().starts_with("turns:")
+    {
         return match rd_transport::parse_turn_uri(&trimmed) {
-            Ok(cfg) => match rd_transport::probe_turn_allocate(&cfg, Duration::from_millis(3000)).await {
-                Ok(res) => Ok(NodeProbeResultDto {
-                    addr: trimmed,
-                    kind: "turn".into(),
-                    ok: true,
-                    rtt_ms: Some((res.rtt_ms * 10.0).round() / 10.0),
-                    mapped_addr: Some(res.relayed_addr.to_string()),
-                    detail: format!(
-                        "TURN Allocate 成功 {:.1}ms · 中继分配 {} (租期 {}s{})",
-                        res.rtt_ms,
-                        res.relayed_addr,
-                        res.lifetime_secs,
-                        if res.authenticated { " · 已鉴权" } else { "" }
-                    ),
-                }),
-                Err(e) => Ok(NodeProbeResultDto {
-                    addr: trimmed,
-                    kind: "turn".into(),
-                    ok: false,
-                    rtt_ms: None,
-                    mapped_addr: None,
-                    detail: format!("TURN Allocate 失败：{e}"),
-                }),
-            },
+            Ok(cfg) => {
+                match rd_transport::probe_turn_allocate(&cfg, Duration::from_millis(3000)).await {
+                    Ok(res) => Ok(NodeProbeResultDto {
+                        addr: trimmed,
+                        kind: "turn".into(),
+                        ok: true,
+                        rtt_ms: Some((res.rtt_ms * 10.0).round() / 10.0),
+                        mapped_addr: Some(res.relayed_addr.to_string()),
+                        detail: format!(
+                            "TURN Allocate 成功 {:.1}ms · 中继分配 {} (租期 {}s{})",
+                            res.rtt_ms,
+                            res.relayed_addr,
+                            res.lifetime_secs,
+                            if res.authenticated {
+                                " · 已鉴权"
+                            } else {
+                                ""
+                            }
+                        ),
+                    }),
+                    Err(e) => Ok(NodeProbeResultDto {
+                        addr: trimmed,
+                        kind: "turn".into(),
+                        ok: false,
+                        rtt_ms: None,
+                        mapped_addr: None,
+                        detail: format!("TURN Allocate 失败：{e}"),
+                    }),
+                }
+            }
             Err(e) => Ok(NodeProbeResultDto {
                 addr: trimmed,
                 kind: "turn".into(),
@@ -3230,8 +3241,32 @@ pub async fn lab_p2p_host_open(
                 )
             })
         };
-        if let Some((sock, mapped_addr, nat_type)) = existing {
+        if let Some((sock, mut mapped_addr, nat_type)) = existing {
             let local_port = sock.local_addr().map(|a| a.port()).unwrap_or(0);
+            let mut stun_used = stun_list
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "stun.miwifi.com:3478".into());
+            // 复用已有 UDP socket 时做一次快速 STUN 复测：若切网导致公网映射变更，立即刷新槽位缓存。
+            for srv in stun_list.iter().take(2) {
+                if let Ok((_, fresh_mapped)) = stun_probe_on_socket(&sock, srv).await {
+                    stun_used = srv.clone();
+                    if fresh_mapped != mapped_addr {
+                        tracing::info!(
+                            old = %mapped_addr,
+                            new = %fresh_mapped,
+                            "[P2P-HOST] 复用洞口检测到公网映射变更，已自动刷新"
+                        );
+                        mapped_addr = fresh_mapped.clone();
+                        if let Ok(mut slot) = p2p_host_slot().lock()
+                            && let Some(s) = slot.as_mut()
+                        {
+                            s.mapped_addr = fresh_mapped;
+                        }
+                    }
+                    break;
+                }
+            }
             let pair_code = {
                 let mut pairing = state.pairing.lock().expect("pairing lock");
                 if let Some((existing_code, exp)) = pairing.current_code()
@@ -3242,10 +3277,6 @@ pub async fn lab_p2p_host_open(
                     pairing.new_code()
                 }
             };
-            let stun_used = stun_list
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "stun.miwifi.com:3478".into());
             let mut cand_set: Vec<String> = vec![mapped_addr.clone()];
             if local_port > 0 {
                 if let Ok(ifaces) = if_addrs::get_if_addrs() {
@@ -3254,6 +3285,10 @@ pub async fn lab_p2p_host_open(
                             continue;
                         }
                         if let std::net::IpAddr::V4(v4) = iface.ip() {
+                            let [a, b, _, _] = v4.octets();
+                            if (a == 169 && b == 254) || (a == 198 && (b == 18 || b == 19)) {
+                                continue;
+                            }
                             let s = format!("{v4}:{local_port}");
                             if !cand_set.contains(&s) {
                                 cand_set.push(s);
@@ -4106,91 +4141,92 @@ pub async fn lab_iroh_connect_ticket(
     }
     #[cfg(not(target_os = "ios"))]
     {
-    let payload = rd_iroh::parse_rich_ticket(&ticket).map_err(|e| format!("{e:#}"))?;
-    let final_code = code
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| payload.pair_code.clone());
-    let expected_fp: Option<rd_transport::Fingerprint> = if payload.fingerprint_hex.len() == 64 {
-        let mut arr = [0u8; 32];
-        let mut ok_hex = true;
-        for (i, b) in arr.iter_mut().enumerate() {
-            if let Ok(v) = u8::from_str_radix(&payload.fingerprint_hex[i * 2..i * 2 + 2], 16) {
-                *b = v;
-            } else {
-                ok_hex = false;
-                break;
+        let payload = rd_iroh::parse_rich_ticket(&ticket).map_err(|e| format!("{e:#}"))?;
+        let final_code = code
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| payload.pair_code.clone());
+        let expected_fp: Option<rd_transport::Fingerprint> = if payload.fingerprint_hex.len() == 64
+        {
+            let mut arr = [0u8; 32];
+            let mut ok_hex = true;
+            for (i, b) in arr.iter_mut().enumerate() {
+                if let Ok(v) = u8::from_str_radix(&payload.fingerprint_hex[i * 2..i * 2 + 2], 16) {
+                    *b = v;
+                } else {
+                    ok_hex = false;
+                    break;
+                }
+            }
+            ok_hex.then_some(rd_transport::Fingerprint(arr))
+        } else {
+            None
+        };
+
+        let (proxy_addr, proxy_task) = {
+            let mut guard = iroh_ctrl_slot().lock().await;
+            if guard.is_none() {
+                let node = rd_iroh::IrohNode::bind()
+                    .await
+                    .map_err(|e| format!("初始化控制端 Iroh 节点失败：{e:#}"))?;
+                *guard = Some(IrohCtrlSlot {
+                    node,
+                    proxies: Vec::new(),
+                });
+            }
+            let slot = guard.as_mut().expect("iroh ctrl slot");
+            let (addr, task) = slot
+                .node
+                .start_local_udp_proxy(payload.peer_id, Duration::from_secs(12))
+                .await
+                .map_err(|e| format!("Iroh 建连失败：{e:#}"))?;
+            // 清理已退出的旧代理句柄
+            slot.proxies.retain(|h| !h.is_finished());
+            (addr, task)
+        };
+
+        let id = state.identity().clone();
+        let raw_conn = match tokio::time::timeout(
+            Duration::from_secs(10),
+            rd_transport::connect(proxy_addr, &id, expected_fp),
+        )
+        .await
+        {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => {
+                proxy_task.abort();
+                return Err(format!("Iroh 隧道已通，但端到端 QUIC 握手失败：{e:#}"));
+            }
+            Err(_) => {
+                proxy_task.abort();
+                return Err("Iroh 隧道 QUIC 握手超时（请确认被控端服务正常运行）".into());
+            }
+        };
+
+        {
+            let mut guard = iroh_ctrl_slot().lock().await;
+            if let Some(slot) = guard.as_mut() {
+                slot.proxies.push(proxy_task);
             }
         }
-        ok_hex.then_some(rd_transport::Fingerprint(arr))
-    } else {
-        None
-    };
 
-    let (proxy_addr, proxy_task) = {
-        let mut guard = iroh_ctrl_slot().lock().await;
-        if guard.is_none() {
-            let node = rd_iroh::IrohNode::bind()
-                .await
-                .map_err(|e| format!("初始化控制端 Iroh 节点失败：{e:#}"))?;
-            *guard = Some(IrohCtrlSlot {
-                node,
-                proxies: Vec::new(),
-            });
-        }
-        let slot = guard.as_mut().expect("iroh ctrl slot");
-        let (addr, task) = slot
-            .node
-            .start_local_udp_proxy(payload.peer_id, Duration::from_secs(12))
-            .await
-            .map_err(|e| format!("Iroh 建连失败：{e:#}"))?;
-        // 清理已退出的旧代理句柄
-        slot.proxies.retain(|h| !h.is_finished());
-        (addr, task)
-    };
-
-    let id = state.identity().clone();
-    let raw_conn = match tokio::time::timeout(
-        Duration::from_secs(10),
-        rd_transport::connect(proxy_addr, &id, expected_fp),
-    )
-    .await
-    {
-        Ok(Ok(c)) => c,
-        Ok(Err(e)) => {
-            proxy_task.abort();
-            return Err(format!("Iroh 隧道已通，但端到端 QUIC 握手失败：{e:#}"));
-        }
-        Err(_) => {
-            proxy_task.abort();
-            return Err("Iroh 隧道 QUIC 握手超时（请确认被控端服务正常运行）".into());
-        }
-    };
-
-    {
-        let mut guard = iroh_ctrl_slot().lock().await;
-        if let Some(slot) = guard.as_mut() {
-            slot.proxies.push(proxy_task);
-        }
-    }
-
-    let short_id: String = payload.peer_id.to_string().chars().take(10).collect();
-    let route_tag = format!("Iroh 全自动 P2P ({short_id}…)");
-    finalize_p2p_established(
-        proxy_addr,
-        route_tag,
-        raw_conn,
-        &final_code,
-        &payload.host_name,
-        String::new(),
-        "iroh-auto".into(),
-        "iroh-auto".into(),
-        0,
-        0,
-        1,
-        &app,
-        &state,
-    )
-    .await
+        let short_id: String = payload.peer_id.to_string().chars().take(10).collect();
+        let route_tag = format!("Iroh 全自动 P2P ({short_id}…)");
+        finalize_p2p_established(
+            proxy_addr,
+            route_tag,
+            raw_conn,
+            &final_code,
+            &payload.host_name,
+            String::new(),
+            "iroh-auto".into(),
+            "iroh-auto".into(),
+            0,
+            0,
+            1,
+            &app,
+            &state,
+        )
+        .await
     }
 }
 

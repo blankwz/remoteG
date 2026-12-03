@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use crate::cmd::run_cmd;
 use crate::types::{
-    validate_resource_id, validate_sandbox_name, BackendProbe, CreateSandboxRequest,
-    SandboxAction, SandboxActionResult, SandboxBackendKind, SandboxInstance, SandboxStatus,
+    validate_resource_id, validate_sandbox_name, BackendProbe, CreateSandboxRequest, SandboxAction,
+    SandboxActionResult, SandboxBackendKind, SandboxInstance, SandboxStatus,
 };
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
@@ -21,8 +21,8 @@ const LABEL_KEY: &str = "rd.sandbox=true";
 pub async fn probe() -> BackendProbe {
     let supported_on_os = !cfg!(any(target_os = "android", target_os = "ios"));
     let recommended = true;
-    let install_hint = "安装 Docker Desktop（Windows / macOS）或 Docker Engine（Linux）并启动服务。"
-        .to_string();
+    let install_hint =
+        "安装 Docker Desktop（Windows / macOS）或 Docker Engine（Linux）并启动服务。".to_string();
 
     if !supported_on_os {
         return BackendProbe {

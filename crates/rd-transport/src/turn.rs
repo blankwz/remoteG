@@ -70,9 +70,15 @@ pub fn parse_turn_uri(raw: &str) -> anyhow::Result<TurnConfig> {
     if s.is_empty() {
         anyhow::bail!("TURN 地址不能为空");
     }
-    let (tls, rest) = if let Some(r) = s.strip_prefix("turns://").or_else(|| s.strip_prefix("turns:")) {
+    let (tls, rest) = if let Some(r) = s
+        .strip_prefix("turns://")
+        .or_else(|| s.strip_prefix("turns:"))
+    {
         (true, r)
-    } else if let Some(r) = s.strip_prefix("turn://").or_else(|| s.strip_prefix("turn:")) {
+    } else if let Some(r) = s
+        .strip_prefix("turn://")
+        .or_else(|| s.strip_prefix("turn:"))
+    {
         (false, r)
     } else {
         (false, s)
@@ -152,8 +158,12 @@ pub async fn probe_turn_on_stream<S: AsyncRead + AsyncWrite + Unpin>(
     }
 
     if pkt1.msg_type == METHOD_ALLOCATE_ERR && pkt1.error_code == Some(401) {
-        let realm = pkt1.realm.ok_or_else(|| anyhow::anyhow!("TURN 401 缺少 REALM"))?;
-        let nonce = pkt1.nonce.ok_or_else(|| anyhow::anyhow!("TURN 401 缺少 NONCE"))?;
+        let realm = pkt1
+            .realm
+            .ok_or_else(|| anyhow::anyhow!("TURN 401 缺少 REALM"))?;
+        let nonce = pkt1
+            .nonce
+            .ok_or_else(|| anyhow::anyhow!("TURN 401 缺少 NONCE"))?;
         if cfg.username.is_empty() {
             anyhow::bail!("TURN TCP 要求鉴权（401 realm={realm}），请填写 turn:user:pass@host:port?transport=tcp");
         }
@@ -171,7 +181,8 @@ pub async fn probe_turn_on_stream<S: AsyncRead + AsyncWrite + Unpin>(
         let raw2 = tokio::time::timeout(timeout, read_stun_frame(stream))
             .await
             .map_err(|_| anyhow::anyhow!("TURN TCP 鉴权 Allocate 超时"))??;
-        let pkt2 = parse_stun_packet(&raw2).ok_or_else(|| anyhow::anyhow!("TURN TCP 鉴权报文非法"))?;
+        let pkt2 =
+            parse_stun_packet(&raw2).ok_or_else(|| anyhow::anyhow!("TURN TCP 鉴权报文非法"))?;
         if pkt2.msg_type != METHOD_ALLOCATE_OK {
             anyhow::bail!("TURN TCP 鉴权失败（code={:?}）", pkt2.error_code);
         }
@@ -250,7 +261,9 @@ pub async fn probe_turn_allocate(
             .nonce
             .ok_or_else(|| anyhow::anyhow!("TURN 401 挑战缺少 NONCE"))?;
         if cfg.username.is_empty() {
-            anyhow::bail!("TURN 服务器要求鉴权（401 realm={realm}），请在地址中提供 turn:user:pass@host:3478");
+            anyhow::bail!(
+                "TURN 服务器要求鉴权（401 realm={realm}），请在地址中提供 turn:user:pass@host:3478"
+            );
         }
         let tx2 = gen_tx_id(2);
         let auth = TurnAuth {
@@ -673,7 +686,8 @@ fn md5_digest(input: &[u8]) -> [u8; 16] {
     }
     msg.extend_from_slice(&bit_len.to_le_bytes());
 
-    let (mut a0, mut b0, mut c0, mut d0) = (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
+    let (mut a0, mut b0, mut c0, mut d0) =
+        (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
     for chunk in msg.chunks_exact(64) {
         let mut m = [0u32; 16];
         for (i, w) in m.iter_mut().enumerate() {
@@ -722,7 +736,13 @@ fn sha1_digest(input: &[u8]) -> [u8; 20] {
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    let mut h = [0x67452301u32, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+    let mut h = [
+        0x67452301u32,
+        0xEFCDAB89,
+        0x98BADCFE,
+        0x10325476,
+        0xC3D2E1F0,
+    ];
     for chunk in msg.chunks_exact(64) {
         let mut w = [0u32; 80];
         for i in 0..16 {
@@ -863,7 +883,10 @@ mod tests {
         let cfg = parse_turn_uri(&format!("turn:rduser:rdpass@{mock_addr}"))?;
         let res = probe_turn_allocate(&cfg, Duration::from_secs(2)).await?;
         assert!(res.authenticated);
-        assert_eq!(res.relayed_addr, "198.51.100.42:49152".parse::<SocketAddr>()?);
+        assert_eq!(
+            res.relayed_addr,
+            "198.51.100.42:49152".parse::<SocketAddr>()?
+        );
         assert_eq!(res.lifetime_secs, 600);
         srv.await?;
         Ok(())
@@ -919,7 +942,10 @@ mod tests {
         assert!(cfg.tcp);
         let res = probe_turn_allocate(&cfg, Duration::from_secs(2)).await?;
         assert!(res.authenticated);
-        assert_eq!(res.relayed_addr, "203.0.113.88:50000".parse::<SocketAddr>()?);
+        assert_eq!(
+            res.relayed_addr,
+            "203.0.113.88:50000".parse::<SocketAddr>()?
+        );
         assert_eq!(res.lifetime_secs, 900);
         srv.await?;
         Ok(())

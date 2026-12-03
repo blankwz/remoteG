@@ -431,7 +431,10 @@ pub fn decode_tile(tile: &TileOut) -> anyhow::Result<DecodedTile> {
     match tile.fmt {
         FMT_SOLID => {
             if tile.data.len() != 4 {
-                bail!("纯色瓦片负载长度异常：期望 4 字节，实际 {}", tile.data.len());
+                bail!(
+                    "纯色瓦片负载长度异常：期望 4 字节，实际 {}",
+                    tile.data.len()
+                );
             }
             let px: [u8; 4] = tile.data[..4].try_into().unwrap();
             let mut bgra = Vec::with_capacity(expect_len);

@@ -162,8 +162,8 @@ impl OpenH264Encoder {
                 (&mut all_info as *mut SBitrateInfo).cast::<c_void>(),
             );
             // 目标码率落地后，收紧 MAX_BITRATE 为目标的 1.25 倍，防止软编关键帧按 200Mbps 尖峰撑爆弱网中继
-            let tight_max = (((bps as f64) * 1.25).round() as u32)
-                .clamp(bps as u32, OH264_MAX_BPS) as c_int;
+            let tight_max =
+                (((bps as f64) * 1.25).round() as u32).clamp(bps as u32, OH264_MAX_BPS) as c_int;
             for layer in [SPATIAL_LAYER_0, SPATIAL_LAYER_ALL] {
                 let mut tight_info = SBitrateInfo {
                     iLayer: layer,

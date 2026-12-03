@@ -2190,8 +2190,7 @@ fn encode_loop(run: PipeRun) {
             applied_kbps = retune_pipeline(&mut pipe, &target_kbps, applied_kbps);
             // 弱网（≤2.2 Mbps）不关闭无损精修，而是收紧至 15% 焦点文字小预算，
             // 让低码率跨网看代码/终端文字依然锐利（高优先级焦点优先装填）。
-            if in_flight_frames.load(Ordering::Relaxed) == 0
-                && backlog.load(Ordering::Relaxed) == 0
+            if in_flight_frames.load(Ordering::Relaxed) == 0 && backlog.load(Ordering::Relaxed) == 0
             {
                 let base_budget = tile_budget_bytes(applied_kbps);
                 let budget = if is_lan || applied_kbps > 2_200 {
@@ -2371,7 +2370,6 @@ fn encode_loop(run: PipeRun) {
                     continue;
                 }
                 pipe.force_key = true;
-                frame_seq = frame_seq.wrapping_add(1);
                 #[cfg(windows)]
                 let idr_res = if pipe.is_zero_copy() {
                     if let Some((gw, gh, ref g)) = last_gpu {
@@ -2403,6 +2401,7 @@ fn encode_loop(run: PipeRun) {
                 };
                 if let Some(Ok(step)) = idr_res {
                     if let Some(au) = step.au {
+                        frame_seq = frame_seq.wrapping_add(1);
                         frames.fetch_add(1, Ordering::Relaxed);
                         last_encode = Some(now);
                         in_flight_frames.fetch_add(1, Ordering::AcqRel);

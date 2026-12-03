@@ -25,12 +25,8 @@ impl AppleServerCapabilities {
         if name_field.len() < Self::PREFIX_BYTES || name_field[0] != 0 || name_field[1] != 0 {
             return None;
         }
-        let server_flags = u32::from_be_bytes([
-            name_field[2],
-            name_field[3],
-            name_field[4],
-            name_field[5],
-        ]);
+        let server_flags =
+            u32::from_be_bytes([name_field[2], name_field[3], name_field[4], name_field[5]]);
         let mut command_bitmap = [0u8; 16];
         command_bitmap.copy_from_slice(&name_field[6..22]);
         Some(Self {
@@ -141,9 +137,8 @@ impl AppleVirtualDisplay {
             });
         }
 
-        let mut buf = Vec::with_capacity(
-            Self::FIXED_WIRE_SIZE + count * AppleVirtualDisplayMode::WIRE_SIZE,
-        );
+        let mut buf =
+            Vec::with_capacity(Self::FIXED_WIRE_SIZE + count * AppleVirtualDisplayMode::WIRE_SIZE);
         let mut name_buf = [0u8; Self::NAME_BYTES];
         let raw_name = self.name.as_bytes();
         let copy_len = raw_name.len().min(Self::NAME_BYTES - 1);
@@ -248,7 +243,10 @@ mod tests {
         assert!(caps.announces_session_selection());
         assert!(caps.supports_command(AppleServerCapabilities::VIEWER_INFO_COMMAND));
         assert!(!caps.supports_command(0x22));
-        assert_eq!(AppleServerCapabilities::strip_prefix(&payload), b"MacBook Pro");
+        assert_eq!(
+            AppleServerCapabilities::strip_prefix(&payload),
+            b"MacBook Pro"
+        );
     }
 
     #[test]

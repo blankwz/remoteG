@@ -107,8 +107,7 @@ mod imp {
                     } else if msg_id == 0x0200 {
                         let px = LAST_X.swap(ms.pt.x, Ordering::Relaxed);
                         let py = LAST_Y.swap(ms.pt.y, Ordering::Relaxed);
-                        px != i32::MIN
-                            && ((ms.pt.x - px).abs() + (ms.pt.y - py).abs()) >= 12
+                        px != i32::MIN && ((ms.pt.x - px).abs() + (ms.pt.y - py).abs()) >= 12
                     } else {
                         true
                     }

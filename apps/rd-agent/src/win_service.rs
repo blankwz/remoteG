@@ -39,7 +39,11 @@ pub fn query_service_status() -> (bool, bool, String) {
         return (false, false, "无法查询 schtasks.exe".into());
     };
     if !out.status.success() {
-        return (false, false, "未安装 SYSTEM 穿透任务（当前为普通用户态运行）".into());
+        return (
+            false,
+            false,
+            "未安装 SYSTEM 穿透任务（当前为普通用户态运行）".into(),
+        );
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let running = text.contains("Running") || text.contains("正在运行");

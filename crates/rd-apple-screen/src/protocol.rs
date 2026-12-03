@@ -284,12 +284,7 @@ impl Encoding {
 
 /// 计算偶数对齐的虚拟桌面像素宽高（借鉴 OpenScreens `StandardDesktop.swift`）：
 /// 避免部分编码器/VNC 服务端拒绝奇数分辨率，最长边上限 8192px。
-pub fn even_desktop_size(
-    room_w: f64,
-    room_h: f64,
-    min_w: f64,
-    min_h: f64,
-) -> Option<(u32, u32)> {
+pub fn even_desktop_size(room_w: f64, room_h: f64, min_w: f64, min_h: f64) -> Option<(u32, u32)> {
     const LONGEST_SIDE: f64 = 8192.0;
     if !room_w.is_finite() || !room_h.is_finite() || room_w < 1.0 || room_h < 1.0 {
         return None;

@@ -107,7 +107,10 @@ impl FfmpegEncoder {
     pub fn create(cfg: &EncoderConfig, codec_hint: Option<&str>) -> Result<Self> {
         let cache_key = (0u8, pix_fmt_key(cfg.pixel_format));
         if codec_hint.is_none() {
-            let cached = hw_winner_cache().lock().ok().and_then(|g| g.get(&cache_key).copied());
+            let cached = hw_winner_cache()
+                .lock()
+                .ok()
+                .and_then(|g| g.get(&cache_key).copied());
             if let Some(name) = cached {
                 if let Ok(enc) = Self::try_new(cfg, name) {
                     return Ok(enc);
@@ -159,7 +162,10 @@ impl FfmpegEncoder {
             rd_proto::v0::Codec::H264420 | rd_proto::v0::Codec::H264444 => (0, HW_CANDIDATES),
         };
         let cache_key = (family_key, pix_fmt_key(cfg.pixel_format));
-        let cached = hw_winner_cache().lock().ok().and_then(|g| g.get(&cache_key).copied());
+        let cached = hw_winner_cache()
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&cache_key).copied());
         if let Some(name) = cached {
             if let Ok(enc) = Self::try_new(cfg, name) {
                 return Ok(enc);

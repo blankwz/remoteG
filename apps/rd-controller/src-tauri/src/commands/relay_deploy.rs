@@ -949,7 +949,9 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         String::new()
     };
     if !effective_secret.is_empty() {
-        log.push_str("[✓] 已自动启用 HMAC-SHA256 防白嫖限时鉴权（RD_RELAY_SECRET 已写入远端 systemd）\n");
+        log.push_str(
+            "[✓] 已自动启用 HMAC-SHA256 防白嫖限时鉴权（RD_RELAY_SECRET 已写入远端 systemd）\n",
+        );
     }
     let script = build_remote_script(
         relay_port,

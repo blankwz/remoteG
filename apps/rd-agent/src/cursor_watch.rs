@@ -59,7 +59,9 @@ fn hash_cursor_bitmap(hotx: i32, hoty: i32, width: u32, height: u32, rgba: &[u8]
 }
 
 #[cfg(windows)]
-fn extract_custom_cursor(hcursor: windows::Win32::UI::WindowsAndMessaging::HCURSOR) -> Option<CustomCursorBitmap> {
+fn extract_custom_cursor(
+    hcursor: windows::Win32::UI::WindowsAndMessaging::HCURSOR,
+) -> Option<CustomCursorBitmap> {
     use windows::Win32::Graphics::Gdi::{
         CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
         BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,

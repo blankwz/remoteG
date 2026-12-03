@@ -387,11 +387,7 @@ async fn collect_local_endpoints(
         if let Ok(guard) = local_cache().lock() {
             if let Some(cached) = guard.as_ref() {
                 if cached.captured_at.elapsed() < LOCAL_CACHE_TTL {
-                    return (
-                        peer_id,
-                        cached.pair_code.clone(),
-                        cached.endpoints.clone(),
-                    );
+                    return (peer_id, cached.pair_code.clone(), cached.endpoints.clone());
                 }
             }
         }
@@ -454,7 +450,10 @@ async fn collect_local_endpoints(
                 let lower = a.to_ascii_lowercase();
                 if lower.starts_with("[2") || lower.starts_with("[3") {
                     ipv6_candidates.push(a);
-                } else if !lower.starts_with("[fe80:") && !lower.starts_with("[fc") && !lower.starts_with("[fd") {
+                } else if !lower.starts_with("[fe80:")
+                    && !lower.starts_with("[fc")
+                    && !lower.starts_with("[fd")
+                {
                     lan_candidates.push(a);
                 }
             }
@@ -504,7 +503,11 @@ async fn collect_local_endpoints(
                 scheme: "relay".into(),
                 label: "自建中转".into(),
                 target: relay_st.numeric_id,
-                preferred_code9: if digits.len() == 9 { Some(digits) } else { None },
+                preferred_code9: if digits.len() == 9 {
+                    Some(digits)
+                } else {
+                    None
+                },
                 meta,
             });
         }
@@ -667,7 +670,12 @@ pub async fn waystation_sync(
         .post(&url)
         .header("Content-Type", "application/json")
         .body(payload.to_string());
-    if let Some(tok) = req.token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(tok) = req
+        .token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         rb = rb.header("X-Waystation-Token", tok);
     }
 
@@ -981,7 +989,8 @@ async fn connect_single_endpoint(
             }
         }
         "iroh" => {
-            let res = lab_iroh_connect_ticket(ep.target.clone(), pair_code, app.clone(), state).await;
+            let res =
+                lab_iroh_connect_ticket(ep.target.clone(), pair_code, app.clone(), state).await;
             match res {
                 Ok(out) if out.ok => Ok((out.device, out.detail)),
                 Ok(out) => Err(out.detail),
@@ -1391,13 +1400,17 @@ pub async fn waystation_deploy_cf(
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
         let _ = (action, worker_dir, use_system_proxy);
-        return Err("移动端不支持本地运行 Wrangler 自动部署，请在电脑端执行或使用手动部署命令".into());
+        return Err(
+            "移动端不支持本地运行 Wrangler 自动部署，请在电脑端执行或使用手动部署命令".into(),
+        );
     }
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let Some(dir) = locate_worker_dir(worker_dir.as_deref()) else {
-            return Err("未找到 workers/rd-waystation 目录，请确认源码目录存在或在弹窗中指定路径".into());
+            return Err(
+                "未找到 workers/rd-waystation 目录，请确认源码目录存在或在弹窗中指定路径".into(),
+            );
         };
         let dir_str = dir.to_string_lossy().to_string();
         let mode = action.unwrap_or_else(|| "deploy".into());

@@ -402,7 +402,8 @@ impl AppleScreenClient {
     fn resize_framebuffer(&mut self, w: u16, h: u16) {
         self.info.width = w;
         self.info.height = h;
-        self.framebuffer.resize(usize::from(w) * usize::from(h) * 4, 0);
+        self.framebuffer
+            .resize(usize::from(w) * usize::from(h) * 4, 0);
     }
 
     /// 将 BGRA8888 矩形像素转换为 RGBA8888 写入本地帧缓冲。
@@ -602,7 +603,7 @@ mod tests {
             fbu.push(0); // FramebufferUpdate
             fbu.push(0);
             fbu.extend_from_slice(&2u16.to_be_bytes()); // 2 rects
-            // Rect 1: Raw at (0,0) 2x2，BGRA = (10, 20, 30, 255) -> RGBA = (30, 20, 10, 255)
+                                                        // Rect 1: Raw at (0,0) 2x2，BGRA = (10, 20, 30, 255) -> RGBA = (30, 20, 10, 255)
             fbu.extend_from_slice(&0u16.to_be_bytes());
             fbu.extend_from_slice(&0u16.to_be_bytes());
             fbu.extend_from_slice(&2u16.to_be_bytes());
@@ -634,13 +635,17 @@ mod tests {
             username: None,
             password: Some("macpass".into()),
         };
-        let mut client = AppleScreenClient::connect(&addr.to_string(), &creds, Duration::from_secs(2))
-            .await
-            .unwrap();
+        let mut client =
+            AppleScreenClient::connect(&addr.to_string(), &creds, Duration::from_secs(2))
+                .await
+                .unwrap();
         assert_eq!(client.info().desktop_name, "MacMini M4");
         assert!(client.info().is_apple_3889);
 
-        let frame = client.poll_frame(false, Duration::from_secs(2)).await.unwrap();
+        let frame = client
+            .poll_frame(false, Duration::from_secs(2))
+            .await
+            .unwrap();
         assert_eq!((frame.width, frame.height), (4, 2));
         assert_eq!(frame.rects_applied, 2);
         // 校验 (0,0) 与 CopyRect 后的 (2,0) 像素均为 RGBA (30, 20, 10, 255)

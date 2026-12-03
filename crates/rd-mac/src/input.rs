@@ -150,24 +150,24 @@ impl Injector {
         #[cfg(target_os = "macos")]
         unsafe {
             use crate::ffi::*;
-            let (ev_type, cg_btn, other_btn_num) =
-                if self.buttons_down.contains(&MOUSE_BUTTON_LEFT) {
-                    (kCGEventLeftMouseDragged, kCGMouseButtonLeft, None)
-                } else if self.buttons_down.contains(&MOUSE_BUTTON_RIGHT) {
-                    (kCGEventRightMouseDragged, kCGMouseButtonRight, None)
-                } else if let Some(&other) = self
-                    .buttons_down
-                    .iter()
-                    .find(|&&b| b != MOUSE_BUTTON_LEFT && b != MOUSE_BUTTON_RIGHT)
-                {
-                    (
-                        kCGEventOtherMouseDragged,
-                        kCGMouseButtonCenter,
-                        Some(other as i64),
-                    )
-                } else {
-                    (kCGEventMouseMoved, kCGMouseButtonLeft, None)
-                };
+            let (ev_type, cg_btn, other_btn_num) = if self.buttons_down.contains(&MOUSE_BUTTON_LEFT)
+            {
+                (kCGEventLeftMouseDragged, kCGMouseButtonLeft, None)
+            } else if self.buttons_down.contains(&MOUSE_BUTTON_RIGHT) {
+                (kCGEventRightMouseDragged, kCGMouseButtonRight, None)
+            } else if let Some(&other) = self
+                .buttons_down
+                .iter()
+                .find(|&&b| b != MOUSE_BUTTON_LEFT && b != MOUSE_BUTTON_RIGHT)
+            {
+                (
+                    kCGEventOtherMouseDragged,
+                    kCGMouseButtonCenter,
+                    Some(other as i64),
+                )
+            } else {
+                (kCGEventMouseMoved, kCGMouseButtonLeft, None)
+            };
             let ev = CGEventCreateMouseEvent(
                 std::ptr::null(),
                 ev_type,

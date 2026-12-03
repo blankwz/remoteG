@@ -97,11 +97,7 @@ fn encode_ima_adpcm(pcm: &[i16], channels: usize) -> Vec<u8> {
 }
 
 /// 启动被控端 WASAPI Loopback 音频采集任务（按 `enabled` 原子开关控制推流）。
-pub fn spawn(
-    ctx: &Arc<SessionCtx>,
-    enabled: Arc<AtomicBool>,
-    cancel: CancellationToken,
-) {
+pub fn spawn(ctx: &Arc<SessionCtx>, enabled: Arc<AtomicBool>, cancel: CancellationToken) {
     #[cfg(not(windows))]
     {
         let _ = (ctx, enabled, cancel);
@@ -180,13 +176,18 @@ fn run_wasapi_loopback(
 
         let capture: IAudioCaptureClient = client.GetService()?;
         client.Start()?;
-        tracing::info!(sample_rate, channels, bits, is_float, "WASAPI Loopback 音频内录已就绪");
+        tracing::info!(
+            sample_rate,
+            channels,
+            bits,
+            is_float,
+            "WASAPI Loopback 音频内录已就绪"
+        );
 
         let chunk_samples = (sample_rate as usize / 50) * channels; // 20ms
         let mut pcm_accum: Vec<i16> = Vec::with_capacity(chunk_samples * 2);
         // 有界非阻塞发送通道（容量 4）：弱网拥塞时自动丢弃溢出音频帧，绝不阻塞 WASAPI 采集线程或拖慢键鼠控制流
-        let (audio_tx, mut audio_rx) =
-            tokio::sync::mpsc::channel::<rd_proto::v0::AudioFrame>(4);
+        let (audio_tx, mut audio_rx) = tokio::sync::mpsc::channel::<rd_proto::v0::AudioFrame>(4);
         let ctx_send = Arc::clone(&ctx);
         let cancel_send = cancel.clone();
         rt.spawn(async move {
