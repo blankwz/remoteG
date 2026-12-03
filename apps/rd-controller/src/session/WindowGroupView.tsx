@@ -1243,14 +1243,24 @@ export function WindowGroupView({
     if (el === null) {
       return undefined;
     }
+    const isDesktopWin = (() => {
+      try {
+        const n = BigInt(windowId);
+        return n >= 0xffff000000000000n && n < 0xffff000000000040n;
+      } catch {
+        return false;
+      }
+    })();
     const send = () => {
-      const dpr = window.devicePixelRatio || 1;
+      const rawDpr = window.devicePixelRatio || 1;
+      // 单窗口模式（如资源管理器）不把 Retina 2x 物理倍数发给 Windows 导致窗口被拉大到超屏，按 1x 逻辑尺寸适配
+      const targetDpr = isDesktopWin ? rawDpr / snapshot.zoom : 1 / snapshot.zoom;
       setViewport(
         deviceId,
         windowId,
         Math.max(1, Math.round(el.clientWidth)),
         Math.max(1, Math.round(el.clientHeight)),
-        dpr / snapshot.zoom,
+        targetDpr,
       ).catch(() => undefined);
     };
     let timer: number | undefined;
@@ -1463,16 +1473,26 @@ export function WindowGroupView({
 
   // ---- 渲染 ----
 
-  const effDpr = effectiveDpr(dpr, snapshot.zoom);
+  const isDesktopWin = (() => {
+    try {
+      const n = BigInt(windowId);
+      return n >= 0xffff000000000000n && n < 0xffff000000000040n;
+    } catch {
+      return false;
+    }
+  })();
+  // 单窗口按 1x 逻辑像素渲染，完整桌面按设备 DPR 渲染，避免 Retina Mac 控 Windows 单窗口时画面尺寸异常过大或过小
+  const effDpr = isDesktopWin ? effectiveDpr(dpr, snapshot.zoom) : 1 / (snapshot.zoom > 0 ? snapshot.zoom : 1);
   const cssW = rootStats !== null && rootStats.width > 0 ? rootStats.width / effDpr : 0;
   const cssH = rootStats !== null && rootStats.height > 0 ? rootStats.height / effDpr : 0;
-  // 无论完整桌面还是单窗口模式，「适应(FIT)」与「等比(SCALE)」均按容器可视宽高做等比缩放，
-  // 彻底消除窗口模式下宽度足够但底部被裁切遮挡的问题；仅「原始(NATIVE)」保持 1:1 物理像素。
+  // 无论完整桌面还是单窗口模式，「适应(FIT)」与「等比(SCALE)」均按容器可视宽高做等比缩放；
+  // 单窗口在 FIT 模式下上限锁定为 1.0，防止小窗口（如资源管理器）被强行拉伸放大导致字体发虚。
   const scaled = snapshot.fit === "SCALE" || snapshot.fit === "FIT";
-  const fitScale =
+  const rawFitScale =
     scaled && cssW > 0 && cssH > 0 && containerSize.w > 0 && containerSize.h > 0
       ? Math.max(0.05, Math.min(containerSize.w / cssW, containerSize.h / cssH))
       : 1;
+  const fitScale = !isDesktopWin && snapshot.fit === "FIT" ? Math.min(1, rawFitScale) : rawFitScale;
   const scale = scaled ? fitScale * (snapshot.fit === "SCALE" ? snapshot.zoom : 1) : 1;
   // 仅当最终物理像素缩放比为整数倍（≥1）时开启 pixelated；
   // Windows 125%/150% 分数 DPI 下保持平滑滤波，避免文字笔画破碎锯齿。

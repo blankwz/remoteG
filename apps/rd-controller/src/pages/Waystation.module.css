@@ -1,10 +1,10 @@
 .page {
   flex: 1;
   overflow-y: auto;
-  padding: 20px 24px 40px;
+  padding: 12px 18px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   max-width: 1120px;
   width: 100%;
   margin: 0 auto;
@@ -15,7 +15,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -85,10 +85,10 @@
   background: var(--rd-panel);
   border: 1px solid var(--rd-border);
   border-radius: var(--rd-radius);
-  padding: 16px 18px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .cardHeader {
@@ -284,18 +284,18 @@
 
 .membersGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
 }
 
 .memberCard {
   background: var(--rd-card);
   border: 1px solid var(--rd-border);
   border-radius: var(--rd-radius);
-  padding: 14px 16px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   transition: border-color var(--rd-dur-fast) var(--rd-ease),
     background var(--rd-dur-fast) var(--rd-ease);
   user-select: none;

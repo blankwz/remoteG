@@ -1002,7 +1002,24 @@ fn create_item_for_window(hwnd: HWND) -> Result<GraphicsCaptureItem> {
     let interop: IGraphicsCaptureItemInterop =
         factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
             .context("获取 IGraphicsCaptureItemInterop 工厂失败")?;
-    unsafe { interop.CreateForWindow(hwnd) }.context("CreateForWindow 失败")
+    // 新建窗口（如资源管理器双击刚拉起的应用）前几百毫秒内可能尚未完成可见/布局初始化，
+    // CreateForWindow 会短暂返回 E_INVALIDARG (0x80070057)；短暂退避重试 3 次可平滑规避。
+    let mut last_err = None;
+    for attempt in 0..3 {
+        match unsafe { interop.CreateForWindow(hwnd) } {
+            Ok(item) => return Ok(item),
+            Err(err) => {
+                let code = err.code().0 as u32;
+                last_err = Some(err);
+                if code == 0x8007_0057 && attempt < 2 {
+                    std::thread::sleep(std::time::Duration::from_millis(180));
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+    Err(last_err.unwrap()).context("CreateForWindow 失败")
 }
 
 fn create_item_for_monitor(hmon: HMONITOR) -> Result<GraphicsCaptureItem> {

@@ -64,7 +64,15 @@ import {
   IconTerminal,
 } from "../ui/Icon";
 import { Lab } from "./Lab";
-import { labGetState, labStunAutoStatus, type StunAutoStatusDto } from "../api/lab";
+import {
+  labDiagnoseNat,
+  labExportDiagnosticLog,
+  labGetState,
+  labP2pCheckStatus,
+  labStunAutoRefresh,
+  labStunAutoStatus,
+  type StunAutoStatusDto,
+} from "../api/lab";
 import type { FitMode } from "../api/session";
 import {
   IDENTITY_VIEWPORT,
@@ -247,6 +255,9 @@ export function Session({ deviceId }: { deviceId: string }) {
   >("none");
   const [hudConfig, setHudConfig] = useState<HudConfig>(() => loadHudConfig());
   const autoFsDoneRef = useRef(false);
+  const [diagModalOpen, setDiagModalOpen] = useState(false);
+  const [diagBusy, setDiagBusy] = useState(false);
+  const [diagLog, setDiagLog] = useState<string>("");
   const [showPunchDiag, setShowPunchDiag] = useState(false);
   const [stunDiag, setStunDiag] = useState<StunAutoStatusDto | null>(null);
   const [termBgMode, setTermBgMode] = useState<boolean>(loadTermBackgroundMode);
@@ -727,10 +738,28 @@ function readInitialSidebarOpen(): boolean {
           if (Date.now() - lastWindowInteractAtRef.current > 8000) {
             return;
           }
+          // 过滤刚创建的透明/占位/极小/最小化窗口，避免 Windows WGC CreateForWindow 报 0x80070057
+          if (info.minimized || (info.w > 0 && info.w < 120) || (info.h > 0 && info.h < 80)) {
+            return;
+          }
+          const targetId = info.id;
+          const targetTitle = info.title;
           const prevTitle = titleCacheRef.current.get(curId) ?? "上一个窗口";
-          setWindowBackStack((prev) => [...prev.slice(-7), { id: curId, title: prevTitle }]);
-          openTab(info.id);
-          showToast(`已自动切换到「${info.title}」，点击左上角可返回`, false);
+          // 延迟 350ms 复核窗口已稳定且可捕获后再切过去，规避新建窗口尚未初始化完成
+          window.setTimeout(() => {
+            if (!alive) return;
+            void import("../api/windows")
+              .then(({ listWindows: lw }) => lw(deviceId))
+              .then((wins) => {
+                if (!alive) return;
+                const live = wins.find((w) => w.id === targetId);
+                if (!live || live.minimized || live.w < 120 || live.h < 80) return;
+                setWindowBackStack((prev) => [...prev.slice(-7), { id: curId, title: prevTitle }]);
+                openTab(targetId);
+                showToast(`已自动切换到「${live.title || targetTitle}」，点击左上角可返回`, false);
+              })
+              .catch(() => undefined);
+          }, 350);
         });
       })
       .then((fn) => {
@@ -899,6 +928,61 @@ function readInitialSidebarOpen(): boolean {
     activeWindow?.store.subscribe ?? subscribeNoop,
     activeWindow?.store.getSnapshot ?? getEmptySnapshot,
   );
+
+  const runFullPunchDiagnosis = useCallback(async () => {
+    setDiagBusy(true);
+    const lines: string[] = [];
+    const ts = new Date().toLocaleString();
+    lines.push(`# RD 远程连接与打洞诊断报告 (${ts})`);
+    lines.push(`- 目标设备：${deviceName ?? deviceId} (ID: ${deviceId})`);
+    lines.push(`- 当前通道标识：${routeTag || "未知"}`);
+    lines.push(`- 当前延迟：${snapshot.stats ? `${snapshot.stats.rttMs} ms` : "未获取"} · 码率：${snapshot.stats ? `${snapshot.stats.kbps} kbps` : "未获取"}`);
+    lines.push(`- 被控端版本：v${liveHostVersion || "?"}`);
+    lines.push("");
+    lines.push("## 1. 刷新并测速 STUN 节点池");
+    let bestServer: string | null = null;
+    try {
+      const stun = await labStunAutoRefresh();
+      setStunDiag(stun);
+      bestServer = stun.bestServer;
+      lines.push(`- 可用 STUN 节点：${stun.readyCount} 个 · 最佳节点：${stun.bestServer ?? "无"} (${stun.bestRttMs ?? "N/A"} ms)`);
+    } catch (e) {
+      lines.push(`- STUN 刷新失败：${errText(e)}`);
+    }
+    lines.push("");
+    lines.push("## 2. 本机 NAT 类型与双 STUN 映射诊断");
+    try {
+      const stunList = bestServer ? [bestServer, "stun.miwifi.com:3478", "stun.qq.com:3478"] : ["stun.miwifi.com:3478", "stun.qq.com:3478"];
+      const nat = await labDiagnoseNat(stunList);
+      lines.push(`- NAT 类型：${nat.label} (${nat.natType})`);
+      lines.push(`- 节点 A (${nat.serverA})：${nat.mappedA ?? "失败"}${nat.rttAMs !== null ? ` (${nat.rttAMs} ms)` : ""}`);
+      lines.push(`- 节点 B (${nat.serverB})：${nat.mappedB ?? "失败"}${nat.rttBMs !== null ? ` (${nat.rttBMs} ms)` : ""}`);
+      lines.push(`- 结论与建议：${nat.advice}`);
+    } catch (e) {
+      lines.push(`- NAT 诊断失败：${errText(e)}`);
+    }
+    lines.push("");
+    lines.push("## 3. P2P 打洞监听与收发包状态");
+    try {
+      const p2p = await labP2pCheckStatus();
+      lines.push(`- 洞口状态：${p2p.active ? "保活中" : "未开启"} · 控制端 NAT：${p2p.ctrlNatType || "未知"} · 已打通对端：${p2p.punchedPeer ?? "无"}`);
+      lines.push(`- 收发脉冲：发包 ${p2p.txPulses} / 收包 ${p2p.rxPulses}`);
+    } catch (e) {
+      lines.push(`- P2P 状态查询失败：${errText(e)}`);
+    }
+    lines.push("");
+    lines.push("## 4. 后端底层连接与运行日志（可直接发给 AI 分析失败原因）");
+    try {
+      const rawLog = await labExportDiagnosticLog();
+      lines.push("```text");
+      lines.push(rawLog.slice(-6000));
+      lines.push("```");
+    } catch (e) {
+      lines.push(`- 读取后端日志失败：${errText(e)}`);
+    }
+    setDiagLog(lines.join("\n"));
+    setDiagBusy(false);
+  }, [deviceId, deviceName, liveHostVersion, routeTag, snapshot.stats]);
 
   // 连上后再进入全屏：等待首个窗口成功建立会话（snapshot.ack !== null）才自动切入原生全屏，
   // 避免尚未连上时提前全屏导致等待或失败时卡住窗口。
@@ -1455,7 +1539,7 @@ function readInitialSidebarOpen(): boolean {
                   <button
                     type="button"
                     className={styles.toolBtn}
-                    style={{ justifyContent: "center", width: "100%", textAlign: "center" }}
+                    style={{ justifyContent: "flex-start", width: "100%", textAlign: "left" }}
                     onClick={() => {
                       openTab(DESKTOP_PRIMARY_ID);
                       setWinDropOpen(false);
@@ -1465,7 +1549,7 @@ function readInitialSidebarOpen(): boolean {
                   </button>
                   <div style={{ height: 1, background: "rgba(148,163,184,0.16)", margin: "4px 0" }} />
                   {winDropList.length === 0 ? (
-                    <div style={{ padding: "6px 8px", fontSize: 12, color: "#94a3b8", textAlign: "center" }}>正在加载远端窗口…</div>
+                    <div style={{ padding: "6px 8px", fontSize: 12, color: "#94a3b8", textAlign: "left" }}>正在加载远端窗口…</div>
                   ) : (
                     winDropList.map((w) => (
                       <button
@@ -1473,9 +1557,9 @@ function readInitialSidebarOpen(): boolean {
                         type="button"
                         className={styles.toolBtn}
                         style={{
-                          justifyContent: "center",
+                          justifyContent: "flex-start",
                           width: "100%",
-                          textAlign: "center",
+                          textAlign: "left",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -1809,30 +1893,50 @@ function readInitialSidebarOpen(): boolean {
                         >
                           <span>{rs.punched ? "● " : "◐ "}{rs.punchStatus}</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = !showPunchDiag;
-                            setShowPunchDiag(next);
-                            if (next) {
-                              void labStunAutoStatus()
-                                .then((st) => setStunDiag(st))
-                                .catch(() => undefined);
-                            }
-                          }}
-                          style={{
-                            alignSelf: "flex-start",
-                            marginTop: 2,
-                            padding: 0,
-                            border: "none",
-                            background: "transparent",
-                            color: "#7dd3fc",
-                            fontSize: 11,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {showPunchDiag ? "收起打洞诊断 ▴" : "查看打洞日志与原因 ▾"}
-                        </button>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = !showPunchDiag;
+                              setShowPunchDiag(next);
+                              if (next) {
+                                void labStunAutoStatus()
+                                  .then((st) => setStunDiag(st))
+                                  .catch(() => undefined);
+                              }
+                            }}
+                            style={{
+                              padding: 0,
+                              border: "none",
+                              background: "transparent",
+                              color: "#7dd3fc",
+                              fontSize: 11,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {showPunchDiag ? "收起摘要 ▴" : "查看摘要 ▾"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCtrlCenterOpen(false);
+                              setDiagModalOpen(true);
+                              void runFullPunchDiagnosis();
+                            }}
+                            style={{
+                              padding: 0,
+                              border: "none",
+                              background: "transparent",
+                              color: "#38bdf8",
+                              fontSize: 11,
+                              fontWeight: 600,
+                              textDecoration: "underline",
+                              cursor: "pointer",
+                            }}
+                          >
+                            完整诊断与重试打洞 ↗
+                          </button>
+                        </div>
                         {showPunchDiag && (
                           <div
                             style={{
@@ -1898,7 +2002,7 @@ function readInitialSidebarOpen(): boolean {
                           <button
                             type="button"
                             className={styles.toolBtn}
-                            style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                            style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                             onClick={() => setCtrlSubMenu(ctrlSubMenu === "display" ? "none" : "display")}
                           >
                             <span>‹ 显示屏（{snapshot.fit === "FIT" ? "适应" : snapshot.fit === "SCALE" ? "等比" : "1:1"}）</span>
@@ -1916,7 +2020,7 @@ function readInitialSidebarOpen(): boolean {
                                   key={mode}
                                   type="button"
                                   className={snapshot.fit === mode ? `${styles.toolBtn} ${styles.toolBtnActive}` : styles.toolBtn}
-                                  style={{ width: "100%", justifyContent: "center" }}
+                                  style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }}
                                   onClick={() => { setFit(mode); setCtrlCenterOpen(false); }}
                                 >
                                   {label}
@@ -1930,7 +2034,7 @@ function readInitialSidebarOpen(): boolean {
                           <button
                             type="button"
                             className={styles.toolBtn}
-                            style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                            style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                             onClick={() => setCtrlSubMenu(ctrlSubMenu === "quality" ? "none" : "quality")}
                           >
                             <span>‹ 画质（{QUALITY_LABEL[quality]}）</span>
@@ -1942,7 +2046,7 @@ function readInitialSidebarOpen(): boolean {
                                   key={q}
                                   type="button"
                                   className={quality === q ? `${styles.toolBtn} ${styles.toolBtnActive}` : styles.toolBtn}
-                                  style={{ width: "100%", justifyContent: "center" }}
+                                  style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }}
                                   onClick={() => { void doQuality(q); setCtrlCenterOpen(false); }}
                                 >
                                   {QUALITY_LABEL[q]}
@@ -1956,17 +2060,17 @@ function readInitialSidebarOpen(): boolean {
                           <button
                             type="button"
                             className={styles.toolBtn}
-                            style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                            style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                             onClick={() => setCtrlSubMenu(ctrlSubMenu === "window" ? "none" : "window")}
                           >
                             <span>‹ 窗口</span>
                           </button>
                           {ctrlSubMenu === "window" && (
                             <div style={sidePop}>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { setSidebarOpen((v) => !v); setCtrlCenterOpen(false); }}>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { setSidebarOpen((v) => !v); setCtrlCenterOpen(false); }}>
                                 {sidebarOpen ? "隐藏左侧窗口抽屉" : "展开左侧窗口抽屉"}
                               </button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { setCtrlCenterOpen(false); goWindows(); }}>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { setCtrlCenterOpen(false); goWindows(); }}>
                                 打开窗口列表页
                               </button>
                             </div>
@@ -1976,7 +2080,7 @@ function readInitialSidebarOpen(): boolean {
                         <button
                           type="button"
                           className={styles.toolBtn}
-                          style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                          style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                           onClick={() => {
                             const next = !audioOn;
                             void import("../api/devices").then(({ setRemoteAudio }) =>
@@ -1997,17 +2101,17 @@ function readInitialSidebarOpen(): boolean {
                           <button
                             type="button"
                             className={styles.toolBtn}
-                            style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                            style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                             onClick={() => setCtrlSubMenu(ctrlSubMenu === "security" ? "none" : "security")}
                           >
                             <span>‹ 安全与剪贴板</span>
                           </button>
                           {ctrlSubMenu === "security" && (
                             <div style={sidePop}>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { void doPrivacy(!privacyOn); setCtrlCenterOpen(false); }}>{privacyOn ? "关闭隐私屏" : "开启隐私黑屏"}</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { void doLockScreen(); setCtrlCenterOpen(false); }}>远端锁屏</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { void sessionCtlRef.current?.copyToRemote(); setCtrlCenterOpen(false); }}>发送剪贴板</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { void sessionCtlRef.current?.copyFromRemote(); setCtrlCenterOpen(false); }}>取回剪贴板</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void doPrivacy(!privacyOn); setCtrlCenterOpen(false); }}>{privacyOn ? "关闭隐私屏" : "开启隐私黑屏"}</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void doLockScreen(); setCtrlCenterOpen(false); }}>远端锁屏</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void sessionCtlRef.current?.copyToRemote(); setCtrlCenterOpen(false); }}>发送剪贴板</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void sessionCtlRef.current?.copyFromRemote(); setCtrlCenterOpen(false); }}>取回剪贴板</button>
                             </div>
                           )}
                         </div>
@@ -2016,15 +2120,15 @@ function readInitialSidebarOpen(): boolean {
                           <button
                             type="button"
                             className={styles.toolBtn}
-                            style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                            style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                             onClick={() => setCtrlSubMenu(ctrlSubMenu === "device" ? "none" : "device")}
                           >
                             <span>‹ 外设与控制</span>
                           </button>
                           {ctrlSubMenu === "device" && (
                             <div style={sidePop}>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { void doCtrlAltDel(); setCtrlCenterOpen(false); }}>发送 Ctrl+Alt+Del</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { sessionCtlRef.current?.toggleViewOnly(); setCtrlCenterOpen(false); }}>{snapshot.viewOnly ? "恢复键鼠控制" : "切换只看模式"}</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void doCtrlAltDel(); setCtrlCenterOpen(false); }}>发送 Ctrl+Alt+Del</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { sessionCtlRef.current?.toggleViewOnly(); setCtrlCenterOpen(false); }}>{snapshot.viewOnly ? "恢复键鼠控制" : "切换只看模式"}</button>
                             </div>
                           )}
                         </div>
@@ -2033,17 +2137,17 @@ function readInitialSidebarOpen(): boolean {
                           <button
                             type="button"
                             className={styles.toolBtn}
-                            style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                            style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                             onClick={() => setCtrlSubMenu(ctrlSubMenu === "tools" ? "none" : "tools")}
                           >
                             <span>‹ 工具</span>
                           </button>
                           {ctrlSubMenu === "tools" && (
                             <div style={sidePop}>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { setShowFiles(true); setCtrlCenterOpen(false); }}>文件传输</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { void doScreenshot(); setCtrlCenterOpen(false); }}>截屏保存</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { void doRecordToggle(); setCtrlCenterOpen(false); }}>{recordingOn ? "停止录屏" : "开始录屏"}</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => { setHelpOpen(true); setCtrlCenterOpen(false); }}>快捷键速查</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { setShowFiles(true); setCtrlCenterOpen(false); }}>文件传输</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void doScreenshot(); setCtrlCenterOpen(false); }}>截屏保存</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void doRecordToggle(); setCtrlCenterOpen(false); }}>{recordingOn ? "停止录屏" : "开始录屏"}</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { setHelpOpen(true); setCtrlCenterOpen(false); }}>快捷键速查</button>
                             </div>
                           )}
                         </div>
@@ -2052,14 +2156,14 @@ function readInitialSidebarOpen(): boolean {
                           <button
                             type="button"
                             className={styles.toolBtn}
-                            style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                            style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                             onClick={() => setCtrlSubMenu(ctrlSubMenu === "hud" ? "none" : "hud")}
                           >
                             <span>‹ 画面信息（{hudVisible ? "开" : "关"}）</span>
                           </button>
                           {ctrlSubMenu === "hud" && (
                             <div style={{ ...sidePop, minWidth: 200 }}>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "center" }} onClick={() => setHudVisible((v) => !v)}>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => setHudVisible((v) => !v)}>
                                 {hudVisible ? "隐藏右下角画面信息" : "显示右下角画面信息"}
                               </button>
                               <label style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px", fontSize: 12, cursor: "pointer" }}>
@@ -2089,7 +2193,7 @@ function readInitialSidebarOpen(): boolean {
                   <button
                     type="button"
                     className={styles.toolBtn}
-                    style={{ justifyContent: "center", width: "100%", padding: "7px 10px" }}
+                    style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px" }}
                     onClick={() => { void doFullscreen(); setCtrlCenterOpen(false); }}
                   >
                     <span>{isFullscreen ? "退出全屏" : "进入全屏"}</span>
@@ -2098,7 +2202,7 @@ function readInitialSidebarOpen(): boolean {
                   <button
                     type="button"
                     className={styles.toolBtn}
-                    style={{ justifyContent: "center", width: "100%", padding: "7px 10px", color: "#f87171", fontWeight: 500 }}
+                    style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px", color: "#f87171", fontWeight: 500 }}
                     onClick={() => {
                       setCtrlCenterOpen(false);
                       void doDisconnect();
@@ -2252,6 +2356,97 @@ function readInitialSidebarOpen(): boolean {
 
       {showFiles && (
         <FilesPanel deviceId={deviceId} onClose={() => setShowFiles(false)} />
+      )}
+      {diagModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="连接与打洞诊断"
+          onClick={() => setDiagModalOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 120,
+            background: "rgba(2, 6, 23, 0.72)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 680,
+              maxHeight: "82vh",
+              background: "#0f172a",
+              border: "1px solid rgba(148,163,184,0.3)",
+              borderRadius: 12,
+              padding: 16,
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+              color: "#e2e8f0",
+              boxShadow: "0 20px 60px rgba(0,0,0,0.65)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <strong style={{ fontSize: 15 }}>连接与打洞详细诊断</strong>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  className={styles.toolBtn}
+                  disabled={diagBusy}
+                  onClick={() => void runFullPunchDiagnosis()}
+                  style={{ background: "#2563eb", color: "#fff", borderColor: "#3b82f6" }}
+                >
+                  {diagBusy ? "正在诊断与重测…" : "重试打洞并重新诊断"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.toolBtn}
+                  disabled={!diagLog}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(diagLog).catch(() => undefined);
+                    showToast("已复制完整诊断报告，可直接发给 AI 分析原因", false);
+                  }}
+                >
+                  复制给 AI 排障
+                </button>
+                <button
+                  type="button"
+                  className={styles.toolBtn}
+                  onClick={() => setDiagModalOpen(false)}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+            <pre
+              style={{
+                margin: 0,
+                flex: 1,
+                minHeight: 280,
+                maxHeight: "62vh",
+                overflow: "auto",
+                padding: 12,
+                borderRadius: 8,
+                background: "#020617",
+                border: "1px solid rgba(148,163,184,0.2)",
+                fontSize: 11.5,
+                lineHeight: 1.55,
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-word",
+                textAlign: "left",
+                color: "#cbd5e1",
+              }}
+            >
+              {diagLog || "正在采集 NAT / STUN / P2P 与后端连接日志…"}
+            </pre>
+          </div>
+        </div>
       )}
       {showLabDrawer && (
         <Lab

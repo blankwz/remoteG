@@ -42,10 +42,93 @@ fn local_cache() -> &'static Mutex<Option<CachedLocalEndpoints>> {
     LOCAL_CACHE.get_or_init(|| Mutex::new(None))
 }
 
+static HARDWARE_MAC_ID: OnceLock<Option<String>> = OnceLock::new();
+
+/// 提取本机主物理网卡 MAC 地址并做轻量稳定哈希（`mac-<12hex>`），
+/// 保证同一台物理机即使重装/切换版本/重置证书，在空间站房间内也绝不会出现重复机器条目。
+fn primary_hardware_mac_id() -> Option<String> {
+    HARDWARE_MAC_ID
+        .get_or_init(|| {
+            let raw_mac = detect_primary_mac()?;
+            // FNV-1a 64-bit 稳定摘要，无需额外依赖
+            let mut h: u64 = 0xcbf29ce484222325;
+            for b in raw_mac.as_bytes() {
+                h ^= u64::from(*b);
+                h = h.wrapping_mul(0x100000001b3);
+            }
+            Some(format!("mac-{h:016x}"))
+        })
+        .clone()
+}
+
+fn detect_primary_mac() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        for iface in ["en0", "en1", "en2"] {
+            if let Ok(out) = std::process::Command::new("ifconfig").arg(iface).output()
+                && out.status.success()
+            {
+                let txt = String::from_utf8_lossy(&out.stdout);
+                for line in txt.lines() {
+                    let trimmed = line.trim();
+                    if let Some(rest) = trimmed.strip_prefix("ether ") {
+                        let mac = rest
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or("")
+                            .to_ascii_lowercase();
+                        if mac.len() == 17 && mac != "00:00:00:00:00:00" {
+                            return Some(mac);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        if let Ok(out) = std::process::Command::new("getmac")
+            .args(["/FO", "CSV", "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            && out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            for line in txt.lines() {
+                let first = line
+                    .split(',')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .trim_matches('"');
+                let norm = first.replace('-', ":").to_ascii_lowercase();
+                if norm.len() == 17
+                    && norm.chars().filter(|c| *c == ':').count() == 5
+                    && norm != "00:00:00:00:00:00"
+                {
+                    return Some(norm);
+                }
+            }
+        }
+        None
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        None
+    }
+}
+
 /// 获取本机稳定持久化的 `peer_id`：
-/// - Windows/macOS 融合版：直接复用 `rd_agent::AgentState` 的持久化证书短指纹；
-/// - 移动端或未启被控核心时：在配置目录持久化一个稳定 ID 文件，保证重启后 9 位短码不变。
+/// - 优先基于主物理网卡 MAC 地址稳定派生（同一台物理机绝不重复入房）；
+/// - 其次复用 `rd_agent::AgentState` 的持久化证书短指纹；
+/// - 移动端或未启被控核心时在配置目录持久化稳定 UUID。
 fn stable_peer_id(app: &AppHandle, state: &State<'_, ConnManager>) -> String {
+    if let Some(mac_id) = primary_hardware_mac_id() {
+        return mac_id;
+    }
     #[cfg(any(windows, target_os = "macos"))]
     {
         use tauri::Manager as _;
@@ -1328,13 +1411,24 @@ pub async fn waystation_auto_connect(
         }
     }
 
+    let fail_summary = if attempts.is_empty() {
+        "对方未上报任何可用通道".to_string()
+    } else {
+        attempts
+            .iter()
+            .map(|a| format!("{}（{}）", a.label, a.detail))
+            .collect::<Vec<_>>()
+            .join("；")
+    };
     Ok(WaystationConnectOutcomeDto {
         ok: false,
         device: None,
         winning_scheme: None,
         winning_label: None,
-        detail: "已并发尝试全部可用通道，均未能连通；可检查对方是否在线或手动切换 9 位短码通道"
-            .into(),
+        detail: format!(
+            "已并发尝试全部 {} 条可用通道均失败：{fail_summary}",
+            attempts.len()
+        ),
         attempts,
     })
 }

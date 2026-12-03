@@ -5,7 +5,13 @@ import {
   type RouteSpeedtestReportDto,
 } from "../../api/lab";
 import type { DeviceDto } from "../../api/devices";
+import { getWaystationRuntime } from "../../api/waystation";
 import styles from "./RouteSpeedtestPanel.module.css";
+
+function isLoopbackTarget(addr: string): boolean {
+  const s = addr.trim().toLowerCase();
+  return s.startsWith("127.") || s.startsWith("[::1]") || s.startsWith("localhost");
+}
 
 interface RouteSpeedtestPanelProps {
   devices: DeviceDto[];
@@ -59,19 +65,41 @@ export function RouteSpeedtestPanel({
   const [report, setReport] = useState<RouteSpeedtestReportDto | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // 切换顶部设备或自定义 IP 时自动带入已知地址与中继，仍允许手动覆盖
+  // 智能填充测速目标：避开无意义的 127.0.0.1 回环，优先选「自定义 IP → 选中的非本机设备 → 在线非本机设备 → 空间站在线成员 LAN IP」
   useEffect(() => {
-    if (customIp.trim()) {
-      setTargetAddr(customIp.trim());
-    } else if (selectedDevice) {
+    const custom = customIp.trim();
+    if (custom && !isLoopbackTarget(custom)) {
+      setTargetAddr(custom);
+    } else if (selectedDevice && !isLoopbackTarget(selectedDevice.addr)) {
       setTargetAddr(selectedDevice.addr);
       setRelayAddr(selectedDevice.relay || defaultRelayAddr || "");
+    } else {
+      const smartDev =
+        devices.find((d) => d.online && !isLoopbackTarget(d.addr)) ??
+        devices.find((d) => !isLoopbackTarget(d.addr)) ??
+        null;
+      if (smartDev) {
+        setTargetAddr(smartDev.addr);
+        setRelayAddr(smartDev.relay || defaultRelayAddr || "");
+        if (smartDev.id !== selectedDeviceId) {
+          onSelectDevice(smartDev.id);
+        }
+      } else {
+        const ws = getWaystationRuntime();
+        const peerLan = ws.snapshot?.members
+          .filter((m) => m.peerId !== ws.snapshot?.selfPeerId && m.online)
+          .flatMap((m) => m.endpoints)
+          .find((e) => e.scheme === "lan" && !isLoopbackTarget(e.target))?.target;
+        if (peerLan) {
+          setTargetAddr(peerLan);
+        }
+      }
     }
     if (!relayAddr && defaultRelayAddr) {
       setRelayAddr(defaultRelayAddr);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDeviceId, customIp, defaultRelayAddr]);
+  }, [selectedDeviceId, customIp, defaultRelayAddr, devices.length]);
 
   const toggleScheme = (id: string) => {
     setCheckedSchemes((prev) =>

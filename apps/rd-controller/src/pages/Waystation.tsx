@@ -311,9 +311,38 @@ export function Waystation() {
 
   const { joined, snapshot } = runtime;
   const selfMember = snapshot?.members.find((m) => m.peerId === snapshot.selfPeerId) ?? null;
-  const otherMembers = (snapshot?.members ?? [])
-    .filter((m) => m.peerId !== snapshot?.selfPeerId)
-    .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenMs - a.lastSeenMs);
+  const selfLanTarget = selfMember?.endpoints.find((e) => e.scheme === "lan")?.target ?? "";
+  // 前端二级去重兜底：除后端按物理 MAC 稳定 peerId 去重外，自动折叠同一物理机历史残留的重复条目
+  const otherMembers = (() => {
+    const sorted = (snapshot?.members ?? [])
+      .filter((m) => {
+        if (m.peerId === snapshot?.selfPeerId) return false;
+        // 过滤掉与本机完全相同昵称 + 相同局域网 IP 的历史残留自己
+        if (
+          selfMember &&
+          !m.online &&
+          m.nickname === selfMember.nickname &&
+          selfLanTarget &&
+          m.endpoints.some((e) => e.scheme === "lan" && e.target === selfLanTarget)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenMs - a.lastSeenMs);
+    const seen = new Set<string>();
+    const out: WaystationMemberDto[] = [];
+    for (const m of sorted) {
+      const lan = m.endpoints.find((e) => e.scheme === "lan")?.target ?? "";
+      const dedupKey = lan
+        ? `lan:${m.os}:${m.nickname.trim().toLowerCase()}:${lan}`
+        : `peer:${m.peerId}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+      out.push(m);
+    }
+    return out;
+  })();
 
   const isWorkersDevHost = cfg.serverHost.toLowerCase().includes(".workers.dev");
 

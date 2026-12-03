@@ -60,6 +60,37 @@ import {
 } from "../api/waystation";
 import styles from "./Devices.module.css";
 
+/** 过滤掉 127.0.0.1 / ::1 回环地址（对局域网远控无意义）。 */
+function isLoopbackAddr(addr: string): boolean {
+  const s = addr.trim().toLowerCase();
+  return (
+    s.startsWith("127.") ||
+    s.startsWith("[::1]") ||
+    s === "::1" ||
+    s.startsWith("localhost")
+  );
+}
+
+/** 自动识别对方「打包复制」的连接文本（如 `连接地址：192.168.1.10  配对码：123456` 或 `192.168.1.10 | 123456`）。 */
+function parsePackedConnectText(raw: string): { addr: string; code: string } | null {
+  const txt = raw.trim();
+  if (!txt) return null;
+  // 模式 1：带中文标签「连接地址：xxx 配对码：123456」
+  const labeled = txt.match(/(?:连接地址|地址|IP)\s*[:：]\s*([^\s,，|;；]+).*?(?:配对码|密码|码)\s*[:：]\s*([0-9A-Za-z]{4,16})/is);
+  if (labeled?.[1] && labeled[2]) {
+    return { addr: labeled[1].trim(), code: labeled[2].trim() };
+  }
+  // 模式 2：分隔符形式 `192.168.1.10:21118 | 123456` 或 `192.168.1.10 123456` 或 `482916305 123456`
+  const parts = txt.split(/[\s|,，;；\n\r]+/).filter(Boolean);
+  if (parts.length === 2) {
+    const [a, b] = parts;
+    if (a && b && /^\d{6}$/.test(b) && (a.includes(".") || a.includes(":") || /^\d{9}$/.test(a))) {
+      return { addr: a, code: b };
+    }
+  }
+  return null;
+}
+
 /** 把 Error/unknown 统一成消息文本。 */
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -809,20 +840,24 @@ export function Devices() {
 
               <span className={styles.srOnly} role="status">{hostLiveMsg}</span>
 
-              {host.listenAddrs.length > 0 && (
+              {(() => {
+                const externalAddrs = host.listenAddrs.filter((a) => !isLoopbackAddr(a));
+                const primaryAddr = externalAddrs[0] ?? "";
+                if (externalAddrs.length === 0) return null;
+                return (
                 <>
                   {relayAddr.length > 0 && (
                     <div className={styles.idBox} style={{ borderColor: "rgb(61 126 255 / 35%)" }}>
                       <span className={styles.idLabel}>本机设备 ID（已开启中转 · 跨网直连）</span>
                       <div className={styles.idValueRow}>
                         <code className={styles.idValue}>
-                          {deriveNineDigitId(host.listenAddrs.join("|"))}
+                          {deriveNineDigitId(externalAddrs.join("|"))}
                         </code>
                         <button
                           type="button"
                           className={styles.copyMiniBtn}
                           onClick={() => {
-                            const id = deriveNineDigitId(host.listenAddrs.join("|")).replace(/\s+/g, "");
+                            const id = deriveNineDigitId(externalAddrs.join("|")).replace(/\s+/g, "");
                             void navigator.clipboard.writeText(id).catch(() => undefined);
                             setNotice(`已复制本机设备 ID：${id}`);
                           }}
@@ -839,14 +874,14 @@ export function Devices() {
                         : "本机连接地址（发给对方即可被控）"}
                     </span>
                     <div className={styles.idValueRow}>
-                      <code className={styles.idValue} title={formatDisplayAddr(host.listenAddrs[0] ?? "")}>
-                        {formatDisplayAddr(host.listenAddrs[0] ?? "")}
+                      <code className={styles.idValue} title={formatDisplayAddr(primaryAddr)}>
+                        {formatDisplayAddr(primaryAddr)}
                       </code>
                       <button
                         type="button"
                         className={styles.copyMiniBtn}
                         onClick={() => {
-                          const ip = formatDisplayAddr(host.listenAddrs[0] ?? "");
+                          const ip = formatDisplayAddr(primaryAddr);
                           void navigator.clipboard.writeText(ip).catch(() => undefined);
                           setNotice(`已复制本机地址：${ip}`);
                         }}
@@ -856,43 +891,61 @@ export function Devices() {
                     </div>
                   </div>
                 </>
-              )}
+                );
+              })()}
 
               {host.peers.length === 0 && (
                 <div className={styles.pairHeroBox}>
                   <span className={styles.idLabel}>一次性配对码（5 分钟有效）</span>
                   {pairCard !== null ? (
                     <>
-                      <div className={styles.idValueRow}>
+                      <div className={styles.idValueRow} style={{ flexWrap: "wrap", gap: 6 }}>
                         <code className={styles.pairHeroCode} data-expired={pairRemainSecs === 0}>
                           {pairCard.code}
                         </code>
-                        <button
-                          type="button"
-                          className={styles.copyMiniBtn}
-                          disabled={pairRemainSecs === 0}
-                          onClick={() => {
-                            const addr =
-                              relayAddr.length > 0 && host.listenAddrs.length > 0
-                                ? deriveNineDigitId(host.listenAddrs.join("|")).replace(/\s+/g, "")
-                                : formatDisplayAddr(host.listenAddrs[0] ?? "");
-                            const bundle = addr
-                              ? `连接地址：${addr}  配对码：${pairCard.code}`
-                              : pairCard.code;
-                            void navigator.clipboard.writeText(bundle).catch(() => undefined);
-                            setNotice("已复制「地址 + 配对码」，直接粘贴发给对方即可");
-                          }}
-                          title="一键复制本机地址与 6 位配对码"
-                        >
-                          打包复制
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.copyMiniBtn}
-                          onClick={() => void onGenerateCode()}
-                        >
-                          {pairRemainSecs === 0 ? "重新生成" : "刷新"}
-                        </button>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className={styles.copyMiniBtn}
+                            disabled={pairRemainSecs === 0}
+                            onClick={() => {
+                              const externalAddrs = host.listenAddrs.filter((a) => !isLoopbackAddr(a));
+                              const addr =
+                                relayAddr.length > 0 && externalAddrs.length > 0
+                                  ? deriveNineDigitId(externalAddrs.join("|")).replace(/\s+/g, "")
+                                  : formatDisplayAddr(externalAddrs[0] ?? "");
+                              const bundle = addr
+                                ? `连接地址：${addr}  配对码：${pairCard.code}`
+                                : pairCard.code;
+                              void navigator.clipboard.writeText(bundle).catch(() => undefined);
+                              setNotice("已打包复制「地址 + 配对码」，对方粘贴到顶部输入框会自动拆分填入");
+                            }}
+                            title="一键复制「地址 + 6 位配对码」，对方粘贴即自动填入两栏"
+                          >
+                            打包复制
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.copyMiniBtn}
+                            disabled={pairRemainSecs === 0}
+                            onClick={() => {
+                              void navigator.clipboard.writeText(pairCard.code).catch(() => undefined);
+                              setNotice(`已仅复制配对码：${pairCard.code}`);
+                            }}
+                            title="仅复制 6 位配对码"
+                          >
+                            仅复制码
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.copyMiniBtn}
+                            style={{ border: "none", background: "transparent", padding: "3px 6px" }}
+                            onClick={() => void onGenerateCode()}
+                            title="刷新生成新的 6 位配对码"
+                          >
+                            {pairRemainSecs === 0 ? "重生成" : "刷新"}
+                          </button>
+                        </div>
                       </div>
                       <span className={styles.hostLabel}>
                         {pairRemainSecs === 0
@@ -914,17 +967,19 @@ export function Devices() {
 
               {hostExpanded && (
                 <div className={styles.hostDetails}>
-                  {host.listenAddrs.length > 0 && (
+                  {host.listenAddrs.filter((a) => !isLoopbackAddr(a)).length > 0 && (
                     <div className={styles.hostRow}>
                       <span className={styles.hostLabel}>监听地址：</span>
-                      {host.listenAddrs.map((a) => (
-                        <code key={a} className={styles.hostAddr}>
-                          <span className={styles.addrKind} data-tailscale={a.startsWith("100.")}>
-                            {a.startsWith("100.") ? "Tailscale" : "局域网"}
-                          </span>
-                          {formatDisplayAddr(a)}
-                        </code>
-                      ))}
+                      {host.listenAddrs
+                        .filter((a) => !isLoopbackAddr(a))
+                        .map((a) => (
+                          <code key={a} className={styles.hostAddr}>
+                            <span className={styles.addrKind} data-tailscale={a.startsWith("100.")}>
+                              {a.startsWith("100.") ? "Tailscale" : "局域网"}
+                            </span>
+                            {formatDisplayAddr(a)}
+                          </code>
+                        ))}
                     </div>
                   )}
                   <div className={styles.hostRow}>
@@ -1015,11 +1070,21 @@ export function Devices() {
                 type="text"
                 className={styles.heroInput}
                 value={quickAddr}
-                onChange={(e) => setQuickAddr(e.currentTarget.value)}
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  const parsed = parsePackedConnectText(v);
+                  if (parsed) {
+                    setQuickAddr(parsed.addr);
+                    setQuickCode(parsed.code);
+                    setNotice(`已自动识别打包内容：地址 ${parsed.addr} + 配对码 ${parsed.code}`);
+                    return;
+                  }
+                  setQuickAddr(v);
+                }}
                 placeholder={
                   relayAddr.length > 0
-                    ? "输入对方 9 位设备 ID 或 IP（如 482 916 305 或 192.168.1.10）"
-                    : "输入对方 IP 或设备名（如 192.168.1.10 或 100.81.205.0，免填端口）"
+                    ? "输入或粘贴打包连接信息 / 9 位 ID / IP"
+                    : "输入或直接粘贴对方打包复制的「地址 + 配对码」"
                 }
                 aria-label="快速连接地址"
                 spellCheck={false}
@@ -1028,10 +1093,20 @@ export function Devices() {
                 type="text"
                 className={styles.heroCodeInput}
                 value={quickCode}
-                onChange={(e) => setQuickCode(e.currentTarget.value)}
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  const parsed = parsePackedConnectText(v);
+                  if (parsed) {
+                    setQuickAddr(parsed.addr);
+                    setQuickCode(parsed.code);
+                    setNotice(`已自动识别打包内容：地址 ${parsed.addr} + 配对码 ${parsed.code}`);
+                    return;
+                  }
+                  setQuickCode(v);
+                }}
                 placeholder="6 位配对码 / 密码"
                 aria-label="快速连接配对码"
-                maxLength={16}
+                maxLength={80}
                 spellCheck={false}
               />
               <button
