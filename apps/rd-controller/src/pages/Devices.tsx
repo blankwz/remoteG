@@ -32,6 +32,7 @@ import {
   type DiscoveredDeviceDto,
 } from "../api/devices";
 import { call, listenStub } from "../api/bridge";
+import { isMobileOS } from "../mobile/ios";
 import { openDeviceSession } from "../ui/openSessionWindow";
 import { useDismiss } from "../ui/useDismiss";
 
@@ -44,6 +45,19 @@ import {
   type SavedSite,
 } from "./lab/storage";
 import { MODE_META } from "./lab/schemes";
+import {
+  getWaystationRuntime,
+  loadWaystationConfig,
+  loadWaystationRooms,
+  removeWaystationRoom,
+  saveWaystationConfig,
+  subscribeWaystationRooms,
+  subscribeWaystationRuntime,
+  syncWaystationRoom,
+  toggleWaystationRoomFavorite,
+  type WaystationRoomRecord,
+  type WaystationRuntimeState,
+} from "../api/waystation";
 import styles from "./Devices.module.css";
 
 /** 把 Error/unknown 统一成消息文本。 */
@@ -169,21 +183,50 @@ export function Devices() {
   }, [hostExpanded]);
   /** 设备搜索（>3 台时出现；IT 管理员 R4）。 */
   const [deviceQuery, setDeviceQuery] = useState("");
-  /** RustDesk 风格分区标签：全部设备 / 常用站点 / 最近连接。 */
-  const [workspaceTab, setWorkspaceTab] = useState<"all" | "sites" | "history">("all");
+  /** RustDesk 风格分区标签：全部设备 / 空间站 / 常用站点 / 最近连接。 */
+  const [workspaceTab, setWorkspaceTab] = useState<"all" | "stations" | "sites" | "history">("all");
   const [savedSites, setSavedSites] = useState<SavedSite[]>(loadSavedSites);
   const [connHistory, setConnHistory] = useState<ConnHistoryItem[]>(loadConnHistory);
+  const [stationRooms, setStationRooms] = useState<WaystationRoomRecord[]>(loadWaystationRooms);
+  const [stationRuntime, setStationRuntime] = useState<WaystationRuntimeState>(getWaystationRuntime);
+  const [joiningStationId, setJoiningStationId] = useState<string | null>(null);
   useEffect(() => {
     const sync = () => {
       setSavedSites(loadSavedSites());
       setConnHistory(loadConnHistory());
+      setStationRooms(loadWaystationRooms());
     };
+    const unsubRooms = subscribeWaystationRooms(setStationRooms);
+    const unsubRt = subscribeWaystationRuntime(setStationRuntime);
     window.addEventListener("focus", sync);
     window.addEventListener("storage", sync);
     return () => {
+      unsubRooms();
+      unsubRt();
       window.removeEventListener("focus", sync);
       window.removeEventListener("storage", sync);
     };
+  }, []);
+
+  const handleEnterStation = useCallback(async (room: WaystationRoomRecord) => {
+    setJoiningStationId(room.id);
+    try {
+      const prev = loadWaystationConfig();
+      const nextCfg = {
+        ...prev,
+        serverHost: room.serverHost,
+        serverPort: room.serverPort,
+        roomId: room.roomId,
+        token: room.token,
+        roomSecret: room.roomSecret,
+        useSystemProxy: room.useSystemProxy,
+      };
+      saveWaystationConfig(nextCfg);
+      window.location.hash = "#/waystation";
+      void syncWaystationRoom(nextCfg, false).catch(() => undefined);
+    } finally {
+      setJoiningStationId(null);
+    }
   }, []);
   // `/` 聚焦设备搜索（与窗口页对齐——快捷键体系一致性）
   useEffect(() => {
@@ -263,11 +306,15 @@ export function Devices() {
     const unlisten = listenStub("device-disconnected", () => {
       void refresh();
     });
-    // 被控状态 2s 轮询（地址/被谁连接/暂停态）
-    void pollHost();
-    const hostTimer = window.setInterval(() => {
+    // 被控状态 2s 轮询（地址/被谁连接/暂停态）；iOS/Android 为纯控制端，跳过轮询省电
+    const mobileOs = isMobileOS();
+    let hostTimer: number | null = null;
+    if (!mobileOs) {
       void pollHost();
-    }, 2000);
+      hostTimer = window.setInterval(() => {
+        void pollHost();
+      }, 2000);
+    }
     // 能自动就自动：进入设备页时后台静默扫描一次局域网，仅发现新设备时展示，空结果不打扰
     let cancelled = false;
     void discoverDevices()
@@ -280,7 +327,9 @@ export function Devices() {
     return () => {
       cancelled = true;
       void unlisten.then((fn) => fn());
-      window.clearInterval(hostTimer);
+      if (hostTimer !== null) {
+        window.clearInterval(hostTimer);
+      }
     };
   }, [refresh, pollHost]);
 
@@ -686,10 +735,13 @@ export function Devices() {
     [],
   );
 
+  const hideDesktopHostPanel = isMobileOS();
+
   return (
     <main className={styles.page}>
       <div className={styles.rdShell}>
-        {/* ── 左侧固定面板：RustDesk 风格「你的桌面（本机被控）」 ── */}
+        {/* ── 左侧固定面板：RustDesk 风格「你的桌面（本机被控）」（iOS/Android 纯控制端自动隐藏） ── */}
+        {!hideDesktopHostPanel && (
         <aside className={styles.yourDesktop} aria-label="你的桌面与本机被控">
           <span className={styles.eyebrow}>你的桌面 · THIS DESKTOP</span>
 
@@ -945,6 +997,7 @@ export function Devices() {
             <span className={styles.version}>rd-controller v{APP_VERSION}</span>
           </footer>
         </aside>
+        )}
 
         {/* ── 右侧主工作区：控制远程桌面 + 多列设备卡片网格 ── */}
         <div className={styles.remoteWorkspace}>
@@ -1068,7 +1121,16 @@ export function Devices() {
               className={workspaceTab === "all" ? `${styles.wsTab} ${styles.wsTabActive}` : styles.wsTab}
               onClick={() => setWorkspaceTab("all")}
             >
-              全部设备 ({devices.length})
+              全部 ({devices.length + stationRooms.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "stations"}
+              className={workspaceTab === "stations" ? `${styles.wsTab} ${styles.wsTabActive}` : styles.wsTab}
+              onClick={() => setWorkspaceTab("stations")}
+            >
+              空间站 ({stationRooms.length})
             </button>
             <button
               type="button"
@@ -1089,6 +1151,101 @@ export function Devices() {
               最近连接 ({connHistory.length})
             </button>
           </div>
+
+          {workspaceTab === "stations" && (
+            <div className={styles.wsSubPanel}>
+              {stationRooms.length === 0 ? (
+                <div className={styles.emptyState}>
+                  <p className={styles.emptyTitle}>还没有空间站记录</p>
+                  <p className={styles.emptyHint}>
+                    加入过任意空间站房间后，会自动保存在这里，支持收藏置顶与一键直达入房。
+                  </p>
+                  <div className={styles.emptyActions}>
+                    <button
+                      type="button"
+                      className={styles.toolbarBtnPrimary}
+                      onClick={() => {
+                        window.location.hash = "#/waystation";
+                      }}
+                    >
+                      前往空间站
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <ul className={styles.deviceGrid}>
+                  {stationRooms.map((r) => {
+                    const isActive =
+                      stationRuntime.joined &&
+                      stationRuntime.activeConfig?.roomId === r.roomId &&
+                      stationRuntime.activeConfig?.serverHost === r.serverHost;
+                    return (
+                      <li key={r.id} className={styles.deviceCard}>
+                        <div className={styles.cardPreview} data-online={isActive}>
+                          <div className={styles.cardBadges}>
+                            <span className={styles.dot} data-online={isActive} aria-hidden="true" />
+                            <span className={styles.onlineTag} data-online={isActive}>
+                              {isActive ? "已在房间" : r.favorite ? "已收藏" : "历史房间"}
+                            </span>
+                            <span className={styles.netBadge} data-tailscale="true">
+                              空间站
+                            </span>
+                          </div>
+                          <div style={{ display: "inline-flex", gap: 4 }}>
+                            <button
+                              type="button"
+                              className={styles.copyMiniBtn}
+                              title={r.favorite ? "取消收藏" : "收藏置顶"}
+                              onClick={() => setStationRooms(toggleWaystationRoomFavorite(r.id))}
+                            >
+                              {r.favorite ? "已藏" : "收藏"}
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.copyMiniBtn}
+                              title="从历史移除"
+                              onClick={() => setStationRooms(removeWaystationRoom(r.id))}
+                            >
+                              删除
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className={styles.cardBody}>
+                          <span className={styles.cardTitle} title={r.roomId}>
+                            房间 {r.roomId}
+                          </span>
+                          <span className={styles.cardAddr}>
+                            {r.serverHost}
+                            {r.serverPort && r.serverPort !== "443" ? `:${r.serverPort}` : ""}
+                          </span>
+                          <span className={styles.cardMeta}>
+                            上次进入 {relativeTime(r.lastJoinedAt)}
+                          </span>
+                        </div>
+
+                        <div className={styles.cardFooter}>
+                          <button
+                            type="button"
+                            className={styles.cardConnectBtn}
+                            data-online={true}
+                            disabled={joiningStationId === r.id}
+                            onClick={() => void handleEnterStation(r)}
+                          >
+                            {joiningStationId === r.id
+                              ? "进入中…"
+                              : isActive
+                                ? "查看房间"
+                                : "进入房间"}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
 
           {workspaceTab === "sites" && (
             <div className={styles.wsSubPanel}>
@@ -1166,11 +1323,21 @@ export function Devices() {
             </div>
           )}
 
-          {workspaceTab === "all" && deviceQuery.trim().length > 0 && shownDevices.length === 0 && (
-            <p className={styles.empty}>没有匹配「{deviceQuery.trim()}」的设备。</p>
-          )}
+          {workspaceTab === "all" &&
+            deviceQuery.trim().length > 0 &&
+            shownDevices.length === 0 &&
+            stationRooms.filter((r) => {
+              const q = deviceQuery.trim().toLowerCase();
+              return (
+                r.roomId.toLowerCase().includes(q) ||
+                r.serverHost.toLowerCase().includes(q) ||
+                "空间站".includes(q)
+              );
+            }).length === 0 && (
+              <p className={styles.empty}>没有匹配「{deviceQuery.trim()}」的设备或空间站。</p>
+            )}
 
-          {workspaceTab === "all" && (devices.length === 0 ? (
+          {workspaceTab === "all" && (devices.length === 0 && stationRooms.length === 0 ? (
             <div className={styles.emptyState}>
               <div className={styles.emptyIcon} aria-hidden="true">
                 <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
@@ -1291,6 +1458,74 @@ export function Devices() {
                   </li>
                 );
               })}
+              {stationRooms
+                .filter((r) => {
+                  const q = deviceQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    r.roomId.toLowerCase().includes(q) ||
+                    r.serverHost.toLowerCase().includes(q) ||
+                    "空间站".includes(q)
+                  );
+                })
+                .map((r) => {
+                  const isActive =
+                    stationRuntime.joined &&
+                    stationRuntime.activeConfig?.roomId === r.roomId &&
+                    stationRuntime.activeConfig?.serverHost === r.serverHost;
+                  return (
+                    <li key={`station:${r.id}`} className={styles.deviceCard}>
+                      <div className={styles.cardPreview} data-online={isActive}>
+                        <div className={styles.cardBadges}>
+                          <span className={styles.dot} data-online={isActive} aria-hidden="true" />
+                          <span className={styles.onlineTag} data-online={isActive}>
+                            {isActive ? "已在房间" : r.favorite ? "已收藏" : "历史房间"}
+                          </span>
+                          <span className={styles.netBadge} data-tailscale="true">
+                            空间站
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className={styles.copyMiniBtn}
+                          title={r.favorite ? "取消收藏" : "收藏置顶"}
+                          onClick={() => setStationRooms(toggleWaystationRoomFavorite(r.id))}
+                        >
+                          {r.favorite ? "已藏" : "收藏"}
+                        </button>
+                      </div>
+
+                      <div className={styles.cardBody}>
+                        <span className={styles.cardTitle} title={`空间站：${r.roomId}`}>
+                          房间 {r.roomId}
+                        </span>
+                        <span className={styles.cardAddr}>
+                          {r.serverHost}
+                          {r.serverPort && r.serverPort !== "443" ? `:${r.serverPort}` : ""}
+                        </span>
+                        <span className={styles.cardMeta}>
+                          空间站 · 上次进入 {relativeTime(r.lastJoinedAt)}
+                        </span>
+                      </div>
+
+                      <div className={styles.cardFooter}>
+                        <button
+                          type="button"
+                          className={styles.cardConnectBtn}
+                          data-online={true}
+                          disabled={joiningStationId === r.id}
+                          onClick={() => void handleEnterStation(r)}
+                        >
+                          {joiningStationId === r.id
+                            ? "进入中…"
+                            : isActive
+                              ? "查看房间"
+                              : "进入房间"}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
             </ul>
           ))}
 

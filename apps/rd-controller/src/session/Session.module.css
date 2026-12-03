@@ -53,6 +53,10 @@
 }
 
 .toolBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 5px 12px;
   border: 1px solid var(--rd-border);
   border-radius: var(--rd-radius-sm);
@@ -331,9 +335,11 @@
 
 .stage {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
-  margin: 0 12px 12px;
+  margin: 0 8px 8px;
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 8%);
   border-radius: 10px;
@@ -536,38 +542,51 @@
   border-color: var(--rd-accent-strong);
 }
 
+/* 右下角竖排画面信息 HUD（对标 UU 远程，低侵入、可配置字段与是否显示 key） */
 .hud {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  bottom: 12px;
+  right: 12px;
+  top: auto;
   display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 5px 12px;
-  border: 1px solid rgb(255 255 255 / 9%);
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-end;
+  padding: 8px 11px;
+  border: 1px solid rgb(255 255 255 / 10%);
   border-radius: var(--rd-radius);
   background: rgb(10 12 15 / 72%);
   backdrop-filter: blur(8px);
-  z-index: 2;
+  z-index: 4;
+  min-width: 112px;
 }
 
 .hudItem {
   color: var(--rd-text-dim);
   font-family: var(--rd-font-mono);
-  font-size: var(--rd-fs-dim);
+  font-size: 11px;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.hudActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(255 255 255 / 8%);
+}
+
 /* HUD「复制」按钮（操控日志一键复制） */
 .hudCopyBtn {
-  margin-left: 6px;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border: 1px solid var(--rd-border);
   border-radius: var(--rd-radius-sm);
   background: transparent;
   color: var(--rd-text-dim);
-  font-size: var(--rd-fs-dim);
+  font-size: 11px;
   cursor: pointer;
 }
 

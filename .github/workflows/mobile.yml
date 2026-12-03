@@ -128,8 +128,12 @@ jobs:
           pnpm build
           pnpm tauri ios init --ci
 
-          # 预编译 Rust iOS 静态库，避免直接调用 xcodebuild 时触发依赖 cli-options-server.json 的 tauri ios xcode-script。
-          cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib
+          # 合并 Info.ios.plist（ProMotion 120Hz / 局域网权限 / Bonjour / iPad 间接指针 / 横竖屏方向）
+          TARGET_PLIST=$(find src-tauri/gen/apple -maxdepth 2 -name "Info.plist" | head -n 1)
+          python3 ../../scripts/ios-merge-plist.py src-tauri/Info.ios.plist "$TARGET_PLIST"
+
+          # 预编译 Rust iOS 静态库（必须开启 tauri/custom-protocol 以内嵌 dist 前端，避免指向 devUrl 1420）。
+          cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --features tauri/custom-protocol --lib
           STATIC_LIB="../../target/aarch64-apple-ios/release/librd_controller_lib.a"
           if [ ! -f "$STATIC_LIB" ]; then
             echo "Built static library not found at $STATIC_LIB"
@@ -173,6 +177,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            OTHER_LDFLAGS='$(inherited) -lresolv' \
             build
 
       - name: Package unsigned .ipa (for AltStore / Sideloadly / TrollStore)

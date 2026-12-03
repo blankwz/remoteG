@@ -1499,9 +1499,17 @@ impl ConnManager {
             // 已被更新的连接替换时返回 None：不动新连接、不发断线事件
             let removed = manager.take_device_if(&watched_id, &watcher);
             if removed.is_some() {
+                let (intentional, reason) = match watcher.conn.intentional_close_reason() {
+                    Some(msg) => (true, msg),
+                    None => (false, "网络异常断开，正在尝试自动重连".to_string()),
+                };
                 let _ = app_for_close.emit(
                     "device-disconnected",
-                    serde_json::json!({ "deviceId": watched_id }),
+                    serde_json::json!({
+                        "deviceId": watched_id,
+                        "intentional": intentional,
+                        "reason": reason,
+                    }),
                 );
             }
         });

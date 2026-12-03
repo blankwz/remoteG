@@ -6,6 +6,93 @@
 
 const KEY_DEFAULT_FULL_DESKTOP = "rd.pref.defaultFullDesktop";
 const KEY_TOOLBAR_AUTO_HIDE = "rd.pref.toolbarAutoHide";
+const KEY_HUD_CONFIG = "rd.pref.hudConfig.v1";
+
+/** 画面信息 HUD 可选指标键 */
+export type HudFieldKey =
+  | "fps"
+  | "decode"
+  | "resolution"
+  | "codec"
+  | "rtt"
+  | "bitrate"
+  | "display"
+  | "version";
+
+export interface HudFieldMeta {
+  key: HudFieldKey;
+  label: string;
+}
+
+export const ALL_HUD_FIELDS: readonly HudFieldMeta[] = [
+  { key: "fps", label: "帧率" },
+  { key: "decode", label: "解码" },
+  { key: "resolution", label: "分辨率" },
+  { key: "codec", label: "编码与色彩" },
+  { key: "rtt", label: "延迟" },
+  { key: "bitrate", label: "码率" },
+  { key: "display", label: "显示缩放" },
+  { key: "version", label: "被控端版本" },
+];
+
+export interface HudConfig {
+  /** 是否显示指标名称（如 false 时直接显示 "60 fps" 而非 "帧率 60"）。 */
+  showKeys: boolean;
+  /** 勾选要显示的指标顺序列表。 */
+  fields: HudFieldKey[];
+}
+
+export const DEFAULT_HUD_CONFIG: HudConfig = {
+  showKeys: true,
+  fields: ["fps", "decode", "resolution", "codec", "rtt", "bitrate", "display"],
+};
+
+const HUD_CHANGE_EVENT = "rd:hud-config-changed";
+
+export function loadHudConfig(): HudConfig {
+  try {
+    const raw = window.localStorage.getItem(KEY_HUD_CONFIG);
+    if (!raw) return DEFAULT_HUD_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<HudConfig>;
+    const validKeys = new Set<string>(ALL_HUD_FIELDS.map((f) => f.key));
+    const fields = Array.isArray(parsed.fields)
+      ? parsed.fields.filter((k): k is HudFieldKey => typeof k === "string" && validKeys.has(k))
+      : DEFAULT_HUD_CONFIG.fields;
+    return {
+      showKeys: typeof parsed.showKeys === "boolean" ? parsed.showKeys : true,
+      fields,
+    };
+  } catch {
+    return DEFAULT_HUD_CONFIG;
+  }
+}
+
+export function saveHudConfig(cfg: HudConfig): void {
+  try {
+    window.localStorage.setItem(KEY_HUD_CONFIG, JSON.stringify(cfg));
+    window.dispatchEvent(new CustomEvent(HUD_CHANGE_EVENT, { detail: cfg }));
+  } catch {
+    // 忽略受限存储
+  }
+}
+
+export function subscribeHudConfig(cb: (cfg: HudConfig) => void): () => void {
+  const onEvt = (e: Event) => {
+    const detail = (e as CustomEvent<HudConfig>).detail;
+    cb(detail ?? loadHudConfig());
+  };
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY_HUD_CONFIG) {
+      cb(loadHudConfig());
+    }
+  };
+  window.addEventListener(HUD_CHANGE_EVENT, onEvt);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(HUD_CHANGE_EVENT, onEvt);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
 export function loadDefaultFullDesktop(): boolean {
   try {

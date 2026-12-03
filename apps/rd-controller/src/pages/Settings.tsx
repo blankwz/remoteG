@@ -378,7 +378,7 @@ export function Settings() {
 
   /** 交互模式（宪法 #2）：false=简洁模式（小白默认）；true=高级模式（极客调优）。 */
   const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
-  /** 《中间站》总开关：关闭后隐藏顶栏入口并停止后台心跳，可随时在此重新开启。 */
+  /** 《空间站》总开关：关闭后隐藏顶栏入口并停止后台心跳，可随时在此重新开启。 */
   const [waystationEnabled, setWaystationEnabled] = useState<boolean>(
     loadWaystationEnabled,
   );
@@ -561,11 +561,11 @@ export function Settings() {
             </li>
             <li className={styles.row}>
               <span className={styles.label}>
-                <b>中间站（专属房间与 9 位短码）</b>
+                <b>空间站（专属房间与 9 位短码）</b>
                 <span className={styles.hint}>
                   {waystationEnabled
-                    ? "已开启：顶部导航显示「中间站」，支持 Cloudflare 免费房间与双击极速直连。"
-                    : "已关闭：不显示「中间站」入口，零后台心跳与网络请求。"}
+                    ? "已开启：顶部导航显示「空间站」，支持 Cloudflare 免费房间与双击极速直连。"
+                    : "已关闭：不显示「空间站」入口，零后台心跳与网络请求。"}
                 </span>
               </span>
               <Switch
@@ -574,7 +574,7 @@ export function Settings() {
                   setWaystationEnabled(next);
                   saveWaystationEnabled(next);
                 }}
-                label="中间站（专属房间与 9 位短码）"
+                label="空间站（专属房间与 9 位短码）"
               />
             </li>
             <li className={styles.row}>

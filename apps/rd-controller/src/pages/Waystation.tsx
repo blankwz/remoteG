@@ -1,8 +1,8 @@
 /**
- * 《中间站》（Waystation）页面：
+ * 《空间站》（Waystation）页面：
  *
  * 与「方案实验室」完全分离的日常极简房间化远控入口：
- * 1. 专属「部署中间站」弹窗（自动部署 + 历史日志查看/删除 + 手动命令双 Tab）；
+ * 1. 专属「部署空间站」弹窗（自动部署 + 历史日志查看/删除 + 手动命令双 Tab）；
  * 2. `*.workers.dev` 域名温和提醒绑定自有二级域名，并提供「自动使用系统代理」开关；
  * 3. 入房自动聚合全部连接方式并转为 9 位短码，切页/进桌面会话不断线；
  * 4. 紧凑型「9 位短码直连」并排收纳在标题栏/操作条右侧；
@@ -13,7 +13,9 @@ import { recordConnect } from "../api/devices";
 import {
   appendWaystationDeployLog,
   clearWaystationDeployLogs,
+  decodeWaystationInvite,
   deleteWaystationDeployLog,
+  encodeWaystationInvite,
   formatCode9,
   getWaystationRuntime,
   leaveWaystationRoom,
@@ -58,7 +60,7 @@ export function Waystation() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [expandedPeers, setExpandedPeers] = useState<Record<string, boolean>>({});
 
-  // 部署中间站弹窗（自动 / 手动 双 Tab + 持久化日志）
+  // 部署空间站弹窗（自动 / 手动 双 Tab + 持久化日志）
   const [deployOpen, setDeployOpen] = useState<boolean>(false);
   const [deployTab, setDeployTab] = useState<"auto" | "manual">("auto");
   const [deployBusy, setDeployBusy] = useState<boolean>(false);
@@ -254,12 +256,12 @@ export function Waystation() {
         return;
       }
       if (!cfg.serverHost.trim()) {
-        setNotice({ kind: "err", text: "请先填写中间站服务器地址" });
+        setNotice({ kind: "err", text: "请先填写空间站服务器地址" });
         return;
       }
       setConnectingPeer("manual-code");
       setLastAttempts([]);
-      setNotice({ kind: "info", text: `正在向中间站查询短码 ${formatCode9(digits)}…` });
+      setNotice({ kind: "info", text: `正在向空间站查询短码 ${formatCode9(digits)}…` });
       try {
         const entry = await waystationResolveCode({
           serverHost: cfg.serverHost,
@@ -339,13 +341,13 @@ export function Waystation() {
     return (
       <main className={styles.page}>
         <div className={styles.disabledBox}>
-          <h1 className={styles.title}>中间站已关闭</h1>
+          <h1 className={styles.title}>空间站已关闭</h1>
           <p className={styles.subtitle}>
-            当前软件未启用《中间站》房间功能，不产生任何后台心跳或网络请求；原有设备连接与实验室功能不受影响。
+            当前软件未启用《空间站》房间功能，不产生任何后台心跳或网络请求；原有设备连接与实验室功能不受影响。
             也可随时在「设置 → 常规与外观」中重新开启。
           </p>
           <button type="button" className={styles.primaryBtn} onClick={handleToggleEnabled}>
-            开启中间站
+            开启空间站
           </button>
         </div>
       </main>
@@ -357,7 +359,7 @@ export function Waystation() {
       <header className={styles.header}>
         <div className={styles.titleGroup}>
           <div className={styles.titleRow}>
-            <h1 className={styles.title}>中间站</h1>
+            <h1 className={styles.title}>空间站</h1>
             <span
               className={
                 joined ? `${styles.statusPill} ${styles.statusPillOnline}` : styles.statusPill
@@ -372,7 +374,7 @@ export function Waystation() {
           </p>
         </div>
         <div className={styles.headerActions}>
-          <div className={styles.proxyToggle} title="开启后自动读取 Windows 系统代理访问公网中间站（局域网地址自动免代理）">
+          <div className={styles.proxyToggle} title="开启后自动读取 Windows 系统代理访问公网空间站（局域网地址自动免代理）">
             <span>系统代理</span>
             <Switch
               checked={cfg.useSystemProxy}
@@ -385,10 +387,34 @@ export function Waystation() {
             className={styles.secondaryBtn}
             onClick={() => setDeployOpen(true)}
           >
-            部署中间站
+            部署空间站
           </button>
           {joined && (
             <>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => {
+                  const active = getWaystationRuntime().activeConfig ?? cfg;
+                  const invite = encodeWaystationInvite(active);
+                  void navigator.clipboard
+                    ?.writeText(invite)
+                    .then(() =>
+                      setNotice({
+                        kind: "ok",
+                        text: `已复制空间站加密分享口令（房间 ${active.roomId}），发给对方粘贴即可一键入房`,
+                      }),
+                    )
+                    .catch(() =>
+                      setNotice({
+                        kind: "ok",
+                        text: `房间分享口令：${invite}`,
+                      }),
+                    );
+                }}
+              >
+                分享房间口令
+              </button>
               <button
                 type="button"
                 className={styles.secondaryBtn}
@@ -414,7 +440,7 @@ export function Waystation() {
             type="button"
             className={styles.secondaryBtn}
             onClick={handleToggleEnabled}
-            title="可随时关闭中间站功能，不影响原有远控功能"
+            title="可随时关闭空间站功能，不影响原有远控功能"
           >
             停用
           </button>
@@ -438,7 +464,7 @@ export function Waystation() {
 
       {/* 1. 入房配置区 */}
       {!joined && (
-        <section className={styles.card} aria-label="进入中间站房间">
+        <section className={styles.card} aria-label="进入空间站房间">
           <div className={styles.cardHeader}>
             <div>
               <h2 className={styles.cardTitle}>进入我的房间</h2>
@@ -447,6 +473,45 @@ export function Waystation() {
               </span>
             </div>
             {compactCodeForm}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              alignItems: "center",
+              marginBottom: 12,
+              padding: "8px 10px",
+              borderRadius: 8,
+              background: "rgba(56, 189, 248, 0.08)",
+              border: "1px solid rgba(56, 189, 248, 0.24)",
+            }}
+          >
+            <input
+              type="text"
+              className={`${styles.input} ${styles.inputMono}`}
+              style={{ flex: 1, margin: 0 }}
+              placeholder="粘贴对方分享的空间站加密口令（RD-STATION-v1:...），自动解析无需打字"
+              onChange={(e) => {
+                const parsed = decodeWaystationInvite(e.currentTarget.value);
+                if (parsed) {
+                  const nextCfg = { ...cfg, ...parsed };
+                  setCfg(nextCfg);
+                  saveWaystationConfig(nextCfg);
+                  e.currentTarget.value = "";
+                  setNotice({
+                    kind: "ok",
+                    text: `已解析空间站口令（房间 ${nextCfg.roomId} @ ${nextCfg.serverHost}），正在进入…`,
+                  });
+                  setBusy(true);
+                  void syncWaystationRoom(nextCfg, true)
+                    .then(() => setNotice({ kind: "ok", text: `已一键进入空间站房间「${nextCfg.roomId}」` }))
+                    .catch((err) =>
+                      setNotice({ kind: "err", text: err instanceof Error ? err.message : String(err) }),
+                    )
+                    .finally(() => setBusy(false));
+                }
+              }}
+            />
           </div>
           <form onSubmit={handleJoin}>
             <div className={styles.formGrid}>
@@ -727,18 +792,18 @@ export function Waystation() {
         </section>
       )}
 
-      {/* 4. 专属「部署中间站」弹窗（自动 / 手动 双 Tab + 持久化日志查看与删除） */}
+      {/* 4. 专属「部署空间站」弹窗（自动 / 手动 双 Tab + 持久化日志查看与删除） */}
       {deployOpen && (
         <div
           className={styles.modalBackdrop}
           role="dialog"
           aria-modal="true"
-          aria-label="部署中间站向导"
+          aria-label="部署空间站向导"
           onClick={() => setDeployOpen(false)}
         >
           <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <h2 className={styles.cardTitle}>部署你的免费 Cloudflare 中间站</h2>
+              <h2 className={styles.cardTitle}>部署你的免费 Cloudflare 空间站</h2>
               <button
                 type="button"
                 className={styles.secondaryBtn}
@@ -844,7 +909,7 @@ export function Waystation() {
                                   updateCfg({ serverHost: hostOnly, serverPort: "443" });
                                   setNotice({
                                     kind: "ok",
-                                    text: `已填入中间站地址：${hostOnly}`,
+                                    text: `已填入空间站地址：${hostOnly}`,
                                   });
                                 }}
                               >

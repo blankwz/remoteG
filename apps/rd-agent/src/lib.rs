@@ -75,7 +75,7 @@ impl AgentState {
             .values()
             .cloned()
             .collect();
-        for peer in peers {
+        for peer in &peers {
             let ctl = Arc::clone(&peer.ctl);
             let reason = reason.to_string();
             rt.block_on(async move {
@@ -93,8 +93,12 @@ impl AgentState {
                     .await;
             });
         }
-        for peer in self.peers.lock().expect("peers 锁中毒").values() {
+        if !peers.is_empty() {
+            rt.block_on(tokio::time::sleep(std::time::Duration::from_millis(80)));
+        }
+        for peer in &peers {
             peer.cancel.cancel();
+            peer.conn.close(4001, reason);
         }
     }
 }

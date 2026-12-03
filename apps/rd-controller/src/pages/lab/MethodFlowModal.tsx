@@ -37,14 +37,14 @@ export interface MethodTopologySpec {
 export const METHOD_TOPOLOGIES: Record<TopologySchemeId, MethodTopologySpec> = {
   waystation: {
     id: "waystation",
-    shortName: "中间站 + 公共打洞",
-    title: "《中间站》(Waystation) · 免费纯发现 + 多路赛马打洞（零 VPS 成本）",
-    formula: "控制端 ──► 中间站 (免费 CF 房间找人) ──► [Wave 0: LAN/公网IPv6/EasyTier · Wave 1: Iroh/STUN 打洞] ──► 目标端",
-    signalLabel: "中间站（免费 CF Workers 专属房间）",
+    shortName: "空间站 + 公共打洞",
+    title: "《空间站》(Waystation) · 免费纯发现 + 多路赛马打洞（零 VPS 成本）",
+    formula: "控制端 ──► 空间站 (免费 CF 房间找人) ──► [Wave 0: LAN/公网IPv6/EasyTier · Wave 1: Iroh/STUN 打洞] ──► 目标端",
+    signalLabel: "空间站（免费 CF Workers 专属房间）",
     punchLabel: "LAN / 公网 IPv6 直连 + Iroh / STUN 并发赛马",
     fallbackLabel: "Iroh / EasyTier 公共中继（零成本保底）",
-    consoleDirectName: "中间站发现 · LAN/IPv6/P2P 极速直连",
-    consoleRelayName: "中间站发现 · 公共中继保底（后台自动热升级）",
+    consoleDirectName: "空间站发现 · LAN/IPv6/P2P 极速直连",
+    consoleRelayName: "空间站发现 · 公共中继保底（后台自动热升级）",
     hasRelayFallback: true,
     nodes: {
       ctrl: {
@@ -52,16 +52,16 @@ export const METHOD_TOPOLOGIES: Record<TopologySchemeId, MethodTopologySpec> = {
         sub: "双击房间内设备",
         badge: "发起方",
         role: "错峰赛马 + 后台热升级",
-        what: "无需手动复制口令！从中间站拿到对方全部候选后，Wave 0 零延迟直连 LAN / 公网 IPv6 / EasyTier，Wave 1 并发赛马 Iroh / STUN 打洞。",
-        fix: "双击连不上：先确认双方加入了同一个中间站房间（且房间口令一致），被控端状态显示在线。",
+        what: "无需手动复制口令！从空间站拿到对方全部候选后，Wave 0 零延迟直连 LAN / 公网 IPv6 / EasyTier，Wave 1 并发赛马 Iroh / STUN 打洞。",
+        fix: "双击连不上：先确认双方加入了同一个空间站房间（且房间口令一致），被控端状态显示在线。",
       },
       service: {
-        label: "《中间站》房间",
+        label: "《空间站》房间",
         sub: "免费 CF Workers · 纯找人",
         badge: "纯发现服务",
         role: "零成本媒人（不转发视频流）",
         what: "只负责登记在线设备列表、9 位短码与实时采集的全部候选地址（LAN/IPv6/Iroh/STUN/EasyTier），绝不消耗流量转发画面。",
-        fix: "部署自己的免费中间站：在《中间站》页点一键部署 Cloudflare Workers，几分钟即拥有私人专属免费发现站。",
+        fix: "部署自己的免费空间站：在《空间站》页点一键部署 Cloudflare Workers，几分钟即拥有私人专属免费发现站。",
       },
       punch: {
         label: "错峰赛马 & 热升级",

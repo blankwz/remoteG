@@ -85,7 +85,9 @@ async fn confirm_connection(peer_name: &str, peer_fp: &Fingerprint) -> bool {
         }
         #[cfg(not(windows))]
         {
-            let _ = (name.clone(), fp.clone(), tx);
+            let _ = (name.clone(), fp.clone());
+            // macOS 暂未接入原生弹窗确认框，避免开启 confirm_connection 后永久拒连
+            let _ = tx.send(true);
         }
     });
     tokio::time::timeout(CONFIRM_TIMEOUT, rx)
@@ -197,8 +199,11 @@ impl PeerInfo {
                 let _ = tx.send(&env).await;
             })
             .await;
+            // 给 QUIC 80ms 将 AGENT_CLOSING STREAM 帧送出，再以 4001（被控端主动断开码）关闭连接，
+            // 让控制端明确区分「主动断开」与「异常断网」，绝不触发自动重连。
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
             cancel.cancel();
-            conn.close(1, reason);
+            conn.close(4001, reason);
         });
     }
 }

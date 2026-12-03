@@ -462,6 +462,29 @@ impl Conn {
         self.conn.stats()
     }
 
+    /// 连接关闭原因（用于区分主动断开 4001/本地关闭 vs 网络异常断连）。
+    pub fn close_reason(&self) -> Option<quinn::ConnectionError> {
+        self.conn.close_reason()
+    }
+
+    /// 识别本次断连是否为主动断开（被控端 error_code=4001 或本地主动关闭），并返回可读提示。
+    pub fn intentional_close_reason(&self) -> Option<String> {
+        match self.conn.close_reason() {
+            Some(quinn::ConnectionError::ApplicationClosed(ac))
+                if ac.error_code.into_inner() == 4001 =>
+            {
+                let msg = String::from_utf8_lossy(&ac.reason).trim().to_string();
+                Some(if msg.is_empty() {
+                    "被控端已主动断开连接".to_string()
+                } else {
+                    msg
+                })
+            }
+            Some(quinn::ConnectionError::LocallyClosed) => Some("本机已主动断开连接".to_string()),
+            _ => None,
+        }
+    }
+
     /// 优雅关闭连接。
     pub fn close(&self, code: u32, reason: &str) {
         self.conn.close(VarInt::from_u32(code), reason.as_bytes());

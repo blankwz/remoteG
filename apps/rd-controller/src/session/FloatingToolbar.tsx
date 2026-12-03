@@ -284,7 +284,7 @@ export function FloatingToolbar(props: Props) {
               aria-pressed={props.audioOn}
               onClick={props.onToggleAudio}
             >
-              {props.audioOn ? "🔊" : "🔇"}
+              {props.audioOn ? "声音开" : "静音"}
             </button>
           )}
           <ToolBtn
@@ -305,7 +305,7 @@ export function FloatingToolbar(props: Props) {
               aria-pressed={props.pinned}
               onClick={props.onTogglePin}
             >
-              📌
+              {props.pinned ? "已固定" : "固定"}
             </button>
           )}
           <button

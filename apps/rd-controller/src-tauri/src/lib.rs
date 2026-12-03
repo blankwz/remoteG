@@ -77,7 +77,15 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init());
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_updater::Builder::new().build());
 
     builder
         .manage(state)
@@ -260,7 +268,7 @@ pub fn run() {
             commands::devices::relay_id_status,
             commands::devices::relay_resolve_id,
             commands::devices::connect_by_relay_id,
-            // 《中间站》（Waystation）：用户专属房间、9 位短码与双击自动极速连接
+            // 《空间站》（Waystation）：用户专属房间、9 位短码与双击自动极速连接
             commands::waystation::waystation_local_profile,
             commands::waystation::waystation_sync,
             commands::waystation::waystation_leave,

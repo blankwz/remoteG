@@ -185,16 +185,19 @@
   white-space: pre-wrap;
 }
 
-/* 进行中的传输 */
+/* 进行中的传输：固定不被 flex 压扁，进度条加粗清晰可见 */
 .transfers {
-  border-top: 1px solid rgb(255 255 255 / 0.07);
-  max-height: 180px;
+  flex-shrink: 0;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  background: rgb(15 23 42 / 0.55);
+  max-height: 220px;
   overflow-y: auto;
 }
 
 .transferRow {
-  padding: 8px 16px;
+  padding: 9px 16px;
   font-size: 12px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.05);
 }
 
 .transferTop {
@@ -202,12 +205,13 @@
   justify-content: space-between;
   gap: 12px;
   color: var(--text-1, #e8e8ea);
+  font-variant-numeric: tabular-nums;
 }
 
 .transferBar {
-  height: 3px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 0.1);
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.14);
   margin-top: 6px;
   overflow: hidden;
 }

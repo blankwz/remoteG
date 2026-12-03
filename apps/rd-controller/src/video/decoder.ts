@@ -7,6 +7,8 @@
  * - 输出 VideoFrame 用 drawImage 画到 canvas 后立即 close（释放 GPU 资源）。
  */
 
+import { subscribeAppResume } from "../mobile/ios";
+
 /** 视频帧头长度：u64 window_id + u32 seq + u64 pts_us + u8 flags + u32 len。 */
 export const VIDEO_HEADER_LEN = 25;
 
@@ -148,6 +150,7 @@ export class H264Decoder {
   private pendingFrame: VideoFrame | null = null;
   private paintScheduled = false;
   private rafId: number | null = null;
+  private unsubResume: (() => void) | null = null;
 
   /**
    * @param codec WebCodecs codec string；默认 420 Baseline。444 协商命中时
@@ -168,6 +171,10 @@ export class H264Decoder {
     this.onFrameAck = onFrameAck;
     this.decoder = this.createRawDecoder();
     this.configureDecoder();
+    // iOS 切后台/锁屏会回收 VideoToolbox 硬件会话；回到前台自动重建解码器并请求 IDR 关键帧
+    this.unsubResume = subscribeAppResume(() => {
+      this.resetForResume();
+    });
   }
 
   private requestKeyframeThrottled(force = false): void {
@@ -350,10 +357,34 @@ export class H264Decoder {
     this.requestKeyframeThrottled(true);
   }
 
+  /**
+   * 应用从后台恢复前台时重建底层 VideoDecoder（专治 iOS VideoToolbox 切后台失效黑屏）。
+   */
+  resetForResume(): void {
+    if (this.closed) return;
+    try {
+      this.decoder.close();
+    } catch {
+      // 忽略已关闭状态
+    }
+    this.seenKeyframe = false;
+    this.droppedBeforeKey = 0;
+    this.decodeStarts.clear();
+    try {
+      this.decoder = this.createRawDecoder();
+      this.configureDecoder();
+      this.requestKeyframeThrottled(true);
+    } catch (e) {
+      console.error("VideoDecoder resetForResume failed", e);
+    }
+  }
+
   /** 关闭解码器；重复调用安全。 */
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.unsubResume?.();
+    this.unsubResume = null;
     if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

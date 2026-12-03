@@ -1417,6 +1417,31 @@ pub async fn lab_probe_target_plan(
 
     // 分支 0a：Iroh 零服务器全自动 P2P（按公钥 NodeID 拨号，自带全球免费中继 + 自动打洞 + 会话热升级）
     if plan.mode == "iroh" {
+        #[cfg(target_os = "ios")]
+        {
+            logs.push("✗ iOS 初版暂未启用 Iroh 通道，请改用局域网直连、空间站 9 位短码或自建中转".into());
+            return Ok(RealPlanProbeResultDto {
+                plan_id: plan.plan_id,
+                plan_name: plan.plan_name,
+                mode: plan.mode,
+                resolved_addr: plan.target_addr.trim().to_string(),
+                ok: false,
+                reachable_count: 0,
+                total_probes: rounds,
+                loss_pct: 100.0,
+                min_rtt_ms: None,
+                avg_rtt_ms: None,
+                max_rtt_ms: None,
+                jitter_ms: None,
+                node_rtt_ms: None,
+                target_rtt_ms: None,
+                peer_fingerprint: None,
+                route_detail: "iOS 初版请使用局域网直连、空间站 9 位码或自建中转".into(),
+                logs,
+            });
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
         let target_raw = plan.target_addr.trim();
         let peer_id = match rd_iroh::parse_ticket(target_raw) {
             Ok(id) => id,
@@ -1484,6 +1509,7 @@ pub async fn lab_probe_target_plan(
             },
             logs,
         });
+        }
     }
 
     // 分支 0b：标准 TURN (coturn · RFC 5766) Allocate 探测
@@ -3192,6 +3218,78 @@ pub async fn lab_p2p_host_open(
             }
         }
 
+        // 若已有存活的 P2P 监听洞口，直接复用其 UDP 端口与映射地址（避免空间站 90s 刷新时
+        // 反复换随机端口、杀掉旧保活并泄漏 serve_all 任务，根治 Win→Mac 打洞端口迅速失效）。
+        let existing = {
+            let slot = p2p_host_slot().lock().expect("p2p_host_slot");
+            slot.as_ref().map(|s| {
+                (
+                    Arc::clone(&s.sock),
+                    s.mapped_addr.clone(),
+                    s.nat_type.clone(),
+                )
+            })
+        };
+        if let Some((sock, mapped_addr, nat_type)) = existing {
+            let local_port = sock.local_addr().map(|a| a.port()).unwrap_or(0);
+            let pair_code = {
+                let mut pairing = state.pairing.lock().expect("pairing lock");
+                if let Some((existing_code, exp)) = pairing.current_code()
+                    && exp.saturating_duration_since(Instant::now()) > Duration::from_secs(180)
+                {
+                    existing_code
+                } else {
+                    pairing.new_code()
+                }
+            };
+            let stun_used = stun_list
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "stun.miwifi.com:3478".into());
+            let mut cand_set: Vec<String> = vec![mapped_addr.clone()];
+            if local_port > 0 {
+                if let Ok(ifaces) = if_addrs::get_if_addrs() {
+                    for iface in ifaces {
+                        if iface.is_loopback() {
+                            continue;
+                        }
+                        if let std::net::IpAddr::V4(v4) = iface.ip() {
+                            let s = format!("{v4}:{local_port}");
+                            if !cand_set.contains(&s) {
+                                cand_set.push(s);
+                            }
+                        }
+                    }
+                }
+            }
+            cand_set.truncate(10);
+            let host_name = crate::conn::host_display_name();
+            let token = encode_p2p_token(&P2pInvitePayload {
+                m: mapped_addr.clone(),
+                c: cand_set.clone(),
+                p: pair_code.clone(),
+                f: state.local_fp.hex(),
+                s: stun_used.clone(),
+                n: host_name,
+                t: nat_type.clone(),
+            })?;
+            return Ok(P2pHostOpenDto {
+                ok: true,
+                token,
+                mapped_addr: mapped_addr.clone(),
+                nat_type: nat_type.clone(),
+                nat_label: if nat_type == "symmetric" {
+                    "对称型 NAT（复用已保活洞口）".into()
+                } else {
+                    format!("STUN 映射保活中 ({mapped_addr})")
+                },
+                pair_code,
+                stun_used,
+                candidates: cand_set,
+                advice: "已复用当前保活中的公网打洞端口（端口稳定不漂移）。".into(),
+            });
+        }
+
         // 绑定一个真实 UDP socket：先在其上跑双 STUN 对比公网映射 IP:端口，再把同一个 socket 交给 QUIC Server！
         let sock = rd_transport::bind_udp_socket("0.0.0.0:0".parse().unwrap())
             .await
@@ -3318,7 +3416,7 @@ pub async fn lab_p2p_host_open(
             let Some(stun_target) = addrs.find(|a| a.is_ipv4()) else {
                 return;
             };
-            for _ in 0..60 {
+            loop {
                 tokio::time::sleep(Duration::from_secs(10)).await;
                 let still_current = p2p_host_slot()
                     .lock()
@@ -3889,21 +3987,25 @@ async fn finalize_p2p_established(
 // Iroh 零服务器全自动 P2P（公钥拨号 + 免费中继秒连 + 自动热升级 + 透明进桌面）
 // ---------------------------------------------------------------------------
 
+#[cfg(not(target_os = "ios"))]
 struct IrohHostSlot {
     node: rd_iroh::IrohNode,
     _bridge_task: tokio::task::JoinHandle<()>,
 }
 
+#[cfg(not(target_os = "ios"))]
 fn iroh_host_slot() -> &'static tokio::sync::Mutex<Option<IrohHostSlot>> {
     static SLOT: OnceLock<tokio::sync::Mutex<Option<IrohHostSlot>>> = OnceLock::new();
     SLOT.get_or_init(|| tokio::sync::Mutex::new(None))
 }
 
+#[cfg(not(target_os = "ios"))]
 struct IrohCtrlSlot {
     node: rd_iroh::IrohNode,
     proxies: Vec<tokio::task::JoinHandle<()>>,
 }
 
+#[cfg(not(target_os = "ios"))]
 fn iroh_ctrl_slot() -> &'static tokio::sync::Mutex<Option<IrohCtrlSlot>> {
     static SLOT: OnceLock<tokio::sync::Mutex<Option<IrohCtrlSlot>>> = OnceLock::new();
     SLOT.get_or_init(|| tokio::sync::Mutex::new(None))
@@ -3997,6 +4099,13 @@ pub async fn lab_iroh_connect_ticket(
     app: AppHandle,
     state: State<'_, ConnManager>,
 ) -> Result<P2pConnectResultDto, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = (ticket, code, app, state);
+        Err("iOS 初版暂未启用 Iroh 通道，请使用局域网直连、空间站 9 位短码或自建中转连接。".into())
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
     let payload = rd_iroh::parse_rich_ticket(&ticket).map_err(|e| format!("{e:#}"))?;
     let final_code = code
         .filter(|s| !s.trim().is_empty())
@@ -4082,6 +4191,7 @@ pub async fn lab_iroh_connect_ticket(
         &state,
     )
     .await
+    }
 }
 
 /// 一键导出脱敏后的本机网络 + P2P 打洞状态 + 最近运行日志，方便用户直接复制粘贴给开发者排障！

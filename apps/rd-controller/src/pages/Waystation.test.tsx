@@ -12,7 +12,7 @@ vi.mock("../api/bridge", () => ({
   listenStub: vi.fn().mockResolvedValue(() => undefined),
 }));
 
-describe("Waystation（《中间站》）", () => {
+describe("Waystation（《空间站》）", () => {
   beforeEach(() => {
     resetWaystationRuntimeForTest();
     window.localStorage.clear();
@@ -200,7 +200,7 @@ describe("Waystation（《中间站》）", () => {
     render(<Waystation />);
 
     // 打开部署弹窗
-    fireEvent.click(screen.getByRole("button", { name: "部署中间站" }));
+    fireEvent.click(screen.getByRole("button", { name: "部署空间站" }));
     expect(screen.getByRole("tab", { name: "自动部署（本地终端执行）" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "手动部署（自敲命令）" })).toBeTruthy();
 
@@ -244,8 +244,8 @@ describe("Waystation（《中间站》）", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "停用" }));
-    expect(screen.getByText("中间站已关闭")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "开启中间站" }));
+    expect(screen.getByText("空间站已关闭")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "开启空间站" }));
     expect(screen.getByText("进入我的房间")).toBeTruthy();
   });
 });

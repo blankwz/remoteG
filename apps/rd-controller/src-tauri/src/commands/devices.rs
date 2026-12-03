@@ -1002,13 +1002,12 @@ pub async fn request_clipboard(
     }
 }
 
-/// 断开指定设备。
+/// 断开指定设备（幂等：设备已断开或尚未连上时直接返回 Ok，不再阻碍关闭会话窗口）。
 #[tauri::command]
 pub async fn disconnect_device(id: String, state: State<'_, ConnManager>) -> Result<(), String> {
-    let conn = state
-        .take_device(&id)
-        .ok_or_else(|| "设备未连接".to_string())?;
-    conn.close(0, "disconnected by user");
+    if let Some(conn) = state.take_device(&id) {
+        conn.close(0, "disconnected by user");
+    }
     Ok(())
 }
 

@@ -485,13 +485,16 @@ export function FilesPanel(props: Props) {
           <div
             style={{
               margin: "6px 12px",
-              padding: "8px 10px",
+              padding: "10px 12px",
               borderRadius: 8,
-              background: "rgba(15, 23, 42, 0.65)",
-              border: "1px solid rgba(148, 163, 184, 0.25)",
-              maxHeight: 150,
+              background: "rgba(15, 23, 42, 0.78)",
+              border: "1px solid rgba(148, 163, 184, 0.3)",
+              flexShrink: 0,
+              minHeight: 160,
+              maxHeight: 260,
               overflowY: "auto",
               fontSize: 12,
+              lineHeight: 1.6,
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>

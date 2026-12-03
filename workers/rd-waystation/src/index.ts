@@ -1,5 +1,5 @@
 /**
- * RD Waystation（《中间站》）服务端 — Cloudflare Workers 免费版 + SQLite Durable Objects。
+ * RD Waystation（《空间站》）服务端 — Cloudflare Workers 免费版 + SQLite Durable Objects。
  *
  * 设计定位（与方案实验室彻底分离）：
  * - 零 VPS 成本：依托 Cloudflare Workers Free Tier + SQLite Durable Objects（强一致、免运维）。

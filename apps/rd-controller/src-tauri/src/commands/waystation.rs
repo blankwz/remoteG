@@ -1,4 +1,4 @@
-//! 《中间站》（Waystation）客户端引擎：
+//! 《空间站》（Waystation）客户端引擎：
 //!
 //! 与「方案实验室」完全解耦，面向日常极简零门槛远控交互：
 //! 1. **稳定持久化身份**：桌面融合版优先复用 `rd-agent` 持久化证书指纹，移动端/纯控制端持久化本地 UUID，
@@ -72,14 +72,14 @@ fn stable_peer_id(app: &AppHandle, state: &State<'_, ConnManager>) -> String {
     state.identity().fingerprint().short_hex()
 }
 
-/// 标准化中间站服务器基址：
+/// 标准化空间站服务器基址：
 /// - 完整 URL（`http://...` / `https://...`）直接去尾斜杠使用；
 /// - 域名（如 `rd-waystation.xxx.workers.dev`）：端口为空或 443 默认 `https://`；
 /// - IP / `localhost`：端口默认 `http://ip:port`（443 则 `https://`）。
 pub fn normalize_server_base_url(host: &str, port: Option<u16>) -> Result<String, String> {
     let raw = host.trim().trim_end_matches('/');
     if raw.is_empty() {
-        return Err("请填写中间站服务器地址（Cloudflare Workers 域名或 IP）".into());
+        return Err("请填写空间站服务器地址（Cloudflare Workers 域名或 IP）".into());
     }
     if raw.starts_with("http://") || raw.starts_with("https://") {
         if let Some(p) = port {
@@ -230,7 +230,7 @@ fn format_http_err(base_url: &str, e: &reqwest::Error) -> String {
     } else {
         ""
     };
-    format!("无法连接中间站 ({base_url}): {detail}{hint}")
+    format!("无法连接空间站 ({base_url}): {detail}{hint}")
 }
 
 // ---------------------------------------------------------------------------
@@ -443,7 +443,12 @@ async fn collect_local_endpoints(
             let mut lan_candidates: Vec<String> = Vec::new();
             let mut ipv6_candidates: Vec<String> = Vec::new();
             for a in addrs {
-                if a.starts_with("127.") || a.starts_with("[::1]") {
+                if a.starts_with("127.")
+                    || a.starts_with("[::1]")
+                    || a.starts_with("169.254.")
+                    || a.starts_with("198.18.")
+                    || a.starts_with("198.19.")
+                {
                     continue;
                 }
                 let lower = a.to_ascii_lowercase();
@@ -453,7 +458,7 @@ async fn collect_local_endpoints(
                     lan_candidates.push(a);
                 }
             }
-            lan_candidates.truncate(2);
+            lan_candidates.truncate(4);
             ipv6_candidates.truncate(1);
             for (idx, addr) in lan_candidates.into_iter().enumerate() {
                 let mut meta = HashMap::new();
@@ -674,15 +679,15 @@ pub async fn waystation_sync(
     let text = resp
         .text()
         .await
-        .map_err(|e| format!("读取中间站响应失败: {e}"))?;
+        .map_err(|e| format!("读取空间站响应失败: {e}"))?;
 
     if !status.is_success() {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
             if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
-                return Err(format!("中间站拒绝请求 ({}): {err}", status.as_u16()));
+                return Err(format!("空间站拒绝请求 ({}): {err}", status.as_u16()));
             }
         }
-        return Err(format!("中间站返回异常状态 {}", status.as_u16()));
+        return Err(format!("空间站返回异常状态 {}", status.as_u16()));
     }
 
     #[derive(Deserialize)]
@@ -698,7 +703,7 @@ pub async fn waystation_sync(
     }
 
     let parsed: WireSyncResp =
-        serde_json::from_str(&text).map_err(|e| format!("解析中间站数据失败: {e}"))?;
+        serde_json::from_str(&text).map_err(|e| format!("解析空间站数据失败: {e}"))?;
 
     Ok(WaystationRoomSnapshotDto {
         ok: parsed.ok,

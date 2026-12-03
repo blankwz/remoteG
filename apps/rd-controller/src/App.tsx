@@ -228,9 +228,9 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
           <a
             className={linkClass("waystation")}
             href="#/waystation"
-            title="中间站（专属房间 · 9 位短码 · 双击极速直连）"
+            title="空间站（专属房间 · 9 位短码 · 双击极速直连）"
           >
-            中间站
+            空间站
           </a>
         )}
         {(advancedMode || isMobile || active === "lab") && (

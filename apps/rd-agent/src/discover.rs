@@ -60,7 +60,19 @@ pub async fn serve(state: Arc<AgentState>) {
 
 /// 组装应答:`RD_AGENT_v1|主机名|指纹短hex|QUIC端口`。
 fn build_reply(state: &AgentState) -> String {
-    let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "unknown".into());
+    let host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .or_else(|_| std::env::var("HOST"))
+        .or_else(|_| {
+            std::process::Command::new("hostname")
+                .output()
+                .ok()
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .map(|s| s.trim().trim_end_matches(".local").to_string())
+                .filter(|s| !s.is_empty())
+                .ok_or(())
+        })
+        .unwrap_or_else(|_| "rd-host".into());
     // QUIC 端口取任一监听地址的端口(bind 未完成时回落配置端口)
     let port = state
         .listen_addrs

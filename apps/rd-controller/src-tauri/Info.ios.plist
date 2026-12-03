@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  iOS / iPadOS 平台核心权限与高刷配置清单（借鉴 OpenScreens Apps/iOS/Info.plist）。
-  运行 `pnpm tauri ios init` 后，将以下键值合并进 `src-tauri/gen/apple/rd-controller_iOS/Info.plist`。
+  iOS / iPadOS 平台核心权限、高刷与方向配置清单（借鉴 Moonlight-iOS + OpenScreens）。
+  运行 `scripts/ios-build.sh` 或 CI 时，由 `scripts/ios-merge-plist.py` 自动合并进
+  `src-tauri/gen/apple/rd-controller_iOS/Info.plist`。
 -->
 <plist version="1.0">
 <dict>
@@ -11,6 +12,28 @@
 	<true/>
 	<!-- 允许 iPad 外接妙控键盘触控板 / 蓝牙鼠标发送间接指针与手势事件 -->
 	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<!-- 支持 iPhone 横屏观看 16:9 / 4K 远程桌面与竖屏分屏底座 -->
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- iPad 支持全向旋转与多任务分屏 -->
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIRequiresFullScreen</key>
+	<false/>
+	<!-- 深色主题匹配浅色状态栏文字 -->
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<!-- iOS 14+ 局域网发现与直连必需，缺失会导致 LAN 连接被系统静默拦截 -->
 	<key>NSLocalNetworkUsageDescription</key>

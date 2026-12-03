@@ -69,6 +69,12 @@ import {
   type DecodeStats,
 } from "../video/decoder";
 import {
+  loadHudConfig,
+  subscribeHudConfig,
+  type HudConfig,
+  type HudFieldKey,
+} from "../ui/sessionPrefs";
+import {
   buildCanvasFilter,
   buildSharpenKernel,
   loadPictureSettings,
@@ -511,6 +517,8 @@ export function WindowGroupView({
   const hostBusyTimerRef = useRef<number | undefined>(undefined);
   /** HUD「复制」按钮的已复制闪示。 */
   const [copiedFlash, setCopiedFlash] = useState(false);
+  const [hudConfig, setHudConfig] = useState<HudConfig>(() => loadHudConfig());
+  useEffect(() => subscribeHudConfig(setHudConfig), []);
   /** 重开代数：重连成功/模式切换需重建会话时递增。 */
   const [epoch, setEpoch] = useState(0);
   const [rootStats, setRootStats] = useState<DecodeStats | null>(null);
@@ -1072,13 +1080,16 @@ export function WindowGroupView({
 
   // 被控端主动踢出标记（收到 AGENT_CLOSING=1 后禁止进入无限自动重连死循环）
   const kickedByHostRef = useRef(false);
+  // 仅在切换设备时重置主动踢出标记，绝不在 phase 变化时清零（防止与 device-disconnected 竞态触发误重连）
+  useEffect(() => {
+    kickedByHostRef.current = false;
+  }, [deviceId]);
 
   // 会话级状态（v0.1）：锁屏/暂停/Agent 退出 → 顶部横幅
   useEffect(() => {
     if (phase === "failed") {
       return undefined;
     }
-    kickedByHostRef.current = false;
     let alive = true;
     let unlisten: (() => void) | null = null;
     void subscribeSessionState(deviceId, (s) => {
@@ -1151,17 +1162,23 @@ export function WindowGroupView({
     await call<void>("local_clipboard_write", { text });
   }, [deviceId]);
 
-  // 断线感知：device-disconnected 事件 → 遮罩 + 自动重连（被控端主动踢出时不重连）
+  // 断线感知：区分「主动断开（被控端托盘断开/本机断开）」与「网络异常断开」；
+  // 主动断开时弹出明确提示且彻底禁止自动重连，仅异常断网时进入指数退避自动重连。
   useEffect(() => {
-    const un = listenStub("device-disconnected", (e: { payload?: { deviceId?: string } }) => {
-      if (e.payload?.deviceId === deviceId) {
-        if (kickedByHostRef.current) {
-          setPhase("failed");
-          return;
+    const un = listenStub(
+      "device-disconnected",
+      (e: { payload?: { deviceId?: string; intentional?: boolean; reason?: string } }) => {
+        if (e.payload?.deviceId === deviceId) {
+          if (kickedByHostRef.current || e.payload?.intentional === true) {
+            kickedByHostRef.current = true;
+            setError(e.payload?.reason || "连接已被对方主动断开（不会自动重连）");
+            setPhase("failed");
+            return;
+          }
+          setPhase((cur) => (cur === "open" ? "reconnecting" : cur));
         }
-        setPhase((cur) => (cur === "open" ? "reconnecting" : cur));
-      }
-    });
+      },
+    );
     return () => {
       void un.then((finalize) => finalize());
     };
@@ -1446,20 +1463,12 @@ export function WindowGroupView({
 
   // ---- 渲染 ----
 
-  const isDesktop = (() => {
-    try {
-      const n = BigInt(windowId);
-      return n >= 0xffff000000000000n && n < 0xffff000000000040n;
-    } catch {
-      return false;
-    }
-  })();
   const effDpr = effectiveDpr(dpr, snapshot.zoom);
   const cssW = rootStats !== null && rootStats.width > 0 ? rootStats.width / effDpr : 0;
   const cssH = rootStats !== null && rootStats.height > 0 ? rootStats.height / effDpr : 0;
-  // 完整桌面模式下「适应(FIT)」同样等比铺满视口（避免 2K/4K 桌面在 FIT 下溢出出滚动条）；
-  // 「等比(SCALE)」按容器等比缩放并叠加 zoom 倍率；「原始(NATIVE)」保持 1:1 物理像素。
-  const scaled = snapshot.fit === "SCALE" || (snapshot.fit === "FIT" && isDesktop);
+  // 无论完整桌面还是单窗口模式，「适应(FIT)」与「等比(SCALE)」均按容器可视宽高做等比缩放，
+  // 彻底消除窗口模式下宽度足够但底部被裁切遮挡的问题；仅「原始(NATIVE)」保持 1:1 物理像素。
+  const scaled = snapshot.fit === "SCALE" || snapshot.fit === "FIT";
   const fitScale =
     scaled && cssW > 0 && cssH > 0 && containerSize.w > 0 && containerSize.h > 0
       ? Math.max(0.05, Math.min(containerSize.w / cssW, containerSize.h / cssH))
@@ -1635,61 +1644,91 @@ export function WindowGroupView({
     `被控端 v${hostVer ?? "?"}`,
   ].join(" · ");
 
+  const hudEntries: Record<HudFieldKey, { label: string; value: string; title: string }> = {
+    fps: {
+      label: "帧率",
+      value: rootStats !== null ? `${rootStats.fps} fps` : "-",
+      title: "远程画面帧率",
+    },
+    decode: {
+      label: "解码",
+      value: rootStats !== null ? `${rootStats.decodeMs.toFixed(1)} ms` : "-",
+      title: "本地解码耗时",
+    },
+    resolution: {
+      label: "分辨率",
+      value: resText,
+      title: "远程画面原始分辨率",
+    },
+    codec: {
+      label: "编码",
+      value: `${codecLabel} · ${colorLabel}`,
+      title: "当前视频编解码与色度采样",
+    },
+    rtt: {
+      label: "延迟",
+      value: snapshot.stats !== null ? `${snapshot.stats.rttMs} ms` : "-",
+      title: "网络往返延迟",
+    },
+    bitrate: {
+      label: "码率",
+      value: bitrateText,
+      title: "视频码率",
+    },
+    display: {
+      label: "显示",
+      value: `${fitLabel} ×${Math.round(snapshot.zoom * 100)}%`,
+      title: "显示模式与缩放",
+    },
+    version: {
+      label: "被控端",
+      value: `v${hostVer ?? "?"}`,
+      title: "被控端 rd-agent 版本",
+    },
+  };
+
   const hud =
     showHud === false ? null : (
       <div className={styles.hud}>
-        <span className={styles.hudItem} title="远程画面帧率">
-          帧率 {rootStats !== null ? rootStats.fps : "-"}
-        </span>
-        <span className={styles.hudItem} title="本地解码耗时">
-          解码 {rootStats !== null ? `${rootStats.decodeMs.toFixed(1)} ms` : "-"}
-        </span>
-        <span className={styles.hudItem} title="远程画面原始分辨率">
-          分辨率 {resText}
-        </span>
-        <span className={styles.hudItem} title="当前视频编解码与色度采样">
-          {codecLabel} · {colorLabel}
-        </span>
-        <span className={styles.hudItem} title="网络往返延迟">
-          延迟 {snapshot.stats !== null ? `${snapshot.stats.rttMs} ms` : "-"}
-        </span>
-        <span className={styles.hudItem} title="视频码率">
-          码率 {bitrateText}
-        </span>
-        <span className={styles.hudItem} title="显示模式与缩放">
-          显示 {fitLabel} ×{Math.round(snapshot.zoom * 100)}%
-        </span>
-        <span className={styles.hudItem} title="被控端 rd-agent 版本">
-          被控端 v{hostVer ?? "?"}
-        </span>
-        <label className={styles.hudItem} title="macOS：Cmd 组合键映射为远端 Ctrl">
-          <input
-            type="checkbox"
-            checked={cmdToCtrl}
-            onChange={(e) => {
-              const v = e.currentTarget.checked;
-              saveCmdToCtrl(v);
-              setCmdToCtrl(v);
+        {hudConfig.fields.map((key) => {
+          const item = hudEntries[key];
+          if (!item) return null;
+          return (
+            <span key={key} className={styles.hudItem} title={item.title}>
+              {hudConfig.showKeys ? `${item.label} ${item.value}` : item.value}
+            </span>
+          );
+        })}
+        <div className={styles.hudActions}>
+          <label className={styles.hudItem} title="macOS：Cmd 组合键映射为远端 Ctrl">
+            <input
+              type="checkbox"
+              checked={cmdToCtrl}
+              onChange={(e) => {
+                const v = e.currentTarget.checked;
+                saveCmdToCtrl(v);
+                setCmdToCtrl(v);
+              }}
+            />{" "}
+            Cmd→Ctrl
+          </label>
+          <button
+            type="button"
+            className={styles.hudCopyBtn}
+            title={`复制操控日志：${hudText}`}
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(hudText)
+                .then(() => setCopiedFlash(true))
+                .then(() => {
+                  window.setTimeout(() => setCopiedFlash(false), 1500);
+                })
+                .catch(() => undefined);
             }}
-          />{" "}
-          Cmd→Ctrl
-        </label>
-        <button
-          type="button"
-          className={styles.hudCopyBtn}
-          title={`复制操控日志：${hudText}`}
-          onClick={() => {
-            void navigator.clipboard
-              .writeText(hudText)
-              .then(() => setCopiedFlash(true))
-              .then(() => {
-                window.setTimeout(() => setCopiedFlash(false), 1500);
-              })
-              .catch(() => undefined);
-          }}
-        >
-          {copiedFlash ? "已复制" : "复制"}
-        </button>
+          >
+            {copiedFlash ? "已复制" : "复制"}
+          </button>
+        </div>
       </div>
     );
 

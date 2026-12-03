@@ -131,10 +131,13 @@ impl RateController {
             self.backlog_streak = 0;
         }
 
-        let severe = rtt > baseline * RTT_SEVERE_RATIO;
+        // 低基线 RTT（如 2~5ms 局域网/同城 P2P）叠加绝对增量护栏，
+        // 避免 Wi-Fi 正常抖动（2ms → 6ms）被误判 severe 严重拥塞导致码率腰斩。
+        let rtt_delta = (rtt - baseline).max(0.0);
+        let severe = rtt > baseline * RTT_SEVERE_RATIO && rtt_delta >= 15.0;
         let bad = self.backlog_streak >= BACKLOG_STREAK
             || i.lost_ratio > LOST_RATIO_THRESHOLD
-            || rtt > baseline * RTT_BAD_RATIO;
+            || (rtt > baseline * RTT_BAD_RATIO && rtt_delta >= 8.0);
 
         if severe {
             // 严重超延迟：立即 ×0.5，基线冻结

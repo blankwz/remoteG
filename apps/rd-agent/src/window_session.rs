@@ -2214,7 +2214,6 @@ fn encode_loop(run: PipeRun) {
             .max(SLEEP_MIN);
         match frame_rx.recv_timeout(wait) {
             Ok(frame) => {
-                frame_seq = frame_seq.wrapping_add(1);
                 if state.paused.load(Ordering::Relaxed) {
                     tracing::trace!("会话暂停，丢弃捕获帧");
                     last = None; // 暂停期间不出帧（瓦片一并停）
@@ -2308,6 +2307,7 @@ fn encode_loop(run: PipeRun) {
                             crate::vdisplay::request_refit(window_id);
                         }
                         if let Some(au) = step.au {
+                            frame_seq = frame_seq.wrapping_add(1);
                             frames.fetch_add(1, Ordering::Relaxed);
                             last_encode = Some(now);
                             in_flight_frames.fetch_add(1, Ordering::AcqRel);
@@ -3566,11 +3566,16 @@ fn effective_codec(negotiated: Codec) -> Codec {
 /// - 局域网直连（RTT < 10ms 且非 Tailscale/EasyTier/ZeroTier/中继虚拟地址）返回 `true`，解锁 4K@144Hz / 200Mbps 满血档位（宪法 #1）；
 /// - P2P 跨网打洞、自建中转 `rd-relay`、Tailscale (`100.64/10` / `fd7a:`)、EasyTier (`10.126/16`) 返回 `false`，启用跨网平滑清晰策略。
 fn is_lan_direct_conn(conn: &rd_transport::Conn) -> bool {
-    let ip = conn.peer_addr().ip();
-    if ip.is_unspecified() {
+    let rtt = conn.rtt();
+    if rtt >= Duration::from_millis(12) {
         return false;
     }
-    if conn.rtt() >= Duration::from_millis(10) {
+    // 同城极速公网 P2P 热升级直连（RTT < 12ms）同样按高刷直连档位放行，避免被误杀到 20fps
+    if conn.upgraded_direct_peer().is_some() {
+        return true;
+    }
+    let ip = conn.peer_addr().ip();
+    if ip.is_unspecified() {
         return false;
     }
     match ip {

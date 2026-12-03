@@ -5,6 +5,8 @@
  * - 浏览器演示/移动端环境：优雅降级为当前窗口 hash 跳转。
  */
 import { isTauriRuntime } from "../api/bridge";
+import { isMobileOS } from "../mobile/ios";
+import { detectMobileViewport } from "../mobile/viewport";
 import { loadDefaultFullDesktop } from "./sessionPrefs";
 
 /** 完整桌面（主显示器）虚拟 window_id：0xFFFF_0000_0000_0000。 */
@@ -20,12 +22,10 @@ export async function openDeviceSession(
     ? `#/session/${encodeURIComponent(deviceId)}?open=${DESKTOP_PRIMARY_ID}`
     : `#/windows/${encodeURIComponent(deviceId)}`;
 
-  const isMobileViewport =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(max-width: 768px)").matches;
+  // iOS / iPadOS / Android 均为单 WebView 容器，严禁调用桌面多窗口 WebviewWindow API（含横屏 iPhone 与大屏 iPad）
+  const isMobileTarget = isMobileOS() || detectMobileViewport();
 
-  if (!isTauriRuntime() || isMobileViewport) {
+  if (!isTauriRuntime() || isMobileTarget) {
     window.location.hash = hash;
     return;
   }

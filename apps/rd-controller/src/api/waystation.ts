@@ -1,5 +1,5 @@
 /**
- * 《中间站》（Waystation）前端 API、本地持久化配置与全局后台心跳会话。
+ * 《空间站》（Waystation）前端 API、本地持久化配置与全局后台心跳会话。
  *
  * 与「方案实验室」完全解耦，面向日常极简房间化远控：
  * - 支持 Cloudflare Workers 免费版（零 VPS）或自建 IP:端口；
@@ -123,7 +123,7 @@ const DEPLOY_LOGS_KEY = "rd.waystation.deployLogs.v1";
 const ENABLED_EVENT = "rd:waystation-enabled-change";
 const HEARTBEAT_MS = 15_000;
 
-/** 是否启用《中间站》功能（默认开启，搭建者/用户可随时关闭）。 */
+/** 是否启用《空间站》功能（默认开启，搭建者/用户可随时关闭）。 */
 export function loadWaystationEnabled(): boolean {
   try {
     const raw = window.localStorage.getItem(ENABLED_KEY);
@@ -434,9 +434,202 @@ export async function syncWaystationRoom(
     sessionSecret: res.sessionSecret ?? runtimeState.sessionSecret,
     activeConfig: { ...cfg },
   };
+  recordWaystationRoom(cfg);
   startHeartbeat();
   emitRuntime();
   return res;
+}
+
+// ---------------------------------------------------------------------------
+// 空间站房间历史 / 收藏 + 简单加密分享口令（RD-STATION-v1:...）
+// ---------------------------------------------------------------------------
+
+const WAYSTATION_ROOMS_KEY = "rd.waystation.rooms.v1";
+const WAYSTATION_ROOMS_EVENT = "rd:waystation-rooms-changed";
+const STATION_INVITE_PREFIX = "RD-STATION-v1:";
+const STATION_OBFUSCATION_KEY = "rd-space-station-2026-xor-key!";
+
+export interface WaystationRoomRecord {
+  id: string;
+  serverHost: string;
+  serverPort: string;
+  roomId: string;
+  token: string;
+  roomSecret: string;
+  useSystemProxy: boolean;
+  favorite: boolean;
+  lastJoinedAt: number;
+}
+
+function makeRoomRecordId(serverHost: string, serverPort: string, roomId: string): string {
+  return `${serverHost.trim().toLowerCase()}:${serverPort.trim() || "443"}/${roomId.trim()}`;
+}
+
+export function loadWaystationRooms(): WaystationRoomRecord[] {
+  try {
+    const raw = window.localStorage.getItem(WAYSTATION_ROOMS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as WaystationRoomRecord[];
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((x) => x && typeof x.serverHost === "string" && typeof x.roomId === "string")
+      .sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.lastJoinedAt - a.lastJoinedAt);
+  } catch {
+    return [];
+  }
+}
+
+export function saveWaystationRooms(rooms: WaystationRoomRecord[]): void {
+  try {
+    window.localStorage.setItem(WAYSTATION_ROOMS_KEY, JSON.stringify(rooms.slice(0, 24)));
+    window.dispatchEvent(new CustomEvent(WAYSTATION_ROOMS_EVENT, { detail: rooms }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function recordWaystationRoom(cfg: WaystationSavedConfig): WaystationRoomRecord[] {
+  const host = cfg.serverHost.trim();
+  const room = cfg.roomId.trim();
+  if (!host || !room) return loadWaystationRooms();
+  const id = makeRoomRecordId(host, cfg.serverPort, room);
+  const existing = loadWaystationRooms();
+  const prev = existing.find((r) => r.id === id);
+  const rec: WaystationRoomRecord = {
+    id,
+    serverHost: host,
+    serverPort: cfg.serverPort.trim() || "443",
+    roomId: room,
+    token: cfg.token,
+    roomSecret: cfg.roomSecret,
+    useSystemProxy: cfg.useSystemProxy,
+    favorite: prev?.favorite ?? false,
+    lastJoinedAt: Date.now(),
+  };
+  const next = [rec, ...existing.filter((r) => r.id !== id)].sort(
+    (a, b) => Number(b.favorite) - Number(a.favorite) || b.lastJoinedAt - a.lastJoinedAt,
+  );
+  saveWaystationRooms(next);
+  return next;
+}
+
+export function toggleWaystationRoomFavorite(id: string): WaystationRoomRecord[] {
+  const next = loadWaystationRooms()
+    .map((r) => (r.id === id ? { ...r, favorite: !r.favorite } : r))
+    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.lastJoinedAt - a.lastJoinedAt);
+  saveWaystationRooms(next);
+  return next;
+}
+
+export function removeWaystationRoom(id: string): WaystationRoomRecord[] {
+  const next = loadWaystationRooms().filter((r) => r.id !== id);
+  saveWaystationRooms(next);
+  return next;
+}
+
+export function subscribeWaystationRooms(cb: (rooms: WaystationRoomRecord[]) => void): () => void {
+  const onEvt = () => cb(loadWaystationRooms());
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === WAYSTATION_ROOMS_KEY) cb(loadWaystationRooms());
+  };
+  window.addEventListener(WAYSTATION_ROOMS_EVENT, onEvt);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(WAYSTATION_ROOMS_EVENT, onEvt);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    bin += String.fromCharCode(bytes[i] ?? 0);
+  }
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(b64: string): Uint8Array {
+  const padded = b64.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64.length + 3) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+/** 将当前空间站房间配置编码为简单加密分享口令（不含本机昵称），方便直接发给对方一键解析入房。 */
+export function encodeWaystationInvite(cfg: Pick<WaystationSavedConfig, "serverHost" | "serverPort" | "roomId" | "token" | "roomSecret" | "useSystemProxy">): string {
+  const payload = JSON.stringify({
+    h: cfg.serverHost.trim(),
+    p: cfg.serverPort.trim() || "443",
+    r: cfg.roomId.trim(),
+    t: cfg.token,
+    s: cfg.roomSecret,
+    x: cfg.useSystemProxy ? 1 : 0,
+  });
+  const plain = new TextEncoder().encode(payload);
+  const salt = new Uint8Array(4);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(salt);
+  } else {
+    salt.set([0x42, 0x7a, 0x19, 0xc3]);
+  }
+  const keyBytes = new TextEncoder().encode(STATION_OBFUSCATION_KEY);
+  const out = new Uint8Array(4 + plain.length + 1);
+  out.set(salt, 0);
+  let checksum = 0x5a;
+  for (let i = 0; i < plain.length; i += 1) {
+    const b = plain[i] ?? 0;
+    checksum = (checksum + b * 31 + i) & 0xff;
+    const mask = (keyBytes[i % keyBytes.length] ?? 0) ^ (salt[i % 4] ?? 0) ^ ((i * 17) & 0xff);
+    out[4 + i] = b ^ mask;
+  }
+  out[4 + plain.length] = checksum;
+  return `${STATION_INVITE_PREFIX}${bytesToBase64Url(out)}`;
+}
+
+/** 从任意粘贴文本中自动提取并解析空间站加密分享口令。 */
+export function decodeWaystationInvite(raw: string): Partial<WaystationSavedConfig> | null {
+  const match = raw.match(/RD-STATION-v1:[A-Za-z0-9_-]+/);
+  if (!match) return null;
+  try {
+    const tokenBody = match[0].slice(STATION_INVITE_PREFIX.length);
+    const buf = base64UrlToBytes(tokenBody);
+    if (buf.length < 6) return null;
+    const salt = buf.slice(0, 4);
+    const cipherLen = buf.length - 5;
+    const expectedSum = buf[buf.length - 1] ?? 0;
+    const keyBytes = new TextEncoder().encode(STATION_OBFUSCATION_KEY);
+    const plain = new Uint8Array(cipherLen);
+    let checksum = 0x5a;
+    for (let i = 0; i < cipherLen; i += 1) {
+      const mask = (keyBytes[i % keyBytes.length] ?? 0) ^ (salt[i % 4] ?? 0) ^ ((i * 17) & 0xff);
+      const b = (buf[4 + i] ?? 0) ^ mask;
+      plain[i] = b;
+      checksum = (checksum + b * 31 + i) & 0xff;
+    }
+    if (checksum !== expectedSum) return null;
+    const obj = JSON.parse(new TextDecoder().decode(plain)) as {
+      h?: string;
+      p?: string;
+      r?: string;
+      t?: string;
+      s?: string;
+      x?: number;
+    };
+    if (!obj.h || !obj.r) return null;
+    return {
+      serverHost: String(obj.h),
+      serverPort: String(obj.p || "443"),
+      roomId: String(obj.r),
+      token: String(obj.t || ""),
+      roomSecret: String(obj.s || ""),
+      useSystemProxy: obj.x === 1,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function leaveWaystationRoom(): Promise<void> {

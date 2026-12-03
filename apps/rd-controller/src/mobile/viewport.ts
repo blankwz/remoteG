@@ -7,6 +7,7 @@
  * - 提供精确逆变换 `screenToContentPoint`，放大 3.5x 时点击依然命中准确像素。
  */
 import { useEffect, useState } from "react";
+import { isMobileOS } from "./ios";
 
 export interface ViewportTransform {
   scale: number;
@@ -23,9 +24,10 @@ export interface Point2D {
   y: number;
 }
 
-/** 检测当前是否运行在移动端形态（Android/iOS UA 或窄屏/粗指针）。 */
+/** 检测当前是否运行在移动端形态（Android/iOS/iPadOS UA 或窄屏/粗指针）。 */
 export function detectMobileViewport(): boolean {
   if (typeof window === "undefined") return false;
+  if (isMobileOS()) return true;
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
   if (typeof window.matchMedia === "function") {
