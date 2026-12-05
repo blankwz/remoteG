@@ -74,6 +74,41 @@ impl SceneCache {
     pub(super) fn frame_dc(&self) -> HDC {
         self.frame.dc
     }
+    /// One-time upload source. GetDIBits requires the bitmap to be deselected.
+    pub(super) unsafe fn background_bgra(&self) -> Result<Vec<u8>> {
+        use windows::Win32::Graphics::Gdi::{
+            GetDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+        };
+        let mut pixels = vec![0; self.w as usize * self.h as usize * 4];
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: self.w,
+                biHeight: -self.h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let _ = SelectObject(self.background.dc, self.background.original);
+        let lines = GetDIBits(
+            self.background.dc,
+            self.background.bitmap,
+            0,
+            self.h as u32,
+            Some(pixels.as_mut_ptr().cast()),
+            &mut info,
+            DIB_RGB_COLORS,
+        );
+        let _ = SelectObject(self.background.dc, self.background.bitmap.into());
+        ensure!(lines == self.h, "读取静态测试图失败");
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            pixel[3] = 255;
+        }
+        Ok(pixels)
+    }
     pub(super) unsafe fn reset_frame(&self) -> Result<()> {
         BitBlt(
             self.frame.dc,

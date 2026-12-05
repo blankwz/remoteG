@@ -26,6 +26,8 @@ test('legacy defaults remain explicit; cached 4K/144 is only a request', () => {
   assert.deepEqual(parseSourceOptions([]), { mode: 'gdi', fps: 60, size: '800x600', width: 800, height: 600 });
   assert.deepEqual(parseSourceOptions(['--source-mode','cached','--source-fps','144','--source-size','3840x2160']),
     { mode: 'cached', fps: 144, size: '3840x2160', width: 3840, height: 2160 });
+  assert.deepEqual(parseSourceOptions(['--source-mode','gpu','--source-fps','144','--source-size','3840x2160']),
+    { mode: 'gpu', fps: 144, size: '3840x2160', width: 3840, height: 2160 });
 });
 test('all four decoded corners must contain distinct extent sentinels', () => {
   const samples = [[8,8],[3832,8],[8,2152],[3832,2152]].map(([x,y]) => ({ x,y,rgb:[250,0,250] }));

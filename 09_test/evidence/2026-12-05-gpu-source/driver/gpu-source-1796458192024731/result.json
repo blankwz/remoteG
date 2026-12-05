@@ -1,0 +1,13 @@
+{
+  "closeError": null,
+  "driverStateRestored": true,
+  "integrityPassed": false,
+  "measurement": null,
+  "observedModeHz": 144,
+  "operationError": "实际4K四角标记失败，保留角点诊断",
+  "ratePassed": false,
+  "rateThresholdFraction": 0.95,
+  "requestedModeHz": 144,
+  "scope": "GPU source and WGC CRC only; no encode/network/controller/physical scan-out",
+  "topologyRestored": true
+}

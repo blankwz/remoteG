@@ -27,6 +27,17 @@ test('same frame at a different timestamp cannot supply missing paint evidence',
   assert.equal(result.complete, false); assert.equal(result.unmatched, 1);
   assert.equal(result.summaryUs.paintUs.p95, null);
 });
+
+test('DXGI submission keeps CPU timing boundaries and rejects unknown APIs', () => {
+  const gpu = { sourceUnixMs: 1000, sourceFrame: 7, sceneUs: 50, paintUs: 60,
+    markerToPresentUs: 2, presentApiUs: 3, markerToPaintEndUs: 8, presentationApi: 'DXGI Present(0)' };
+  const sample = [{ sourceUnixMs: 1000, sourceFrame: 7 }];
+  const result = summarizeSourcePaint([gpu], sample);
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.presentationApis, ['DXGI Present(0)']);
+  assert.equal(result.summaryUs.presentApiUs.p95, 3);
+  assert.equal(summarizeSourcePaint([{...gpu,presentationApi:'unknown'}],sample).complete,false);
+});
 test('ambiguous records, malformed intervals and dropped or unparsed input fail completeness', () => {
   const sample = [{ sourceUnixMs: 1000, sourceFrame: 1 }];
   assert.equal(summarizeSourcePaint([record(1000, 1), record(1000, 1)], sample).ambiguous, 1);

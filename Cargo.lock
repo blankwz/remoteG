@@ -926,6 +926,7 @@ dependencies = [
  "anyhow",
  "png 0.17.16",
  "rd-capture-win",
+ "rd-vdisplay",
  "rd-window-win",
  "serde",
  "serde_json",

@@ -135,6 +135,42 @@ clock 模式右上角 `frame=N` 每帧递增；连续两次截屏差值 ÷ 时�
 
 ## 开发
 
+### GPU 时间码源与虚拟屏捕获
+
+适用场景：排除 4K GDI 绘制本身的负担，定位高刷源、合成、捕获和视频链路的不同速率。仅用于 Windows 开发验证，模块为 `src/testwin/gpu.rs`、`src/source_probe.rs`；不改变产品默认采集或编码器。旧 `gdi`、`cached`、`layered` 源均保留。
+
+GPU 源启动时把原有文字/细线/四角图上传一次，逐帧执行 GPU 复制、两组 [ClearView 矩形更新](https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/nf-d3d11_1-id3d11devicecontext1-clearview) 和 [Present(0)](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-present)。动态信息采用原有 96bit 光学时间码，普通文字背景保持静态；提交成功不代表 GPU 完成或物理显示。请求硬件 D3D11，不静默回退 WARP。源模式在进程启动时生效。
+
+在仓库根目录运行：
+
+```powershell
+cargo build -p clarity-bench
+target/debug/clarity-bench.exe testwin --mode clock --size 3840x2160 --gpu-clock --source-fps 144 --trace-paint
+```
+
+关闭该窗口后，再执行隔离的真实驱动探针；需要已安装兼容的 virtual-display-rs 驱动，不安装驱动、不清其他会话：
+
+```powershell
+target/debug/clarity-bench.exe gpu-source-probe --apply 60 window
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 window
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 monitor
+```
+
+1. 每次创建唯一名称的 4K 虚拟屏，系统读回 Hz；只把本次子进程的测试窗口放到该屏，隔离探针将它置顶覆盖桌面。退出时关闭自建源、撤屏，并核对完整登记和拓扑恢复。
+2. 先校验源就绪、窗口位置、WGC 实际尺寸与四角；WGC 新建窗口暂时拒绝时有最多 10 秒的重试并保留每次错误。首图有效后保存测试图 PNG；未通过角点门禁的整屏像素不写图。
+3. 固定测量约 5 秒，通过 GPU 160×60 ROI 读回解出时间码和 CRC，保存逐帧 JSON。源提交频率、有效独立码/测量秒、有效码时间跨度和观察器 P95 分开报告。完整性要求 CRC 全有效且位置不变；速率诊断门槛为该模式 Hz 的 95%，不等于最终 144fps 长稳验收。
+4. 查看 `target/local-qa/gpu-source-*/result.json` 的 `integrityPassed`、`ratePassed`、`driverStateRestored`、`topologyRestored`。完整性或速率失败退出码为 2；运行结束有结果文件不等于通过。
+
+本机 60Hz 窗口对照通过；144Hz 窗口实际约 60 个码/秒，速率未过；整屏路径还存在角点/CRC 失败。全部失败保留，详见 [GPU 源验证报告](../../09_test/2026-12-05-GPU测试源与高刷捕获验证.md)。
+
+完整原生链路需先在另一个终端进入 `apps/rd-controller` 运行 `npm run dev`，再在仓库根目录执行：
+
+```powershell
+node scripts/native-latency-probe.mjs 300 --source-mode gpu --source-fps 144 --source-size 3840x2160 --optical-readback roi --ipc-inline-limit 16384 --trace-source --gate
+```
+
+该命令使用现有 Debug 控制端，需已按 `docs/frame-ipc-experiment.md` 构建；默认测量在当前物理桌面，**不会自动使用虚拟屏探针**。本机物理输出仍为 60Hz。`--gate` 核对延迟和环境，不能代替 144fps 验收；不要把更换测试源带来的结果变化称为产品性能提升。
+
 ```bash
 cargo test -p clarity-bench      # 集成测试（tests/compare.rs）
 cargo clippy -p clarity-bench -- -D warnings

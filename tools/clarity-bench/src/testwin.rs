@@ -11,6 +11,7 @@
 //! - 右键弹出 3 项上下文菜单（TrackPopupMenu，供 T-025 用例）。
 
 mod cached;
+mod gpu;
 mod pacing;
 
 use anyhow::{bail, Context, Result};
@@ -66,6 +67,7 @@ pub struct TestwinOptions {
     pub trace_paint: bool,
     pub cached_clock: bool,
     pub layered_clock: bool,
+    pub gpu_clock: bool,
     pub source_fps: u32,
 }
 
@@ -79,6 +81,7 @@ impl TestwinOptions {
             trace_paint: false,
             cached_clock: false,
             layered_clock: false,
+            gpu_clock: false,
             source_fps: 60,
         };
         let mut i = 0;
@@ -86,6 +89,10 @@ impl TestwinOptions {
             match args[i].as_str() {
                 "--trace-paint" => opts.trace_paint = true,
                 "--cached-clock" => opts.cached_clock = true,
+                "--gpu-clock" => {
+                    opts.cached_clock = true;
+                    opts.gpu_clock = true;
+                }
                 "--layered-clock" => {
                     opts.cached_clock = true;
                     opts.layered_clock = true;
@@ -131,8 +138,11 @@ impl TestwinOptions {
         if opts.cached_clock && opts.mode != Mode::Clock {
             bail!("--cached-clock 只能用于clock模式");
         }
+        if opts.gpu_clock && opts.layered_clock {
+            bail!("GPU与layered源不能同时启用");
+        }
         if !opts.cached_clock && opts.source_fps != 60 {
-            bail!("自定义源帧率需要--cached-clock；原GDI模式保持16ms计时器");
+            bail!("自定义源帧率需要--cached-clock、--layered-clock或--gpu-clock；原GDI模式保持16ms计时器");
         }
         Ok(opts)
     }
@@ -162,19 +172,21 @@ struct AppState {
     client_w: i32,
     client_h: i32,
     cache: Option<cached::SceneCache>,
+    gpu: Option<gpu::GpuClock>,
     failure: Option<String>,
 }
 
 thread_local! {
     static STATE: RefCell<AppState> = const {
         RefCell::new(AppState {
-            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, source_fps: 60 },
+            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, gpu_clock: false, source_fps: 60 },
             frame: 0,
             clicks: 0,
             last_click: None,
             client_w: 1280,
             client_h: 800,
             cache: None,
+            gpu: None,
             failure: None,
         })
     };
@@ -216,7 +228,7 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
             right: opts.width,
             bottom: opts.height,
         };
-        let style = if opts.layered_clock {
+        let style = if opts.layered_clock || opts.gpu_clock {
             WS_POPUP
         } else {
             WS_OVERLAPPEDWINDOW
@@ -254,7 +266,7 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
             std::io::stdout().lock(),
             "RD_SOURCE_CONFIG={}",
             serde_json::json!({
-            "sourceMode": if opts.layered_clock { "layered" } else if opts.cached_clock { "cached" } else { "gdi" },
+            "sourceMode": if opts.gpu_clock { "gpu" } else if opts.layered_clock { "layered" } else if opts.cached_clock { "cached" } else { "gdi" },
                 "timerKind": if opts.cached_clock { "high-resolution-waitable" } else { "legacy-wm-timer-16ms" },
                 "targetFps": opts.source_fps, "width": client.right - client.left, "height": client.bottom - client.top,
             })
@@ -286,6 +298,7 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
 
         let result = pump_messages(hwnd, pacer.as_mut());
         STATE.with(|s| s.borrow_mut().cache = None);
+        STATE.with(|s| s.borrow_mut().gpu = None);
         if let Some(failure) = STATE.with(|s| s.borrow_mut().failure.take()) {
             let _ = DestroyWindow(hwnd);
             bail!(failure);
@@ -343,7 +356,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     right: opts.width,
                     bottom: opts.height,
                 };
-                let style = if opts.layered_clock {
+                let style = if opts.layered_clock || opts.gpu_clock {
                     WS_POPUP
                 } else {
                     WS_OVERLAPPEDWINDOW
@@ -434,6 +447,8 @@ fn report_paint(
             serde_json::json!({
                 "sourceUnixMs": marker.unix_ms,
                 "sourceFrame": marker.frame,
+                "sourceWidth": STATE.with(|s|s.borrow().client_w),
+                "sourceHeight": STATE.with(|s|s.borrow().client_h),
                 "sceneUs": blit_started.duration_since(paint_started).as_micros(),
                 "presentationApi": presentation_api,
                 "markerToPresentUs": blit_started.duration_since(marker.generated).as_micros(),
@@ -446,6 +461,9 @@ fn report_paint(
 }
 
 unsafe fn paint_cached_clock(hwnd: HWND) -> Result<()> {
+    if STATE.with(|s| s.borrow().opts.gpu_clock) {
+        return paint_gpu_clock(hwnd);
+    }
     let started = Instant::now();
     let (w, h, frame) = STATE.with(|s| {
         let st = s.borrow();
@@ -508,6 +526,55 @@ unsafe fn paint_cached_clock(hwnd: HWND) -> Result<()> {
         } else {
             "BitBlt"
         },
+    );
+    Ok(())
+}
+
+unsafe fn paint_gpu_clock(hwnd: HWND) -> Result<()> {
+    let started = Instant::now();
+    let (w, h, frame) = STATE.with(|s| {
+        let st = s.borrow();
+        (st.client_w, st.client_h, st.frame)
+    });
+    if w <= 0 || h <= 0 {
+        let _ = ValidateRect(Some(hwnd), None);
+        return Ok(());
+    }
+    let mut gpu = STATE.with(|s| s.borrow_mut().gpu.take());
+    if !gpu.as_ref().is_some_and(|g| g.matches(w, h)) {
+        // Only one flip swap chain may own an HWND; release the previous one first.
+        drop(gpu.take());
+        let background = cached::SceneCache::new(hwnd, w, h)?;
+        draw_scene(background.background_dc(), w, h, false);
+        gpu = Some(gpu::GpuClock::new(
+            hwnd,
+            w,
+            h,
+            &background.background_bgra()?,
+        )?);
+    }
+    let gpu = gpu.expect("GPU source initialized above");
+    let generated = Instant::now();
+    let unix_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis() as u64;
+    gpu.draw(&crate::latency_code::encode(unix_ms, frame as u16));
+    let present_start = Instant::now();
+    gpu.present()?;
+    let present_end = Instant::now();
+    let _ = ValidateRect(Some(hwnd), None);
+    STATE.with(|s| s.borrow_mut().gpu = Some(gpu));
+    report_paint(
+        Some(SourceMarker {
+            unix_ms,
+            frame: frame as u16,
+            generated,
+        }),
+        started,
+        present_start,
+        present_end,
+        Instant::now(),
+        "DXGI Present(0)",
     );
     Ok(())
 }
@@ -884,6 +951,22 @@ mod options_tests {
         .unwrap();
         assert!(cached.cached_clock);
         assert_eq!(cached.source_fps, 144);
+        let gpu = TestwinOptions::parse(&args(&[
+            "--mode",
+            "clock",
+            "--gpu-clock",
+            "--source-fps",
+            "144",
+        ]))
+        .unwrap();
+        assert!(gpu.gpu_clock && gpu.cached_clock && !gpu.layered_clock);
+        assert!(TestwinOptions::parse(&args(&[
+            "--mode",
+            "clock",
+            "--gpu-clock",
+            "--layered-clock"
+        ]))
+        .is_err());
         for invalid in [
             args(&["--source-fps", "144"]),
             args(&["--cached-clock"]),

@@ -10,7 +10,7 @@ export function parseSourceOptions(args) {
   const mode = value('--source-mode', 'gdi');
   const fps = Number(value('--source-fps', '60'));
   const size = value('--source-size', '800x600');
-  if (!['gdi', 'cached', 'layered'].includes(mode)) throw new Error('--source-mode requires gdi, cached or layered');
+  if (!['gdi', 'cached', 'layered', 'gpu'].includes(mode)) throw new Error('--source-mode requires gdi, cached, layered or gpu');
   if (!Number.isSafeInteger(fps) || fps < 1 || fps > 240) throw new Error('--source-fps requires 1..240');
   if (mode === 'gdi' && fps !== 60) throw new Error('Custom source fps requires cached or layered mode; legacy GDI keeps its 16ms timer');
   const match = /^(\d+)x(\d+)$/.exec(size);

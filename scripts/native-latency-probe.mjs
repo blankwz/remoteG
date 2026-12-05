@@ -81,7 +81,7 @@ try {
     && (frameIpcConfiguration?.mode !== 'experimental-inline' || frameIpcConfiguration.inlineLimitBytes !== ipcInlineLimit)))
     throw new Error('Requested experimental IPC was not confirmed by native debug controller; rebuild it');
   const testwin = child('source', 'clarity-bench.exe', ['testwin', '--mode', 'clock', '--size', sourceOptions.size,
-    ...(sourceOptions.mode !== 'gdi' ? [sourceOptions.mode === 'layered' ? '--layered-clock' : '--cached-clock', '--source-fps', String(sourceOptions.fps)] : []),
+    ...(sourceOptions.mode !== 'gdi' ? [{ layered: '--layered-clock', gpu: '--gpu-clock', cached: '--cached-clock' }[sourceOptions.mode], '--source-fps', String(sourceOptions.fps)] : []),
     ...(traceSource ? ['--trace-paint'] : [])]);
   ownedSourcePid = testwin.pid;
   {

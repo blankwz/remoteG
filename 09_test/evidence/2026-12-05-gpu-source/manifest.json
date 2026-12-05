@@ -1,0 +1,512 @@
+{
+  "date": "2026-12-05",
+  "baseCommit": "fcf6366",
+  "scope": "GPU submission, real virtual display/WGC CRC and 4K native chain; not physical scan-out or 144fps acceptance",
+  "hashCaveat": "Final binary hash is not retroactive proof for earlier builds or failed attempts. Native early run predates source telemetry dimensions and final gate changes.",
+  "binarySha256": {
+    "target/debug/clarity-bench.exe": "c1e3e19e72008aa7df54eb1824282ad23553e7a90735cf53d2015176209b34ae"
+  },
+  "driverRuns": [
+    {
+      "folder": "gpu-source-1796457563368276",
+      "requestedHz": 144,
+      "mode": null,
+      "operationError": "CreateForWindow 失败: 参数错误。 (0x80070057)",
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796457600329081",
+      "requestedHz": 144,
+      "mode": null,
+      "operationError": "CreateForWindow 失败: 参数错误。 (0x80070057)",
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796457635412720",
+      "requestedHz": 144,
+      "mode": null,
+      "operationError": null,
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796457687383308",
+      "requestedHz": 60,
+      "mode": null,
+      "operationError": null,
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796457750587861",
+      "requestedHz": 144,
+      "mode": null,
+      "operationError": "实际4K四角标记失败",
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796457784453511",
+      "requestedHz": 144,
+      "mode": null,
+      "operationError": "实际4K四角标记失败，保留角点诊断",
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796457859928701",
+      "requestedHz": 144,
+      "mode": "window",
+      "operationError": null,
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796457975676154",
+      "requestedHz": 144,
+      "mode": "monitor",
+      "operationError": null,
+      "integrityPassed": null,
+      "ratePassed": null,
+      "legacyGateFieldsAbsent": true
+    },
+    {
+      "folder": "gpu-source-1796458113439291",
+      "requestedHz": 60,
+      "mode": "window",
+      "operationError": null,
+      "integrityPassed": true,
+      "ratePassed": true,
+      "legacyGateFieldsAbsent": false
+    },
+    {
+      "folder": "gpu-source-1796458171248014",
+      "requestedHz": 144,
+      "mode": "window",
+      "operationError": null,
+      "integrityPassed": true,
+      "ratePassed": false,
+      "legacyGateFieldsAbsent": false
+    },
+    {
+      "folder": "gpu-source-1796458192024731",
+      "requestedHz": 144,
+      "mode": null,
+      "operationError": "实际4K四角标记失败，保留角点诊断",
+      "integrityPassed": false,
+      "ratePassed": false,
+      "legacyGateFieldsAbsent": false
+    }
+  ],
+  "nativeRuns": [
+    {
+      "folder": "native-latency-GpGIVD",
+      "log": "gpu-source-native-first.log",
+      "traceCompleteExpected": false
+    },
+    {
+      "folder": "native-latency-SDBmy0",
+      "log": "gpu-source-native-second.log",
+      "traceCompleteExpected": true
+    },
+    {
+      "folder": "native-latency-xp2JCH",
+      "log": "gpu-source-native-third.log",
+      "traceCompleteExpected": true
+    },
+    {
+      "folder": "native-latency-xnFdzv",
+      "log": "gpu-source-native-fourth.log",
+      "traceCompleteExpected": true
+    }
+  ],
+  "excluded": [
+    "Agent/controller configuration and identities",
+    "licenses/trust/private keys",
+    "WebView user data",
+    "unrelated notifications or user desktop screenshots"
+  ],
+  "files": {
+    ".gitattributes": {
+      "bytes": 21,
+      "sha256": "44de1c400fbf981689257d46e4ff3fe6a7796292dd5551642680fb7822f2dd97"
+    },
+    "driver/gpu-source-1796457563368276/result.json": {
+      "bytes": 323,
+      "sha256": "9785dce9da87680e920fd6e75ef74672ef5824dc546fbc95840b776eb05f137a"
+    },
+    "driver/gpu-source-1796457563368276/source.log": {
+      "bytes": 198,
+      "sha256": "101ae3b8caddea356027ec4c3f16a09fb2f3997382de0bce779b611993ffdf5d"
+    },
+    "driver/gpu-source-1796457600329081/result.json": {
+      "bytes": 323,
+      "sha256": "9785dce9da87680e920fd6e75ef74672ef5824dc546fbc95840b776eb05f137a"
+    },
+    "driver/gpu-source-1796457600329081/source.log": {
+      "bytes": 198,
+      "sha256": "101ae3b8caddea356027ec4c3f16a09fb2f3997382de0bce779b611993ffdf5d"
+    },
+    "driver/gpu-source-1796457635412720/capture-before-placement.json": {
+      "bytes": 172,
+      "sha256": "394c67acb5e25b2b8564749948cd664615af9dafb61d25c0c041ae3338d1e81b"
+    },
+    "driver/gpu-source-1796457635412720/result.json": {
+      "bytes": 1002,
+      "sha256": "3850dad6fed79b550581cd153a2d6ed1fb45db5876289e7db887b440825e33b4"
+    },
+    "driver/gpu-source-1796457635412720/samples.json": {
+      "bytes": 36485,
+      "sha256": "3d1c5210fff850ae8b21d9a2b25d7431387a406fad3135efcf514bdd3d02860d"
+    },
+    "driver/gpu-source-1796457635412720/source-wgc.png": {
+      "bytes": 259123,
+      "sha256": "32412e2e67041dbc6c3c9d82451ab4367c0ae4d691f0cbee1ad483117e85cfe3"
+    },
+    "driver/gpu-source-1796457635412720/source.log": {
+      "bytes": 198,
+      "sha256": "101ae3b8caddea356027ec4c3f16a09fb2f3997382de0bce779b611993ffdf5d"
+    },
+    "driver/gpu-source-1796457687383308/capture-startup-errors.json": {
+      "bytes": 60,
+      "sha256": "ddb376bae6a3bf398b85f063ef90a4ba9f0617265038f0b8e4ca2f696d49655e"
+    },
+    "driver/gpu-source-1796457687383308/result.json": {
+      "bytes": 1129,
+      "sha256": "46479908e81f109a57a4f65bf1aa313ce156f230419efc5d8435cbce6aa06e1a"
+    },
+    "driver/gpu-source-1796457687383308/samples.json": {
+      "bytes": 36529,
+      "sha256": "5253b45419e5df8e2a14ca0e7043f74ecdc558eba4f291a4e013c4a326c4f379"
+    },
+    "driver/gpu-source-1796457687383308/source-wgc.png": {
+      "bytes": 259059,
+      "sha256": "654513e880495a00135f18c5ede4e20e18801285c8f81cd7d489049385eb9719"
+    },
+    "driver/gpu-source-1796457687383308/source.log": {
+      "bytes": 416345,
+      "sha256": "1e2a91ad2102a1328a90675edb0ac7e81544860ca395cebfc7cfdf57f5bb924b"
+    },
+    "driver/gpu-source-1796457750587861/result.json": {
+      "bytes": 297,
+      "sha256": "4e72ff2a16b63dfe5fab4dc087ae5117541eb1477450b0936f07cc957e1ba90e"
+    },
+    "driver/gpu-source-1796457750587861/source.log": {
+      "bytes": 63740,
+      "sha256": "b4638a5b67efb7ffcf7cc6c79ada183379e7d9fc5a253485be9bf2fbe382eee9"
+    },
+    "driver/gpu-source-1796457784453511/first-frame-corners.json": {
+      "bytes": 32938,
+      "sha256": "7dc5d40c2e921010abd5c3b8552f8089271c4dd729fa72d7ec36cf6fabd14372"
+    },
+    "driver/gpu-source-1796457784453511/result.json": {
+      "bytes": 318,
+      "sha256": "b34057055553d4f459f38077fcb2d1d6a49fe2a2c0bedaa83d2640db30864e40"
+    },
+    "driver/gpu-source-1796457784453511/source.log": {
+      "bytes": 131742,
+      "sha256": "7076f7196a3edf6920921aa30a494299f6cc9a59f593a917dd10305f1db6abf6"
+    },
+    "driver/gpu-source-1796457859928701/capture-startup-errors.json": {
+      "bytes": 60,
+      "sha256": "ddb376bae6a3bf398b85f063ef90a4ba9f0617265038f0b8e4ca2f696d49655e"
+    },
+    "driver/gpu-source-1796457859928701/first-frame-corners.json": {
+      "bytes": 182,
+      "sha256": "05f629d63f2d617ce959c386611e105b8a49c872ef7290090c37eb1b0ef862fe"
+    },
+    "driver/gpu-source-1796457859928701/result.json": {
+      "bytes": 1302,
+      "sha256": "c8dcc5464242e44c2d8b83ea1ab8172436ecadbe98e6759565864dbff62d6569"
+    },
+    "driver/gpu-source-1796457859928701/samples.json": {
+      "bytes": 36528,
+      "sha256": "614f90bc1384e7877abc18b38da8b06bec255cbce8561bcfcd995b135fb59b78"
+    },
+    "driver/gpu-source-1796457859928701/source-wgc.png": {
+      "bytes": 259118,
+      "sha256": "c43dc21b7eb80a5c89ebfc64685af53ced213bb41a56a50294e96a1bfb0ea1d0"
+    },
+    "driver/gpu-source-1796457859928701/source.log": {
+      "bytes": 434510,
+      "sha256": "bab7bfd8ce26f8ae72a4e6786273d6dddb35e00eeb42a391dcba4012e0603a81"
+    },
+    "driver/gpu-source-1796457975676154/first-frame-corners.json": {
+      "bytes": 182,
+      "sha256": "05f629d63f2d617ce959c386611e105b8a49c872ef7290090c37eb1b0ef862fe"
+    },
+    "driver/gpu-source-1796457975676154/result.json": {
+      "bytes": 1264,
+      "sha256": "a8179bfe81ffea1744f6ed7894db5e39086b306638931def16c3ef73dadb7977"
+    },
+    "driver/gpu-source-1796457975676154/samples.json": {
+      "bytes": 5824,
+      "sha256": "fdc8e334f2d924cb2fce3069894596f415a6ab98189b78237c86fd99eaa21de0"
+    },
+    "driver/gpu-source-1796457975676154/source-wgc.png": {
+      "bytes": 258929,
+      "sha256": "33c395b57cc7c724eea5f2252bc39f1586a0c0752f869b8496de0a053ddb942d"
+    },
+    "driver/gpu-source-1796457975676154/source.log": {
+      "bytes": 265309,
+      "sha256": "3de078b71079a847ffb237e35b9f576aafb5594dc298cac5f5b25ceab3b1f8b3"
+    },
+    "driver/gpu-source-1796458113439291/capture-startup-errors.json": {
+      "bytes": 60,
+      "sha256": "ddb376bae6a3bf398b85f063ef90a4ba9f0617265038f0b8e4ca2f696d49655e"
+    },
+    "driver/gpu-source-1796458113439291/first-frame-corners.json": {
+      "bytes": 182,
+      "sha256": "05f629d63f2d617ce959c386611e105b8a49c872ef7290090c37eb1b0ef862fe"
+    },
+    "driver/gpu-source-1796458113439291/result.json": {
+      "bytes": 1569,
+      "sha256": "9db4995cbbc77bfcb151484d1a78c96af5de00fcd96c7e056e473ba1e678f7dd"
+    },
+    "driver/gpu-source-1796458113439291/samples.json": {
+      "bytes": 36484,
+      "sha256": "cf3ff9e201161efc6317a88fe31db89b4ece654468f55b50d0d9f3967f23ff62"
+    },
+    "driver/gpu-source-1796458113439291/source-wgc.png": {
+      "bytes": 259003,
+      "sha256": "2d8981acf13dc29e656892d447d4b7f87f26560b9c065eb4df26e07266437db1"
+    },
+    "driver/gpu-source-1796458113439291/source.log": {
+      "bytes": 537875,
+      "sha256": "b8de29111dcb06103ca31806c17fc6710b7275b5966cb2c7abdd54d2e9537b6a"
+    },
+    "driver/gpu-source-1796458171248014/capture-startup-errors.json": {
+      "bytes": 60,
+      "sha256": "ddb376bae6a3bf398b85f063ef90a4ba9f0617265038f0b8e4ca2f696d49655e"
+    },
+    "driver/gpu-source-1796458171248014/first-frame-corners.json": {
+      "bytes": 182,
+      "sha256": "05f629d63f2d617ce959c386611e105b8a49c872ef7290090c37eb1b0ef862fe"
+    },
+    "driver/gpu-source-1796458171248014/result.json": {
+      "bytes": 1561,
+      "sha256": "a002b0bdbb373b1f0dcf24547c2d5c7fa654d45771cdc8e697997b5d4ac21c84"
+    },
+    "driver/gpu-source-1796458171248014/samples.json": {
+      "bytes": 36542,
+      "sha256": "b2d713a90af47b85b26d4c82f5ef1b670bc0b27c999445697fd29fe525a01247"
+    },
+    "driver/gpu-source-1796458171248014/source-wgc.png": {
+      "bytes": 258990,
+      "sha256": "11e962bbeb6990bf8a5bfa137fdeef92a8e9fea7ef70e3251faa8c48dba543c6"
+    },
+    "driver/gpu-source-1796458171248014/source.log": {
+      "bytes": 564321,
+      "sha256": "ca82b3d6dadecfc1fb1d35936dceaae2c1f6110d130fed9fd69e5856b0e450cd"
+    },
+    "driver/gpu-source-1796458192024731/first-frame-corners.json": {
+      "bytes": 32042,
+      "sha256": "59fcb0e9148c8c77d7e008c54c24ef437efa66bfe24614202794ce6e0493c37c"
+    },
+    "driver/gpu-source-1796458192024731/result.json": {
+      "bytes": 402,
+      "sha256": "85747b6a09b1cc2a43fb17e332138593d3bcf627535acde380087446f2797bd9"
+    },
+    "driver/gpu-source-1796458192024731/source.log": {
+      "bytes": 196046,
+      "sha256": "181c289cd7e0db5539e1eaa7e6b6ad1cb4fc40c52715a380619dca79ac3ca839"
+    },
+    "logs/gpu-source-144-final-window.log": {
+      "bytes": 1003,
+      "sha256": "cd6419e8ee805330471c4848839c60b27cdf05df3727a5674c19d955e82c6d31"
+    },
+    "logs/gpu-source-144-first.log": {
+      "bytes": 436,
+      "sha256": "6eec52bc6713d189511993744a58db621bdcd20533d1853c21049b628f8584d5"
+    },
+    "logs/gpu-source-144-monitor-gate.log": {
+      "bytes": 498,
+      "sha256": "d66b8ad969bb386a94508c982ef3dbe411e137b02fb75068278319a56e157d6e"
+    },
+    "logs/gpu-source-144-monitor-second.log": {
+      "bytes": 426,
+      "sha256": "6fa16b238cf00e6382847c50d4e08916e03f8387a1bebcbe35610c2dff755897"
+    },
+    "logs/gpu-source-144-monitor-topmost.log": {
+      "bytes": 977,
+      "sha256": "a5ff81dce6d3af3788e93e4a2442180d3b5822576163a4d62798efde1bf686c7"
+    },
+    "logs/gpu-source-144-monitor.log": {
+      "bytes": 384,
+      "sha256": "c692948825512009b16ba9a673094ae8aee30cf650c5092b3a93297669470126"
+    },
+    "logs/gpu-source-144-second.log": {
+      "bytes": 436,
+      "sha256": "b6b7421ba97cf5a668b834c3465f31fdbb6eaa9a7c0288a000bd7a5fe36a3664"
+    },
+    "logs/gpu-source-144-third.log": {
+      "bytes": 757,
+      "sha256": "0bcd7a7370055a51447ade0a15e657e22878f90ac4250c16c9f8014c7cd06216"
+    },
+    "logs/gpu-source-144-window-gate.log": {
+      "bytes": 1283,
+      "sha256": "6489f4cd7ff0052fd68e350aa8c7c123e7345d1bd6eedda7e8930588d1cb7c65"
+    },
+    "logs/gpu-source-60-final-window.log": {
+      "bytes": 1207,
+      "sha256": "7c592d24216c40f69c966073c1cf77692b854d5b32488677985f60dc8e465757"
+    },
+    "logs/gpu-source-60.log": {
+      "bytes": 860,
+      "sha256": "85e51deae575986d3dd7bc79f50446e426d46276f7eb8b2702b0b438bf02bce4"
+    },
+    "logs/gpu-source-build.log": {
+      "bytes": 444,
+      "sha256": "d632f4ed0ba9bfe4dc3b43e73ba7dedd149563de9b398f7d26d78cba9953a94b"
+    },
+    "logs/gpu-source-check.log": {
+      "bytes": 1364,
+      "sha256": "71f076aa7678edcdd01816b278cca5d775f41b6fecb867e285db737cc1339cca"
+    },
+    "logs/gpu-source-clippy-first-failure.log": {
+      "bytes": 2233,
+      "sha256": "2bdbda092ce14425ab0a5eb51ba272f04ad15839048b19c4ebc3e3c82314270f"
+    },
+    "logs/gpu-source-clippy.log": {
+      "bytes": 444,
+      "sha256": "8fdcda3e0515eac9922177465ce31662595b2e67720f7a4f9c0c5e851f78d68d"
+    },
+    "logs/gpu-source-native-first.log": {
+      "bytes": 470,
+      "sha256": "d430e95af934f2efd83b53c693e9e1f2c6a1f68b3b08660bdf9aec2982e0d119"
+    },
+    "logs/gpu-source-native-fourth.log": {
+      "bytes": 9898,
+      "sha256": "5f3c6f88f5358394866c559330864ada60e075a6724b6c17002ed8106892b3de"
+    },
+    "logs/gpu-source-native-second.log": {
+      "bytes": 9914,
+      "sha256": "60fc54e348114e9e28d5c664ff3f0f00e5b0b2d7d0d8dad4d898c484fd5ee0dd"
+    },
+    "logs/gpu-source-native-third.log": {
+      "bytes": 9949,
+      "sha256": "e67d477cab01bf6409a93ec609b73d642e767542f024e138d0e59be686b21765"
+    },
+    "logs/gpu-source-node-tests.log": {
+      "bytes": 2769,
+      "sha256": "3226b05391510c7fe6034473e2c5d6a14a65b7f1688728796a9b679810effb78"
+    },
+    "logs/gpu-source-tests.log": {
+      "bytes": 1535,
+      "sha256": "323a146d97dceebbfa6eaf32d8079c672e31d6228f691852c1188b6be3f238a3"
+    },
+    "native/native-latency-GpGIVD/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "5118c9180fe4f1d3cf5d89b7e9692f0002753d0e8283ab5d474b4f99746efed4"
+    },
+    "native/native-latency-GpGIVD/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "5118c9180fe4f1d3cf5d89b7e9692f0002753d0e8283ab5d474b4f99746efed4"
+    },
+    "native/native-latency-GpGIVD/decoded.png": {
+      "bytes": 398990,
+      "sha256": "db80e27b83476b28692fc4c60545184e40db28eb24aa9fab6ab2be0c4e1dc994"
+    },
+    "native/native-latency-GpGIVD/partial.json": {
+      "bytes": 710659,
+      "sha256": "847557534d30962564306c5d285f836bf0beefad0637bbbc7c3608c94f9de993"
+    },
+    "native/native-latency-GpGIVD/source.log": {
+      "bytes": 273891,
+      "sha256": "f14ebaac2da5ae8d5dad34f4354801e0cbdcf46342edb4e6978117aa87c6b988"
+    },
+    "native/native-latency-SDBmy0/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "d6ba8695f69b9efa830b60b14bf9c6de4c36301c8011e544372b309b53509953"
+    },
+    "native/native-latency-SDBmy0/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "d6ba8695f69b9efa830b60b14bf9c6de4c36301c8011e544372b309b53509953"
+    },
+    "native/native-latency-SDBmy0/decoded.png": {
+      "bytes": 398933,
+      "sha256": "de79e70965f1584d5a117a2cf131c5e851ed4fefac7f2cdae8da0f4dc8158c3b"
+    },
+    "native/native-latency-SDBmy0/result.json": {
+      "bytes": 760739,
+      "sha256": "6fad1670763518e37454e0a3a683089890cdff8bf6d9f13187d53f006f6a85af"
+    },
+    "native/native-latency-SDBmy0/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "native/native-latency-SDBmy0/source.log": {
+      "bytes": 258508,
+      "sha256": "56430d3314dd5fef36be5d32e69da471d04b867223868ae39b228e6ccacacc82"
+    },
+    "native/native-latency-SDBmy0/source.png": {
+      "bytes": 259064,
+      "sha256": "995141e89518dce9b17814de1dcefd3dac639a2f4fb9a04ab31426df21b6739e"
+    },
+    "native/native-latency-xnFdzv/controller-state-after.log": {
+      "bytes": 142,
+      "sha256": "7b9e8c37f17dcdffd9f46229394ef4ee2d19f395b5dece37d96e47b7b2a822c0"
+    },
+    "native/native-latency-xnFdzv/controller-state-before.log": {
+      "bytes": 142,
+      "sha256": "7b9e8c37f17dcdffd9f46229394ef4ee2d19f395b5dece37d96e47b7b2a822c0"
+    },
+    "native/native-latency-xnFdzv/decoded.png": {
+      "bytes": 398865,
+      "sha256": "568f8c139c80f96a409426819630cf00068da4789d0b5c2379cb18e0b73e6ff8"
+    },
+    "native/native-latency-xnFdzv/result.json": {
+      "bytes": 887044,
+      "sha256": "919c853f7a31d79c33084afb4214ebd9552341ef7eed0f22ef1367f5e3d85351"
+    },
+    "native/native-latency-xnFdzv/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "native/native-latency-xnFdzv/source.log": {
+      "bytes": 344819,
+      "sha256": "ed322b139b60b4c374313116da3ef252f43d230d7ba1f4a76817a0d139677bad"
+    },
+    "native/native-latency-xnFdzv/source.png": {
+      "bytes": 258750,
+      "sha256": "f6b82a7ffd408a83105ccf3140aa851b31747fd58a661d7c24b6f19599fb62e1"
+    },
+    "native/native-latency-xp2JCH/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "fa1d08c410803b061f14435fc656f29a124a9b7161286b840a61f931280b90ad"
+    },
+    "native/native-latency-xp2JCH/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "fa1d08c410803b061f14435fc656f29a124a9b7161286b840a61f931280b90ad"
+    },
+    "native/native-latency-xp2JCH/decoded.png": {
+      "bytes": 399164,
+      "sha256": "0a376a0d5120ac986cad1ef332b1bd1f5f1409cbdcf1f89d5f8b6150e58ad97f"
+    },
+    "native/native-latency-xp2JCH/result.json": {
+      "bytes": 830016,
+      "sha256": "5e2aa7c99fb43acd8548194259118984395d6bcad01fa4b7042823c41d558bdd"
+    },
+    "native/native-latency-xp2JCH/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "native/native-latency-xp2JCH/source.log": {
+      "bytes": 304938,
+      "sha256": "b44b4783dbe90fab94828e859bb5f71b83af2023fa2b88ff485dfd6e927531c3"
+    },
+    "native/native-latency-xp2JCH/source.png": {
+      "bytes": 259052,
+      "sha256": "a7a31010d135f82010d67209d82c5213b736f0250a608f01c645297c7f162519"
+    }
+  }
+}

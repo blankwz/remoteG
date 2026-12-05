@@ -1,0 +1,31 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Checking windows v0.62.2
+    Checking rd-vdisplay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-vdisplay)
+    Checking rd-window-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-window-win)
+    Checking rd-capture-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-capture-win)
+    Checking clarity-bench v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\tools\clarity-bench)
+error: the borrowed expression implements the required traits
+   --> tools\clarity-bench\src\source_probe.rs:245:34
+    |
+245 |     crate::compare::save_png_rgb(&folder.join("source-wgc.png"), &image)?;
+    |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `folder.join("source-wgc.png")`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrows_for_generic_args
+    = note: `-D clippy::needless-borrows-for-generic-args` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_borrows_for_generic_args)]`
+
+error: using `chunks_exact_mut` with a constant chunk size
+   --> tools\clarity-bench\src\testwin\cached.rs:107:29
+    |
+107 |         for pixel in pixels.chunks_exact_mut(4) {
+    |                             ^^^^^^^^^^^^^^^^^^^ help: consider using `as_chunks_mut` instead: `as_chunks_mut::<4>().0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+    = note: `-D clippy::chunks-exact-to-as-chunks` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::chunks_exact_to_as_chunks)]`
+
+error: could not compile `clarity-bench` (bin "clarity-bench") due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `clarity-bench` (bin "clarity-bench" test) due to 2 previous errors
