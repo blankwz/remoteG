@@ -12,6 +12,8 @@ mod latency_code;
 #[cfg(windows)]
 mod controller_state;
 #[cfg(windows)]
+mod output_vblank;
+#[cfg(windows)]
 mod source_probe;
 #[cfg(windows)]
 mod testwin;
@@ -36,6 +38,8 @@ fn dispatch(args: &[String]) -> Result<()> {
         Some("capture") => run_capture(&args[1..]),
         Some("window-state") => run_controller_state(&args[1..]),
         Some("gpu-source-probe") => run_source_probe(&args[1..]),
+        #[cfg(windows)]
+        Some("--internal-output-vblank") => output_vblank::run(&args[1..]),
         Some("compare") => compare::run_cli(&args[1..]),
         Some("--help" | "-h" | "help") => {
             print_usage();
@@ -142,7 +146,7 @@ fn print_usage() {
          \x20   [--origin X,Y] [--fullscreen（GPU且精确覆盖指定显示器）]\n\
          \x20 clarity-bench capture <窗口标题> <out.png>\n\
          \x20 clarity-bench window-state <自建控制端PID>\n\
-         \x20 clarity-bench gpu-source-probe --apply 60|144 [window|monitor|duplication] [immediate|vsync]\n\
+         \x20 clarity-bench gpu-source-probe --apply 60|144 [window|monitor|duplication] [immediate|vsync] [verify-source] [allow-tearing]\n\
          \x20 clarity-bench compare <source.png> <received.png> [--json] [--text-region x,y,w,h]\n\
          \n\
          示例:\n\

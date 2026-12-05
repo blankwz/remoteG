@@ -1,4 +1,4 @@
-//! Isolated owned virtual display -> owned GPU source -> real WGC/CRC probe.
+//! Isolated owned virtual display -> owned GPU source -> real capture/CRC probe.
 //! Measures source/capture only, never encoding/network/controller/scan-out.
 mod backend;
 mod display_path;
@@ -33,6 +33,52 @@ impl Drop for OwnedChild {
         let _ = self.0.wait();
     }
 }
+fn source_verification_summary(log: &str, enabled: bool) -> Result<serde_json::Value> {
+    if !enabled {
+        return Ok(json!({"enabled":false,"passed":null}));
+    }
+    let mut checks = std::collections::BTreeMap::new();
+    let mut paints = std::collections::BTreeMap::new();
+    let mut durations = Vec::new();
+    let mut invalid = 0usize;
+    for line in log.lines() {
+        let (raw, is_check) = if let Some(raw) = line.strip_prefix("RD_SOURCE_GPU_VERIFY=") {
+            (raw, true)
+        } else if let Some(raw) = line.strip_prefix("RD_SOURCE_PAINT=") {
+            (raw, false)
+        } else {
+            continue;
+        };
+        let row: serde_json::Value = serde_json::from_str(raw)?;
+        let key = (
+            row["sourceUnixMs"]
+                .as_u64()
+                .context("源日志缺少毫秒时间码")?,
+            row["sourceFrame"].as_u64().context("源日志缺少帧号")?,
+        );
+        if is_check {
+            *checks.entry(key).or_insert(0usize) += 1;
+            durations.push(row["readbackUs"].as_u64().context("源自检缺少耗时")?);
+            invalid += usize::from(row["markerMatches"] != true || row["cornersValid"] != true);
+        } else {
+            *paints.entry(key).or_insert(0usize) += 1;
+        }
+    }
+    let paint_count: usize = paints.values().sum();
+    let matched: usize = paints
+        .iter()
+        .map(|(key, count)| (*count).min(*checks.get(key).unwrap_or(&0)))
+        .sum();
+    durations.sort_unstable();
+    let p95 = (!durations.is_empty()).then(|| durations[(durations.len() - 1) * 95 / 100]);
+    Ok(
+        json!({"enabled":true,"passed":paint_count>0 && invalid==0 && matched==paint_count,
+        "checkedFrames":durations.len(),"paintSubmissions":paint_count,"invalidChecks":invalid,
+        "unmatchedPaints":paint_count-matched,"checksWithoutPaint":durations.len()-matched,
+        "readbackP95Us":p95,"scope":"all logged source paints have matching pre-Present checks; trailing checks may be in flight at owned child teardown; not capture/display proof"}),
+    )
+}
+
 fn snapshot(backend: &mut WindowsBackend) -> Result<(Vec<Monitor>, Vec<DisplayInfo>)> {
     let mut state = backend.driver_state()?;
     let mut topology = backend.displays()?;
@@ -40,16 +86,52 @@ fn snapshot(backend: &mut WindowsBackend) -> Result<(Vec<Monitor>, Vec<DisplayIn
     topology.sort_by(|a, b| a.device_name.cmp(&b.device_name));
     Ok((state, topology))
 }
+fn output_vblank_probe(info: &DisplayInfo, folder: &Path) -> Result<serde_json::Value> {
+    let log = File::create(folder.join("output-vblank.log"))?;
+    let mut child = OwnedChild(
+        Command::new(std::env::current_exe()?)
+            .args(["--internal-output-vblank", &info.device_name])
+            .stdout(Stdio::from(log.try_clone()?))
+            .stderr(Stdio::from(log))
+            .spawn()?,
+    );
+    let deadline = Instant::now() + Duration::from_secs(6);
+    let status = loop {
+        if let Some(status) = child.0.try_wait()? {
+            break status;
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "输出时序子进程超过6秒，已清理自建进程"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    ensure!(status.success(), "输出时序子进程失败: {status}");
+    let raw = std::fs::read_to_string(folder.join("output-vblank.log"))?;
+    let result: serde_json::Value = serde_json::from_str(
+        raw.lines()
+            .find_map(|l| l.strip_prefix("RD_OUTPUT_VBLANK_RESULT="))
+            .context("输出时序结果缺失")?,
+    )?;
+    ensure!(
+        result["device"] == info.device_name && result["waitCalls"] == 120,
+        "输出时序目标或样本不符"
+    );
+    Ok(result)
+}
 pub fn run(args: &[String]) -> Result<()> {
     ensure!(
-        (2..=4).contains(&args.len())
+        (2..=6).contains(&args.len())
             && args[0] == "--apply"
             && ["60", "144"].contains(&args[1].as_str())
             && args
                 .get(2)
                 .is_none_or(|v| ["window", "monitor", "duplication"].contains(&v.as_str()))
-            && args.get(3).is_none_or(|v|["immediate","vsync"].contains(&v.as_str())),
-        "用法: gpu-source-probe --apply 60|144 [window|monitor|duplication] [immediate|vsync]（第四参数同时启用可选呈现统计）"
+            && args.get(3).is_none_or(|v|["immediate","vsync"].contains(&v.as_str()))
+            && args.iter().skip(4).all(|v|["verify-source","allow-tearing"].contains(&v.as_str()))
+            && args.iter().skip(4).collect::<std::collections::HashSet<_>>().len()==args.len().saturating_sub(4)
+            && !(args.get(3).is_some_and(|v|v=="vsync") && args.iter().skip(4).any(|v|v=="allow-tearing")),
+        "用法: gpu-source-probe --apply 60|144 [window|monitor|duplication] [immediate|vsync] [verify-source] [allow-tearing]（tearing只允许immediate）"
     );
     let hz: u32 = args[1].parse()?;
     unsafe {
@@ -74,8 +156,24 @@ pub fn run(args: &[String]) -> Result<()> {
     )?;
     let capture_mode = args.get(2).map(String::as_str).unwrap_or("window");
     let sync_interval = u32::from(args.get(3).is_some_and(|v| v == "vsync"));
-    let present_stats = args.len() == 4;
-    let operation = measure(&info, &folder, capture_mode, sync_interval, present_stats);
+    let present_stats = args.len() >= 4;
+    let verify_source = args.iter().skip(4).any(|v| v == "verify-source");
+    let allow_tearing = args.iter().skip(4).any(|v| v == "allow-tearing");
+    let operation = measure(
+        &info,
+        &folder,
+        capture_mode,
+        sync_interval,
+        present_stats,
+        verify_source,
+        allow_tearing,
+    );
+    // Child teardown also occurs on error; keep source evidence when capture
+    // gates prevented a rate result.
+    let source_verification = std::fs::read_to_string(folder.join("source.log"))
+        .context("读取源自检日志失败")
+        .and_then(|log| source_verification_summary(&log, verify_source));
+    let output_timing = verify_source.then(|| output_vblank_probe(&info, &folder));
     let close_error = display.close().err().map(|e| e.to_string());
     drop(display);
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -98,7 +196,11 @@ pub fn run(args: &[String]) -> Result<()> {
     });
     let result = json!({"scope":"GPU source and real capture CRC only; no encode/network/controller/physical scan-out",
         "captureMode":capture_mode,
-        "sourcePresentation":{"syncInterval":sync_interval,"statisticsEnabled":present_stats},
+        "sourcePresentation":{"syncInterval":sync_interval,"statisticsEnabled":present_stats,"gpuVerificationEnabled":verify_source,"allowTearing":allow_tearing},
+        "sourceVerification":source_verification.as_ref().ok(),
+        "sourceVerificationError":source_verification.as_ref().err().map(|e|format!("{e:#}")),
+        "outputTiming":output_timing.as_ref().and_then(|r|r.as_ref().ok()),
+        "outputTimingError":output_timing.as_ref().and_then(|r|r.as_ref().err()).map(|e|format!("{e:#}")),
         "integrityPassed":integrity_passed,"ratePassed":rate_passed,"rateThresholdFraction":0.95,
         "requestedModeHz":hz,"observedModeHz":info.refresh_rate_hz,
         "operationError":operation.as_ref().err().map(|e|format!("{e:#}")),"measurement":operation.as_ref().ok(),
@@ -127,6 +229,8 @@ fn measure(
     capture_mode: &str,
     sync_interval: u32,
     present_stats: bool,
+    verify_source: bool,
+    allow_tearing: bool,
 ) -> Result<serde_json::Value> {
     let log = File::create(folder.join("source.log"))?;
     let mut child = OwnedChild(
@@ -149,6 +253,16 @@ fn measure(
             .arg(sync_interval.to_string())
             .args(if present_stats {
                 vec!["--present-stats"]
+            } else {
+                Vec::new()
+            })
+            .args(if verify_source {
+                vec!["--verify-gpu-source"]
+            } else {
+                Vec::new()
+            })
+            .args(if allow_tearing {
+                vec!["--allow-tearing"]
             } else {
                 Vec::new()
             })
@@ -202,7 +316,9 @@ fn measure(
     )?;
     ensure!(
         config["presentSyncInterval"] == sync_interval
-            && config["presentStatisticsEnabled"] == present_stats,
+            && config["presentStatisticsEnabled"] == present_stats
+            && config["gpuSourceVerificationEnabled"] == verify_source
+            && config["allowTearing"] == allow_tearing,
         "源呈现配置与请求不符"
     );
     ensure!(
@@ -494,6 +610,11 @@ fn measure(
     times.sort_unstable();
     drop(child);
     let log = std::fs::read_to_string(folder.join("source.log"))?;
+    let verification = source_verification_summary(&log, verify_source)?;
+    ensure!(
+        !verify_source || verification["passed"] == true,
+        "源自检与提交追踪不完整或失败"
+    );
     let paint: Vec<serde_json::Value> = log
         .lines()
         .filter_map(|line| line.strip_prefix("RD_SOURCE_PAINT="))
@@ -529,7 +650,7 @@ fn measure(
         "invalidCornerFrames":invalid_corners,"warmupObservedFrames":warmup.len(),"warmupDurationMs":warmup_ms,
         "captureCounters":counters_after.since(counters_before),
         "captureStartupErrors":startup_errors,"sourcePaintTrace":true,
-        "captureMode":capture_mode,"sourceSubmissionsInMeasurementWindow":paint.len(),
+        "captureMode":capture_mode,"sourceVerification":verification,"sourceSubmissionsInMeasurementWindow":paint.len(),
         "sourceSubmissionsPerSecond":(paint.len()-1) as f64*1000./paint_span as f64,
         "sourcePlacementAtEnd":[end_rect.left,end_rect.top,end_rect.right,end_rect.bottom],
         "sourcePlacementUnchanged":rect==end_rect,
@@ -723,4 +844,52 @@ unsafe fn read_marker(gpu: &GpuSurface, staging: &ID3D11Texture2D) -> Result<Mar
         code: (crate::latency_code::encode(ms, frame) == data).then_some((ms, frame)),
         corners,
     })
+}
+
+#[cfg(test)]
+mod verification_tests {
+    use super::source_verification_summary;
+    fn check(ms: u64, frame: u16, valid: bool) -> String {
+        format!(
+            "RD_SOURCE_GPU_VERIFY={}\n",
+            serde_json::json!({"sourceUnixMs":ms,
+            "sourceFrame":frame,"markerMatches":valid,"cornersValid":valid,"readbackUs":25})
+        )
+    }
+    fn paint(ms: u64, frame: u16) -> String {
+        format!(
+            "RD_SOURCE_PAINT={}\n",
+            serde_json::json!({"sourceUnixMs":ms,"sourceFrame":frame})
+        )
+    }
+    #[test]
+    fn joins_exact_codes_and_keeps_trailing_unpresented_checks_visible() {
+        let log = check(100, 1, true) + &paint(100, 1) + &check(101, 2, true);
+        let summary = source_verification_summary(&log, true).unwrap();
+        assert_eq!(summary["passed"], true);
+        assert_eq!(summary["paintSubmissions"], 1);
+        assert_eq!(summary["checksWithoutPaint"], 1);
+        assert_eq!(summary["readbackP95Us"], 25);
+    }
+    #[test]
+    fn missing_duplicate_mismatched_or_invalid_source_checks_do_not_pass() {
+        for log in [
+            String::new(),
+            paint(100, 1),
+            check(100, 1, true) + &paint(100, 2),
+            check(100, 1, true) + &paint(100, 1) + &paint(100, 1),
+            check(100, 1, false) + &paint(100, 1),
+        ] {
+            assert_eq!(
+                source_verification_summary(&log, true).unwrap()["passed"],
+                false
+            );
+        }
+    }
+    #[test]
+    fn malformed_data_errors_and_disabled_is_never_claimed_as_passed() {
+        assert!(source_verification_summary("RD_SOURCE_GPU_VERIFY={", true).is_err());
+        assert!(source_verification_summary("RD_SOURCE_PAINT={}", true).is_err());
+        assert!(source_verification_summary("", false).unwrap()["passed"].is_null());
+    }
 }

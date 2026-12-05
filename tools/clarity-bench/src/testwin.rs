@@ -73,6 +73,8 @@ pub struct TestwinOptions {
     pub fullscreen: bool,
     pub present_sync_interval: u32,
     pub present_stats: bool,
+    pub verify_gpu_source: bool,
+    pub allow_tearing: bool,
 }
 
 impl TestwinOptions {
@@ -91,12 +93,16 @@ impl TestwinOptions {
             fullscreen: false,
             present_sync_interval: 0,
             present_stats: false,
+            verify_gpu_source: false,
+            allow_tearing: false,
         };
         let mut i = 0;
         while i < args.len() {
             match args[i].as_str() {
                 "--trace-paint" => opts.trace_paint = true,
                 "--present-stats" => opts.present_stats = true,
+                "--verify-gpu-source" => opts.verify_gpu_source = true,
+                "--allow-tearing" => opts.allow_tearing = true,
                 "--present-sync-interval" => {
                     i += 1;
                     opts.present_sync_interval = args
@@ -175,11 +181,20 @@ impl TestwinOptions {
             bail!("--fullscreen 需要--gpu-clock和显式--origin");
         }
         if !opts.gpu_clock
-            && args
-                .iter()
-                .any(|arg| matches!(arg.as_str(), "--present-stats" | "--present-sync-interval"))
+            && args.iter().any(|arg| {
+                matches!(
+                    arg.as_str(),
+                    "--present-stats"
+                        | "--present-sync-interval"
+                        | "--verify-gpu-source"
+                        | "--allow-tearing"
+                )
+            })
         {
             bail!("呈现控制/统计参数只适用于GPU源");
+        }
+        if opts.allow_tearing && opts.present_sync_interval != 0 {
+            bail!("--allow-tearing只允许GPU源Present(0)");
         }
         if opts.present_sync_interval > 1
             || ((opts.present_sync_interval != 0 || opts.present_stats) && !opts.gpu_clock)
@@ -224,7 +239,7 @@ struct AppState {
 thread_local! {
     static STATE: RefCell<AppState> = const {
         RefCell::new(AppState {
-            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, gpu_clock: false, source_fps: 60, origin: None, fullscreen:false,present_sync_interval:0,present_stats:false },
+            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, gpu_clock: false, source_fps: 60, origin: None, fullscreen:false,present_sync_interval:0,present_stats:false,verify_gpu_source:false,allow_tearing:false },
             frame: 0,
             clicks: 0,
             last_click: None,
@@ -343,6 +358,8 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
                 "timerKind": if opts.cached_clock { "high-resolution-waitable" } else { "legacy-wm-timer-16ms" },
                 "targetFps": opts.source_fps, "width": client.right - client.left, "height": client.bottom - client.top,
                 "presentSyncInterval":opts.present_sync_interval,"presentStatisticsEnabled":opts.present_stats,
+                "gpuSourceVerificationEnabled":opts.verify_gpu_source,
+                "allowTearing":opts.allow_tearing,
             })
         );
 
@@ -652,8 +669,7 @@ unsafe fn paint_gpu_clock(hwnd: HWND) -> Result<()> {
             w,
             h,
             &background.background_bgra()?,
-            STATE.with(|s| s.borrow().opts.present_sync_interval),
-            STATE.with(|s| s.borrow().opts.present_stats),
+            STATE.with(|s| s.borrow().opts),
         )?);
     }
     let gpu = gpu.expect("GPU source initialized above");
@@ -661,7 +677,9 @@ unsafe fn paint_gpu_clock(hwnd: HWND) -> Result<()> {
     let unix_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_millis() as u64;
-    gpu.draw(&crate::latency_code::encode(unix_ms, frame as u16));
+    let code = crate::latency_code::encode(unix_ms, frame as u16);
+    gpu.draw(&code);
+    gpu.verify_source(&code, unix_ms, frame as u16)?;
     let present_start = Instant::now();
     gpu.present()?;
     let present_end = Instant::now();
@@ -1052,13 +1070,37 @@ mod options_tests {
             "--present-sync-interval",
             "1",
             "--present-stats",
+            "--verify-gpu-source",
         ]))
         .unwrap();
         assert_eq!(parsed.present_sync_interval, 1);
         assert!(parsed.present_stats);
+        assert!(parsed.verify_gpu_source);
+        assert!(!TestwinOptions::parse(&[]).unwrap().verify_gpu_source);
+        assert!(!TestwinOptions::parse(&[]).unwrap().allow_tearing);
+        assert!(
+            TestwinOptions::parse(&args(&[
+                "--mode",
+                "clock",
+                "--gpu-clock",
+                "--allow-tearing"
+            ]))
+            .unwrap()
+            .allow_tearing
+        );
         assert_eq!(TestwinOptions::parse(&[]).unwrap().present_sync_interval, 0);
         for invalid in [
             args(&["--present-stats"]),
+            args(&["--verify-gpu-source"]),
+            args(&["--allow-tearing"]),
+            args(&[
+                "--mode",
+                "clock",
+                "--gpu-clock",
+                "--allow-tearing",
+                "--present-sync-interval",
+                "1",
+            ]),
             args(&["--present-sync-interval", "1"]),
             args(&["--present-sync-interval", "0"]),
             args(&[

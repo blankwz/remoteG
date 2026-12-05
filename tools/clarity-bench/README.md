@@ -183,6 +183,25 @@ DD按明确HMONITOR选择所属适配器，不改捕其他屏；每次轮询最�
 
 DD探针额外在测量前实际占满四张GPU纹理，验证缓存克隆背压、释放恢复及持有纹理内容不变，写入 `desktop-dup-lease-check.json`。该检查通过也不能代替随后的五秒像素及速率门禁。`measurement-diagnostics.json` 保存测量计数，即使不足30个有效独立码而无法生成速率。所有失败保留；阶段实现及实测边界见 [ADR-0001](../../docs/adr/0001-windows-desktop-capture-backends.md) 和 [对照报告](../../09_test/2026-12-06-DesktopDuplication对照验证.md)。
 
+### 源端像素自检与输出时序
+
+用于区分源绘制、Present之后的画面异常及实际捕获速率。参数只影响自建测试源，默认关闭；不调整Agent或控制端画面设置。
+
+```powershell
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 monitor immediate verify-source
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 duplication immediate verify-source
+target/debug/clarity-bench.exe gpu-source-probe --apply 60 duplication immediate verify-source
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 monitor immediate verify-source allow-tearing
+```
+
+`verify-source` 使源在**每次Present前**读回自身GPU后缓冲的96个码元中心和四角：时间码须与当次预期编码完全一致、四角须为品红，失败即终止源，原始 `RD_SOURCE_GPU_VERIFY` 留证。它不是整张4K图的逐像素验证；同步读回会改变GPU调度并增加开销。结果按时间码和帧号计数匹配全部已记录的源提交；缺少/重复/错误自检不能冒充完整覆盖，清理时未提交的末尾检查另计。`sourceVerification` 和其错误即使在捕获门禁失败时仍保存；`readbackP95Us` 单列开销，不当成产品性能提升。
+
+该选项还会在源和捕获关闭后、撤除本次虚拟屏前，对指定设备名执行120次 [WaitForVBlank](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgioutput-waitforvblank)，保留119个间隔及原始 `output-vblank.log`。等待调用运行在自建子进程中，由父进程限制6秒并清理；失败记录为 `outputTimingError`，不改捕主屏。此结果包含调度及空闲状态，只是API返回时序，不证明物理扫描、视频帧率或采集期间的输出时序。
+
+单独运行源可用 `--verify-gpu-source`。`--allow-tearing` 或探针尾部 `allow-tearing` 是另一个显式源端实验：须GPU源、Present(0)，先查询硬件支持，再同时设置交换链创建与Present标志；不支持则报错，不静默忽略。它不保证解除帧率限制，依据见 [微软Vsync-off说明](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/variable-refresh-rate-displays)。两种尾部选项可独立使用，均需先给出 `immediate|vsync`，且tearing只允许immediate。
+
+八轮自检、60Hz正向对照及未通过的144Hz结果见 [源端自检报告](../../09_test/2026-12-06-源端像素自检与输出时序.md)。
+
 完整原生链路需先在另一个终端进入 `apps/rd-controller` 运行 `npm run dev`，再在仓库根目录执行：
 
 ```powershell

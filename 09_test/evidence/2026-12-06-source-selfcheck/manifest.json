@@ -1,0 +1,765 @@
+{
+  "baseCommit": "88e871db98e6174f8e27c89f468cab08f2539c79",
+  "scope": "Eight owned-source diagnostics; all failures retained. Not full video-chain/physical scan-out acceptance.",
+  "independentChecks": {
+    "verifiedSourceFrames": 8611,
+    "sourceMarkerAndCornersAllPassed": true,
+    "everyLoggedCapturedCrcCodeFoundInSourceVerification": true,
+    "allDriverAndTopologyRestored": true
+  },
+  "stages": [
+    {
+      "ids": [
+        "1796488601832522",
+        "1796488642130033",
+        "1796488654754691"
+      ],
+      "scope": "source verification; before output timing"
+    },
+    {
+      "ids": [
+        "1796488781696292",
+        "1796488795814166",
+        "1796488806665405"
+      ],
+      "scope": "source verification plus output wait timing; before tearing support"
+    },
+    {
+      "ids": [
+        "1796488926406981",
+        "1796488939321551"
+      ],
+      "scope": "final binary; tearing explicitly enabled"
+    }
+  ],
+  "finalBinary": {
+    "path": "target/debug/clarity-bench.exe",
+    "sha256": "3e4f627846b25ebf59af551134d61f0c621b7054ab0ff31d2e8afe546616d314",
+    "appliesOnlyToIds": [
+      "1796488926406981",
+      "1796488939321551"
+    ]
+  },
+  "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 22,
+      "sha256": "114be51ae2a860640592d03ad6569c2a987a74221c689bc9b1497b3321093ee9"
+    },
+    {
+      "path": "gpu-source-1796488601832522/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488601832522/capture-backend.json",
+      "bytes": 152,
+      "sha256": "ea02908d2cc52d29708e9ddbb04238c4cc1d5efafeeda0d777259bfea3566529"
+    },
+    {
+      "path": "gpu-source-1796488601832522/display-path.json",
+      "bytes": 655,
+      "sha256": "16483657a2651e25dc3e45de22d3fe75035bcb966b248478374a3034acfc3a65"
+    },
+    {
+      "path": "gpu-source-1796488601832522/first-frame-corners.json",
+      "bytes": 182,
+      "sha256": "05f629d63f2d617ce959c386611e105b8a49c872ef7290090c37eb1b0ef862fe"
+    },
+    {
+      "path": "gpu-source-1796488601832522/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488601832522/invalid-observations.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "gpu-source-1796488601832522/measurement-diagnostics.json",
+      "bytes": 410,
+      "sha256": "848f04ca0ee86a1481f91c9cc699b74c0b5e95ce769c69dc031fedaa4da0b029"
+    },
+    {
+      "path": "gpu-source-1796488601832522/result.json",
+      "bytes": 2943,
+      "sha256": "f513299f85dde66818c9b2ad66a46f443eaf39e59ac3d214e10e47469061bab8"
+    },
+    {
+      "path": "gpu-source-1796488601832522/samples.json",
+      "bytes": 36801,
+      "sha256": "cbe1540bdc472c91ce63697c36293f8ba1a0d76682b05e4a400fe51457531f54"
+    },
+    {
+      "path": "gpu-source-1796488601832522/source-activation.json",
+      "bytes": 29,
+      "sha256": "361045ff302c0dd8b0a2aa87eae6d331f480513802b2c8ca42e99da114829362"
+    },
+    {
+      "path": "gpu-source-1796488601832522/source-visibility-after.json",
+      "bytes": 225,
+      "sha256": "2070bb757071a80551dd8ed3f332fafaae010bb1a0c8c6393da35411d65e0b6a"
+    },
+    {
+      "path": "gpu-source-1796488601832522/source-visibility-before.json",
+      "bytes": 225,
+      "sha256": "2070bb757071a80551dd8ed3f332fafaae010bb1a0c8c6393da35411d65e0b6a"
+    },
+    {
+      "path": "gpu-source-1796488601832522/source-visibility-first-frame.json",
+      "bytes": 225,
+      "sha256": "2070bb757071a80551dd8ed3f332fafaae010bb1a0c8c6393da35411d65e0b6a"
+    },
+    {
+      "path": "gpu-source-1796488601832522/source.log",
+      "bytes": 885142,
+      "sha256": "da489be5c4a18218e55ba0528e97e63dd4b332947ee5596d834904281fe0fc7a"
+    },
+    {
+      "path": "gpu-source-1796488601832522/warmup.json",
+      "bytes": 96451,
+      "sha256": "883deab9b2b60292fe4f89cba4acd4b4092e8383e6756202f5d522fede3126dc"
+    },
+    {
+      "path": "gpu-source-1796488642130033/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488642130033/capture-backend.json",
+      "bytes": 333,
+      "sha256": "fe7586519da2f58167d948eb9e0a3b6fbc6caaddb623a7cc745cb9b8f0a547dc"
+    },
+    {
+      "path": "gpu-source-1796488642130033/desktop-dup-lease-check.json",
+      "bytes": 434,
+      "sha256": "4fd77db78e5dc60f3e173c6633e632f8dab169194f596bdec6615e25593ed3db"
+    },
+    {
+      "path": "gpu-source-1796488642130033/display-path.json",
+      "bytes": 655,
+      "sha256": "16483657a2651e25dc3e45de22d3fe75035bcb966b248478374a3034acfc3a65"
+    },
+    {
+      "path": "gpu-source-1796488642130033/first-frame-corners.json",
+      "bytes": 17980,
+      "sha256": "48b55de911d551e2ec2a546825c1e83ad54d03adafda4342b0bc59c0fb3718d2"
+    },
+    {
+      "path": "gpu-source-1796488642130033/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488642130033/invalid-observations.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "gpu-source-1796488642130033/measurement-diagnostics.json",
+      "bytes": 405,
+      "sha256": "03bc7b8f97caf6ad0687b609145556983837ada40ac3e2e236d449bde1a50b18"
+    },
+    {
+      "path": "gpu-source-1796488642130033/result.json",
+      "bytes": 2930,
+      "sha256": "fd15ff31cc2dce043a0198fc3dad31a1a2f775a229a9a9bb57081923a53f2f29"
+    },
+    {
+      "path": "gpu-source-1796488642130033/samples.json",
+      "bytes": 36468,
+      "sha256": "193053969a0e9fd7137d5ea3766707841d16025e512e1d6aeed3031f5aa787d5"
+    },
+    {
+      "path": "gpu-source-1796488642130033/source-activation.json",
+      "bytes": 30,
+      "sha256": "842a15ddaed49b04c68ac6b84ee1d234b23fefb7e910bd4a300aa4cc0d9306a9"
+    },
+    {
+      "path": "gpu-source-1796488642130033/source-visibility-after.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488642130033/source-visibility-before.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488642130033/source-visibility-first-frame.json",
+      "bytes": 226,
+      "sha256": "5299ec7b2b57b59db34be127b1c451fa7a9fce2a740a1bc621c5d047e5f3620e"
+    },
+    {
+      "path": "gpu-source-1796488642130033/source.log",
+      "bytes": 686544,
+      "sha256": "d14728f407f3f9faa171a9915989c0a2c9cc8519d7da8291bf483c0de19f5605"
+    },
+    {
+      "path": "gpu-source-1796488642130033/warmup.json",
+      "bytes": 9177,
+      "sha256": "e4e695168e71f9759922d679ea3d745299103a0b7fa48f980b6144ce2c7b77c1"
+    },
+    {
+      "path": "gpu-source-1796488654754691/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488654754691/capture-backend.json",
+      "bytes": 332,
+      "sha256": "20935eea0333b93a693e55eb1d1c3b2017c47b05c2c4cdc7b30a753b20624be3"
+    },
+    {
+      "path": "gpu-source-1796488654754691/desktop-dup-lease-check.json",
+      "bytes": 126,
+      "sha256": "eb8eb6bb4b134751150ab8f007ef1caab19be3391d3e1f2013eb2f077f3c4e12"
+    },
+    {
+      "path": "gpu-source-1796488654754691/display-path.json",
+      "bytes": 652,
+      "sha256": "ecf0cf20e3fd503b7daa70844f721466162d679aa3967376ed83a78a6159e0a3"
+    },
+    {
+      "path": "gpu-source-1796488654754691/first-frame-corners.json",
+      "bytes": 346,
+      "sha256": "3359e64db90693b657d3e4892adf1748a491de07c9738891aa945985ca4e695d"
+    },
+    {
+      "path": "gpu-source-1796488654754691/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488654754691/result.json",
+      "bytes": 1031,
+      "sha256": "61e96d5e5504c48af42478140b1faf765b1b33f826a400a2766e1703f96a4c3b"
+    },
+    {
+      "path": "gpu-source-1796488654754691/source-activation.json",
+      "bytes": 30,
+      "sha256": "842a15ddaed49b04c68ac6b84ee1d234b23fefb7e910bd4a300aa4cc0d9306a9"
+    },
+    {
+      "path": "gpu-source-1796488654754691/source-visibility-before.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488654754691/source-visibility-first-frame.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488654754691/source.log",
+      "bytes": 173340,
+      "sha256": "f5cc33d366c8264c7409f73b34b8f8e7404581a5a888eb3588b1e95a77aec3bc"
+    },
+    {
+      "path": "gpu-source-1796488654754691/warmup.json",
+      "bytes": 9586,
+      "sha256": "d4da67300302600a4abb10bb142bd8560a6ad67e2bd8517215a541853cf4b5cc"
+    },
+    {
+      "path": "gpu-source-1796488781696292/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488781696292/capture-backend.json",
+      "bytes": 152,
+      "sha256": "ea02908d2cc52d29708e9ddbb04238c4cc1d5efafeeda0d777259bfea3566529"
+    },
+    {
+      "path": "gpu-source-1796488781696292/display-path.json",
+      "bytes": 655,
+      "sha256": "16483657a2651e25dc3e45de22d3fe75035bcb966b248478374a3034acfc3a65"
+    },
+    {
+      "path": "gpu-source-1796488781696292/first-frame-corners.json",
+      "bytes": 33118,
+      "sha256": "f178ffcd87869c170befb4a9323f225904b15e23580a13a4f59ba2ac66841cc1"
+    },
+    {
+      "path": "gpu-source-1796488781696292/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488781696292/invalid-observations.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "gpu-source-1796488781696292/measurement-diagnostics.json",
+      "bytes": 409,
+      "sha256": "f29307dc59ecc118f8fff33d80082c133fa4c02d53ae8367dd6bc5ffdd52fdef"
+    },
+    {
+      "path": "gpu-source-1796488781696292/output-vblank.log",
+      "bytes": 7710,
+      "sha256": "4a3b0a8b7f07d87644f5e5cf725db210a130a9b4efe63b987de4a05af97ae21d"
+    },
+    {
+      "path": "gpu-source-1796488781696292/result.json",
+      "bytes": 3291,
+      "sha256": "0eedc1d27636c5f194e058705bee2940b39bc933dc4c250b784cd73d92baa76e"
+    },
+    {
+      "path": "gpu-source-1796488781696292/samples.json",
+      "bytes": 35883,
+      "sha256": "903e0728f8f1f02faf34cbf64175a0a84b2663c408913ab793089c218f4d3c63"
+    },
+    {
+      "path": "gpu-source-1796488781696292/source-activation.json",
+      "bytes": 30,
+      "sha256": "842a15ddaed49b04c68ac6b84ee1d234b23fefb7e910bd4a300aa4cc0d9306a9"
+    },
+    {
+      "path": "gpu-source-1796488781696292/source-visibility-after.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488781696292/source-visibility-before.json",
+      "bytes": 226,
+      "sha256": "5299ec7b2b57b59db34be127b1c451fa7a9fce2a740a1bc621c5d047e5f3620e"
+    },
+    {
+      "path": "gpu-source-1796488781696292/source-visibility-first-frame.json",
+      "bytes": 226,
+      "sha256": "5299ec7b2b57b59db34be127b1c451fa7a9fce2a740a1bc621c5d047e5f3620e"
+    },
+    {
+      "path": "gpu-source-1796488781696292/source.log",
+      "bytes": 767554,
+      "sha256": "a791857bcefce21a09be8dfbf018559de784cca543a5af38099277d318385a1f"
+    },
+    {
+      "path": "gpu-source-1796488781696292/warmup.json",
+      "bytes": 9494,
+      "sha256": "95e4b32504226b0f0bffe44d96c1b3a91f0f2fbbf0d53fa487299c1682d76c45"
+    },
+    {
+      "path": "gpu-source-1796488795814166/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488795814166/capture-backend.json",
+      "bytes": 333,
+      "sha256": "fe7586519da2f58167d948eb9e0a3b6fbc6caaddb623a7cc745cb9b8f0a547dc"
+    },
+    {
+      "path": "gpu-source-1796488795814166/desktop-dup-lease-check.json",
+      "bytes": 434,
+      "sha256": "de05276471da27929d1c09be6473b606d69b4a85280d216db9c3e38f338c4375"
+    },
+    {
+      "path": "gpu-source-1796488795814166/display-path.json",
+      "bytes": 655,
+      "sha256": "16483657a2651e25dc3e45de22d3fe75035bcb966b248478374a3034acfc3a65"
+    },
+    {
+      "path": "gpu-source-1796488795814166/first-frame-corners.json",
+      "bytes": 346,
+      "sha256": "3359e64db90693b657d3e4892adf1748a491de07c9738891aa945985ca4e695d"
+    },
+    {
+      "path": "gpu-source-1796488795814166/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488795814166/invalid-observations.json",
+      "bytes": 35559,
+      "sha256": "ef67ffaea9c3818358c865d388923ee82939da18379f96e4fa0ad62a3aff222d"
+    },
+    {
+      "path": "gpu-source-1796488795814166/measurement-diagnostics.json",
+      "bytes": 409,
+      "sha256": "512f731c512f3939e33b0594ce3bad6ab8a27ee0c81ff10ebe9f678a60a7aff6"
+    },
+    {
+      "path": "gpu-source-1796488795814166/output-vblank.log",
+      "bytes": 7708,
+      "sha256": "96bf6d978fb8d3ac841ba2a011aeeaf901fc789c8848eaa6d47e307992a547db"
+    },
+    {
+      "path": "gpu-source-1796488795814166/result.json",
+      "bytes": 3304,
+      "sha256": "6ae74130c4688790bb7872318b651135dc7f78a7d449014a77045052801076f9"
+    },
+    {
+      "path": "gpu-source-1796488795814166/samples.json",
+      "bytes": 21791,
+      "sha256": "609f88579ae9db7a1f07341513608c558b8e48c573b61eca6fb6c3b2d8d3c699"
+    },
+    {
+      "path": "gpu-source-1796488795814166/source-activation.json",
+      "bytes": 30,
+      "sha256": "842a15ddaed49b04c68ac6b84ee1d234b23fefb7e910bd4a300aa4cc0d9306a9"
+    },
+    {
+      "path": "gpu-source-1796488795814166/source-visibility-after.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488795814166/source-visibility-before.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488795814166/source-visibility-first-frame.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488795814166/source.log",
+      "bytes": 547471,
+      "sha256": "1321e43ac6e1924fa28fc2cc42364ad587f99d985d812dac8069deb1357258c9"
+    },
+    {
+      "path": "gpu-source-1796488795814166/warmup.json",
+      "bytes": 9483,
+      "sha256": "84b73cbeee92556ba7e2d9de01d4a73356a6d5341230a94ed059087366eab14f"
+    },
+    {
+      "path": "gpu-source-1796488806665405/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488806665405/capture-backend.json",
+      "bytes": 332,
+      "sha256": "20935eea0333b93a693e55eb1d1c3b2017c47b05c2c4cdc7b30a753b20624be3"
+    },
+    {
+      "path": "gpu-source-1796488806665405/desktop-dup-lease-check.json",
+      "bytes": 434,
+      "sha256": "6175155b6ddb49993124b5a836d3cd9143f1cd9e07c5b0a3fb4d16d77bd122a2"
+    },
+    {
+      "path": "gpu-source-1796488806665405/display-path.json",
+      "bytes": 652,
+      "sha256": "ecf0cf20e3fd503b7daa70844f721466162d679aa3967376ed83a78a6159e0a3"
+    },
+    {
+      "path": "gpu-source-1796488806665405/first-frame-corners.json",
+      "bytes": 346,
+      "sha256": "3359e64db90693b657d3e4892adf1748a491de07c9738891aa945985ca4e695d"
+    },
+    {
+      "path": "gpu-source-1796488806665405/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488806665405/invalid-observations.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "gpu-source-1796488806665405/measurement-diagnostics.json",
+      "bytes": 405,
+      "sha256": "ae961107db670b7af602c35c279b703e391304b593f71c5156ffa32e136d93ab"
+    },
+    {
+      "path": "gpu-source-1796488806665405/output-vblank.log",
+      "bytes": 7781,
+      "sha256": "868245af470e577ce6c060555dd2e7e7438c9c88165881b0cf40876b1ed75f16"
+    },
+    {
+      "path": "gpu-source-1796488806665405/result.json",
+      "bytes": 3285,
+      "sha256": "15bd1671c5cbf78ad1ca4fbe850033a593b655bf28a46766236bd6b2a5443898"
+    },
+    {
+      "path": "gpu-source-1796488806665405/samples.json",
+      "bytes": 36513,
+      "sha256": "c3d16a1bc5a6f0b16db61dbadb8a33cc099d99ee52ce6751d54be065b1fa94b3"
+    },
+    {
+      "path": "gpu-source-1796488806665405/source-activation.json",
+      "bytes": 30,
+      "sha256": "842a15ddaed49b04c68ac6b84ee1d234b23fefb7e910bd4a300aa4cc0d9306a9"
+    },
+    {
+      "path": "gpu-source-1796488806665405/source-visibility-after.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488806665405/source-visibility-before.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488806665405/source-visibility-first-frame.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488806665405/source.log",
+      "bytes": 666890,
+      "sha256": "d6199bb6da68dc8fd8e7fb771bca27e95ea6c67e4d1a1e580be1d277807969db"
+    },
+    {
+      "path": "gpu-source-1796488806665405/warmup.json",
+      "bytes": 37514,
+      "sha256": "161ad0e7b8e873a18ef15fc7abb38ac779ddff347ba04d19d9edb7803845847a"
+    },
+    {
+      "path": "gpu-source-1796488926406981/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488926406981/capture-backend.json",
+      "bytes": 152,
+      "sha256": "ea02908d2cc52d29708e9ddbb04238c4cc1d5efafeeda0d777259bfea3566529"
+    },
+    {
+      "path": "gpu-source-1796488926406981/display-path.json",
+      "bytes": 655,
+      "sha256": "16483657a2651e25dc3e45de22d3fe75035bcb966b248478374a3034acfc3a65"
+    },
+    {
+      "path": "gpu-source-1796488926406981/first-frame-corners.json",
+      "bytes": 23840,
+      "sha256": "a949430ee66976e8d037e69c6cf261c343e0e2cdea3ab7f784a8e7346ac9678d"
+    },
+    {
+      "path": "gpu-source-1796488926406981/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488926406981/invalid-observations.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "gpu-source-1796488926406981/measurement-diagnostics.json",
+      "bytes": 410,
+      "sha256": "7290647d27544bdb482378f32db013386d044a5ae538f734e7433b3a64f94c47"
+    },
+    {
+      "path": "gpu-source-1796488926406981/output-vblank.log",
+      "bytes": 7709,
+      "sha256": "8530035fb31550bac39acaf0887b1999b436d36702b2e1b1a35bb87bc78ee7ba"
+    },
+    {
+      "path": "gpu-source-1796488926406981/result.json",
+      "bytes": 3319,
+      "sha256": "f1e9ac394d2a512f462839a26f629d63e9be1a1aa10dd6532137c4da4da1be60"
+    },
+    {
+      "path": "gpu-source-1796488926406981/samples.json",
+      "bytes": 36233,
+      "sha256": "b4e95668b464b15610fdd539d80f682c51c1948a5121e3cc81b0efcc16696c04"
+    },
+    {
+      "path": "gpu-source-1796488926406981/source-activation.json",
+      "bytes": 30,
+      "sha256": "842a15ddaed49b04c68ac6b84ee1d234b23fefb7e910bd4a300aa4cc0d9306a9"
+    },
+    {
+      "path": "gpu-source-1796488926406981/source-visibility-after.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488926406981/source-visibility-before.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488926406981/source-visibility-first-frame.json",
+      "bytes": 226,
+      "sha256": "5299ec7b2b57b59db34be127b1c451fa7a9fce2a740a1bc621c5d047e5f3620e"
+    },
+    {
+      "path": "gpu-source-1796488926406981/source.log",
+      "bytes": 669779,
+      "sha256": "b38fdd71a9687feedbb85679db010f56e89f4762df56942b5b83d3a9d27e1c5a"
+    },
+    {
+      "path": "gpu-source-1796488926406981/warmup.json",
+      "bytes": 9473,
+      "sha256": "37a9f440c1bd18ca6ff754a08886982b33cbe76a3042349fd83af24b61dce5b5"
+    },
+    {
+      "path": "gpu-source-1796488939321551/capture-adapter.json",
+      "bytes": 99,
+      "sha256": "990d8431efe11b0c351f9307eac6f0b2cbe706ed18121975515288414d1c08b6"
+    },
+    {
+      "path": "gpu-source-1796488939321551/capture-backend.json",
+      "bytes": 333,
+      "sha256": "fe7586519da2f58167d948eb9e0a3b6fbc6caaddb623a7cc745cb9b8f0a547dc"
+    },
+    {
+      "path": "gpu-source-1796488939321551/desktop-dup-lease-check.json",
+      "bytes": 65,
+      "sha256": "85426bc7783b125b199ba8b888ba29c5e84baf604da166ad66b8af2405aeb69f"
+    },
+    {
+      "path": "gpu-source-1796488939321551/display-path.json",
+      "bytes": 655,
+      "sha256": "16483657a2651e25dc3e45de22d3fe75035bcb966b248478374a3034acfc3a65"
+    },
+    {
+      "path": "gpu-source-1796488939321551/first-frame-corners.json",
+      "bytes": 346,
+      "sha256": "3359e64db90693b657d3e4892adf1748a491de07c9738891aa945985ca4e695d"
+    },
+    {
+      "path": "gpu-source-1796488939321551/first-frame-dimensions.json",
+      "bytes": 37,
+      "sha256": "23d443ba3e702d13a06df3e2c77bfe324d9702bac31b7e342414e128cb035c8d"
+    },
+    {
+      "path": "gpu-source-1796488939321551/output-vblank.log",
+      "bytes": 7710,
+      "sha256": "7abd44e0e7ab4c6e29b40feea2da09cc54f2dd63a5d7887acd23ccabe34bcbb6"
+    },
+    {
+      "path": "gpu-source-1796488939321551/result.json",
+      "bytes": 1350,
+      "sha256": "c9c0fab45fb4424434b7be31643fe3d763d4410eb88f63c9e67ff34daa447729"
+    },
+    {
+      "path": "gpu-source-1796488939321551/source-activation.json",
+      "bytes": 30,
+      "sha256": "842a15ddaed49b04c68ac6b84ee1d234b23fefb7e910bd4a300aa4cc0d9306a9"
+    },
+    {
+      "path": "gpu-source-1796488939321551/source-visibility-before.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488939321551/source-visibility-first-frame.json",
+      "bytes": 226,
+      "sha256": "6e179077a5b6dfc3d545d73321316a95853cb7ceffc8b0758261da6d324f7575"
+    },
+    {
+      "path": "gpu-source-1796488939321551/source.log",
+      "bytes": 158079,
+      "sha256": "e4e991a91919f36593aeca56d6c9aed90e182a075b45e5754cfa70ec796d513d"
+    },
+    {
+      "path": "gpu-source-1796488939321551/warmup.json",
+      "bytes": 9490,
+      "sha256": "e97bcaf26343ef8d7ad596fba9520473f3e729939952453ac2c06b501ee859bf"
+    },
+    {
+      "path": "LICENSE-upstream.txt",
+      "bytes": 1063,
+      "sha256": "869c7149f25b51acebe27b5206b0d9c15501fff97bfaa40688abab6b5f6fa969"
+    },
+    {
+      "path": "run-summary.json",
+      "bytes": 3150,
+      "sha256": "98e5826551f42c663ba5037fcbe08a102496ca24999c1c13c58fbe85bfcb89ce"
+    },
+    {
+      "path": "source-selfcheck-build.log",
+      "bytes": 341,
+      "sha256": "cb742884bf61e50afbea73677da45e65a0804b95566798ab36a72223ffadb218"
+    },
+    {
+      "path": "source-selfcheck-clippy.log",
+      "bytes": 444,
+      "sha256": "d11ec70bdacd6b5db7eeff127ef777faa655ba279dca98dbc88a8f974ae2fad8"
+    },
+    {
+      "path": "source-selfcheck-dd-144.log",
+      "bytes": 2386,
+      "sha256": "a1bbcf1199e6ebf9ab7da7c72519628b3a49c6ad476f2e75b25e1f96a28bd241"
+    },
+    {
+      "path": "source-selfcheck-dd-60.log",
+      "bytes": 1077,
+      "sha256": "fac0f6d683dbc89c444586879dd1dd3f035497f4a2d3d1e13d7ad8f55beff87a"
+    },
+    {
+      "path": "source-selfcheck-driver-audit.json",
+      "bytes": 1155,
+      "sha256": "c6815ac3477ad9186c3684b470d2a22aab4b0fefceeadcc81632d308363559e3"
+    },
+    {
+      "path": "source-selfcheck-exits.json",
+      "bytes": 34,
+      "sha256": "e08a817dd1a0b6fa137fbb5454811b64874c77c040445b9601413195300cf161"
+    },
+    {
+      "path": "source-selfcheck-final-dd-144.log",
+      "bytes": 2701,
+      "sha256": "c4a2d607753cee29f49d62906b7e751f25a6adda6088d0a3cb613052dd8dba43"
+    },
+    {
+      "path": "source-selfcheck-final-dd-60.log",
+      "bytes": 2598,
+      "sha256": "98876c3d6cfc7b9b9731a481a127cb4720010d39471b522055ac21b4bf3405f4"
+    },
+    {
+      "path": "source-selfcheck-final-exits.json",
+      "bytes": 50,
+      "sha256": "b653a947e8ad13fae5956dad0c831674d719a71eee099f3557045aeecf92513e"
+    },
+    {
+      "path": "source-selfcheck-final-tests.log",
+      "bytes": 2058,
+      "sha256": "7d16e0682ecdd21313ed416fa64ae23d6bfc3450ee04e5bfc126dbb8a7c2ea1d"
+    },
+    {
+      "path": "source-selfcheck-final-wgc-144.log",
+      "bytes": 2696,
+      "sha256": "5a39430ad707e623edec3663985438292af01c8f09f97223c1cf41616234a67b"
+    },
+    {
+      "path": "source-selfcheck-node-tests.log",
+      "bytes": 2767,
+      "sha256": "df2c5c3d64285938c64659220724e22400f1290d70c0626cd4c13a24d2e2adf1"
+    },
+    {
+      "path": "source-selfcheck-tearing-dd.log",
+      "bytes": 1270,
+      "sha256": "3c9922d001fb9e179895d7718e7ac5da3c5cb195fa6f4b825d4888be19def0bf"
+    },
+    {
+      "path": "source-selfcheck-tearing-exits.json",
+      "bytes": 30,
+      "sha256": "972c237d02d2320097371944f68999f7ddd49b1403e5fcea2ec6c88e2f69432a"
+    },
+    {
+      "path": "source-selfcheck-tearing-wgc.log",
+      "bytes": 2718,
+      "sha256": "ef9609396bad24e36a6c5b7fcb139f0800f889e48aec60c88cbdaffb78fb42df"
+    },
+    {
+      "path": "source-selfcheck-tests.log",
+      "bytes": 2058,
+      "sha256": "7d3bfbb17854d3db1501cc82a260acf822c2c83ed27be65aa5068e6e6509cb98"
+    },
+    {
+      "path": "source-selfcheck-wgc.log",
+      "bytes": 2407,
+      "sha256": "caca7f817e63b9ef78cc0fc6b528590f6920ba7db5a345c5a0a033a353b7f4e9"
+    },
+    {
+      "path": "vdd-source-callbacks.rs.txt",
+      "bytes": 10928,
+      "sha256": "0306918179cc74e69e2ff2b311bd5ed8b3d60032a56e5f6edec5e86acb5e9f32"
+    },
+    {
+      "path": "vdd-source-swap_chain_processor.rs.txt",
+      "bytes": 5324,
+      "sha256": "9f66d94a35356626414ad445d5e97eb89376ee595e1e2fcafb0a3a5baa465af3"
+    }
+  ]
+}

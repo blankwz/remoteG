@@ -1,0 +1,1802 @@
+[
+  {
+    "receivedMs": 15.646099999999999,
+    "roiReadUs": 373,
+    "sourceFrame": 545,
+    "sourceUnixMs": 1796488932807
+  },
+  {
+    "receivedMs": 32.4095,
+    "roiReadUs": 385,
+    "sourceFrame": 547,
+    "sourceUnixMs": 1796488932821
+  },
+  {
+    "receivedMs": 48.688500000000005,
+    "roiReadUs": 341,
+    "sourceFrame": 550,
+    "sourceUnixMs": 1796488932842
+  },
+  {
+    "receivedMs": 65.94619999999999,
+    "roiReadUs": 573,
+    "sourceFrame": 552,
+    "sourceUnixMs": 1796488932856
+  },
+  {
+    "receivedMs": 82.4525,
+    "roiReadUs": 417,
+    "sourceFrame": 555,
+    "sourceUnixMs": 1796488932876
+  },
+  {
+    "receivedMs": 99.3934,
+    "roiReadUs": 426,
+    "sourceFrame": 557,
+    "sourceUnixMs": 1796488932890
+  },
+  {
+    "receivedMs": 116.66029999999999,
+    "roiReadUs": 638,
+    "sourceFrame": 559,
+    "sourceUnixMs": 1796488932905
+  },
+  {
+    "receivedMs": 132.27079999999998,
+    "roiReadUs": 443,
+    "sourceFrame": 562,
+    "sourceUnixMs": 1796488932925
+  },
+  {
+    "receivedMs": 149.65529999999998,
+    "roiReadUs": 654,
+    "sourceFrame": 564,
+    "sourceUnixMs": 1796488932939
+  },
+  {
+    "receivedMs": 165.8844,
+    "roiReadUs": 414,
+    "sourceFrame": 567,
+    "sourceUnixMs": 1796488932960
+  },
+  {
+    "receivedMs": 182.37709999999998,
+    "roiReadUs": 422,
+    "sourceFrame": 569,
+    "sourceUnixMs": 1796488932974
+  },
+  {
+    "receivedMs": 199.02239999999998,
+    "roiReadUs": 626,
+    "sourceFrame": 571,
+    "sourceUnixMs": 1796488932988
+  },
+  {
+    "receivedMs": 215.8179,
+    "roiReadUs": 419,
+    "sourceFrame": 574,
+    "sourceUnixMs": 1796488933009
+  },
+  {
+    "receivedMs": 232.55020000000002,
+    "roiReadUs": 611,
+    "sourceFrame": 576,
+    "sourceUnixMs": 1796488933022
+  },
+  {
+    "receivedMs": 249.14,
+    "roiReadUs": 449,
+    "sourceFrame": 578,
+    "sourceUnixMs": 1796488933036
+  },
+  {
+    "receivedMs": 265.945,
+    "roiReadUs": 421,
+    "sourceFrame": 581,
+    "sourceUnixMs": 1796488933056
+  },
+  {
+    "receivedMs": 282.923,
+    "roiReadUs": 449,
+    "sourceFrame": 583,
+    "sourceUnixMs": 1796488933072
+  },
+  {
+    "receivedMs": 299.04449999999997,
+    "roiReadUs": 446,
+    "sourceFrame": 586,
+    "sourceUnixMs": 1796488933092
+  },
+  {
+    "receivedMs": 316.255,
+    "roiReadUs": 679,
+    "sourceFrame": 588,
+    "sourceUnixMs": 1796488933107
+  },
+  {
+    "receivedMs": 332.2109,
+    "roiReadUs": 434,
+    "sourceFrame": 590,
+    "sourceUnixMs": 1796488933120
+  },
+  {
+    "receivedMs": 349.41670000000005,
+    "roiReadUs": 442,
+    "sourceFrame": 593,
+    "sourceUnixMs": 1796488933141
+  },
+  {
+    "receivedMs": 366.19079999999997,
+    "roiReadUs": 643,
+    "sourceFrame": 595,
+    "sourceUnixMs": 1796488933154
+  },
+  {
+    "receivedMs": 382.40790000000004,
+    "roiReadUs": 500,
+    "sourceFrame": 598,
+    "sourceUnixMs": 1796488933175
+  },
+  {
+    "receivedMs": 399.4821,
+    "roiReadUs": 483,
+    "sourceFrame": 600,
+    "sourceUnixMs": 1796488933190
+  },
+  {
+    "receivedMs": 415.7246,
+    "roiReadUs": 462,
+    "sourceFrame": 602,
+    "sourceUnixMs": 1796488933203
+  },
+  {
+    "receivedMs": 432.7806,
+    "roiReadUs": 478,
+    "sourceFrame": 605,
+    "sourceUnixMs": 1796488933226
+  },
+  {
+    "receivedMs": 449.8109,
+    "roiReadUs": 585,
+    "sourceFrame": 607,
+    "sourceUnixMs": 1796488933238
+  },
+  {
+    "receivedMs": 465.66229999999996,
+    "roiReadUs": 417,
+    "sourceFrame": 610,
+    "sourceUnixMs": 1796488933259
+  },
+  {
+    "receivedMs": 483.1778,
+    "roiReadUs": 608,
+    "sourceFrame": 612,
+    "sourceUnixMs": 1796488933273
+  },
+  {
+    "receivedMs": 499.08750000000003,
+    "roiReadUs": 425,
+    "sourceFrame": 614,
+    "sourceUnixMs": 1796488933287
+  },
+  {
+    "receivedMs": 516.0562,
+    "roiReadUs": 485,
+    "sourceFrame": 617,
+    "sourceUnixMs": 1796488933308
+  },
+  {
+    "receivedMs": 533.2894,
+    "roiReadUs": 449,
+    "sourceFrame": 619,
+    "sourceUnixMs": 1796488933321
+  },
+  {
+    "receivedMs": 549.7523,
+    "roiReadUs": 420,
+    "sourceFrame": 622,
+    "sourceUnixMs": 1796488933342
+  },
+  {
+    "receivedMs": 566.2708,
+    "roiReadUs": 636,
+    "sourceFrame": 624,
+    "sourceUnixMs": 1796488933356
+  },
+  {
+    "receivedMs": 582.8682,
+    "roiReadUs": 492,
+    "sourceFrame": 626,
+    "sourceUnixMs": 1796488933369
+  },
+  {
+    "receivedMs": 599.6129999999999,
+    "roiReadUs": 447,
+    "sourceFrame": 629,
+    "sourceUnixMs": 1796488933390
+  },
+  {
+    "receivedMs": 616.1355,
+    "roiReadUs": 661,
+    "sourceFrame": 631,
+    "sourceUnixMs": 1796488933404
+  },
+  {
+    "receivedMs": 632.1311,
+    "roiReadUs": 425,
+    "sourceFrame": 634,
+    "sourceUnixMs": 1796488933425
+  },
+  {
+    "receivedMs": 649.2529000000001,
+    "roiReadUs": 428,
+    "sourceFrame": 636,
+    "sourceUnixMs": 1796488933439
+  },
+  {
+    "receivedMs": 666.2449,
+    "roiReadUs": 468,
+    "sourceFrame": 638,
+    "sourceUnixMs": 1796488933454
+  },
+  {
+    "receivedMs": 682.7668,
+    "roiReadUs": 483,
+    "sourceFrame": 641,
+    "sourceUnixMs": 1796488933475
+  },
+  {
+    "receivedMs": 700.0863,
+    "roiReadUs": 647,
+    "sourceFrame": 643,
+    "sourceUnixMs": 1796488933489
+  },
+  {
+    "receivedMs": 716.3542000000001,
+    "roiReadUs": 621,
+    "sourceFrame": 645,
+    "sourceUnixMs": 1796488933504
+  },
+  {
+    "receivedMs": 732.4237999999999,
+    "roiReadUs": 594,
+    "sourceFrame": 648,
+    "sourceUnixMs": 1796488933523
+  },
+  {
+    "receivedMs": 749.0647,
+    "roiReadUs": 440,
+    "sourceFrame": 650,
+    "sourceUnixMs": 1796488933536
+  },
+  {
+    "receivedMs": 766.1634,
+    "roiReadUs": 449,
+    "sourceFrame": 653,
+    "sourceUnixMs": 1796488933557
+  },
+  {
+    "receivedMs": 783.0369000000001,
+    "roiReadUs": 415,
+    "sourceFrame": 655,
+    "sourceUnixMs": 1796488933571
+  },
+  {
+    "receivedMs": 799.1922000000001,
+    "roiReadUs": 456,
+    "sourceFrame": 658,
+    "sourceUnixMs": 1796488933592
+  },
+  {
+    "receivedMs": 816.1121999999999,
+    "roiReadUs": 641,
+    "sourceFrame": 660,
+    "sourceUnixMs": 1796488933606
+  },
+  {
+    "receivedMs": 832.2477,
+    "roiReadUs": 420,
+    "sourceFrame": 663,
+    "sourceUnixMs": 1796488933626
+  },
+  {
+    "receivedMs": 849.5953000000001,
+    "roiReadUs": 656,
+    "sourceFrame": 665,
+    "sourceUnixMs": 1796488933640
+  },
+  {
+    "receivedMs": 865.9701,
+    "roiReadUs": 627,
+    "sourceFrame": 667,
+    "sourceUnixMs": 1796488933654
+  },
+  {
+    "receivedMs": 882.1214000000001,
+    "roiReadUs": 415,
+    "sourceFrame": 670,
+    "sourceUnixMs": 1796488933675
+  },
+  {
+    "receivedMs": 899.1487999999999,
+    "roiReadUs": 600,
+    "sourceFrame": 672,
+    "sourceUnixMs": 1796488933689
+  },
+  {
+    "receivedMs": 915.5233000000001,
+    "roiReadUs": 431,
+    "sourceFrame": 674,
+    "sourceUnixMs": 1796488933703
+  },
+  {
+    "receivedMs": 932.3148,
+    "roiReadUs": 446,
+    "sourceFrame": 677,
+    "sourceUnixMs": 1796488933724
+  },
+  {
+    "receivedMs": 950.0974,
+    "roiReadUs": 498,
+    "sourceFrame": 679,
+    "sourceUnixMs": 1796488933737
+  },
+  {
+    "receivedMs": 965.8626,
+    "roiReadUs": 508,
+    "sourceFrame": 682,
+    "sourceUnixMs": 1796488933758
+  },
+  {
+    "receivedMs": 982.3051,
+    "roiReadUs": 613,
+    "sourceFrame": 684,
+    "sourceUnixMs": 1796488933772
+  },
+  {
+    "receivedMs": 998.8174,
+    "roiReadUs": 405,
+    "sourceFrame": 687,
+    "sourceUnixMs": 1796488933793
+  },
+  {
+    "receivedMs": 1015.5059,
+    "roiReadUs": 422,
+    "sourceFrame": 689,
+    "sourceUnixMs": 1796488933807
+  },
+  {
+    "receivedMs": 1032.3527,
+    "roiReadUs": 428,
+    "sourceFrame": 691,
+    "sourceUnixMs": 1796488933821
+  },
+  {
+    "receivedMs": 1049.6346,
+    "roiReadUs": 455,
+    "sourceFrame": 694,
+    "sourceUnixMs": 1796488933841
+  },
+  {
+    "receivedMs": 1066.3385999999998,
+    "roiReadUs": 826,
+    "sourceFrame": 696,
+    "sourceUnixMs": 1796488933856
+  },
+  {
+    "receivedMs": 1082.5956999999999,
+    "roiReadUs": 443,
+    "sourceFrame": 698,
+    "sourceUnixMs": 1796488933870
+  },
+  {
+    "receivedMs": 1099.4141,
+    "roiReadUs": 616,
+    "sourceFrame": 701,
+    "sourceUnixMs": 1796488933891
+  },
+  {
+    "receivedMs": 1115.9412,
+    "roiReadUs": 583,
+    "sourceFrame": 703,
+    "sourceUnixMs": 1796488933904
+  },
+  {
+    "receivedMs": 1132.809,
+    "roiReadUs": 455,
+    "sourceFrame": 706,
+    "sourceUnixMs": 1796488933924
+  },
+  {
+    "receivedMs": 1149.7323,
+    "roiReadUs": 670,
+    "sourceFrame": 708,
+    "sourceUnixMs": 1796488933939
+  },
+  {
+    "receivedMs": 1165.6957000000002,
+    "roiReadUs": 424,
+    "sourceFrame": 710,
+    "sourceUnixMs": 1796488933953
+  },
+  {
+    "receivedMs": 1182.3215,
+    "roiReadUs": 417,
+    "sourceFrame": 713,
+    "sourceUnixMs": 1796488933974
+  },
+  {
+    "receivedMs": 1199.0685,
+    "roiReadUs": 479,
+    "sourceFrame": 715,
+    "sourceUnixMs": 1796488933988
+  },
+  {
+    "receivedMs": 1216.7543,
+    "roiReadUs": 426,
+    "sourceFrame": 718,
+    "sourceUnixMs": 1796488934008
+  },
+  {
+    "receivedMs": 1232.8811,
+    "roiReadUs": 611,
+    "sourceFrame": 720,
+    "sourceUnixMs": 1796488934022
+  },
+  {
+    "receivedMs": 1249.3093,
+    "roiReadUs": 413,
+    "sourceFrame": 723,
+    "sourceUnixMs": 1796488934043
+  },
+  {
+    "receivedMs": 1266.7602,
+    "roiReadUs": 601,
+    "sourceFrame": 725,
+    "sourceUnixMs": 1796488934057
+  },
+  {
+    "receivedMs": 1282.7553,
+    "roiReadUs": 430,
+    "sourceFrame": 727,
+    "sourceUnixMs": 1796488934071
+  },
+  {
+    "receivedMs": 1299.3404,
+    "roiReadUs": 414,
+    "sourceFrame": 730,
+    "sourceUnixMs": 1796488934092
+  },
+  {
+    "receivedMs": 1316.2038,
+    "roiReadUs": 578,
+    "sourceFrame": 732,
+    "sourceUnixMs": 1796488934106
+  },
+  {
+    "receivedMs": 1333.0674,
+    "roiReadUs": 439,
+    "sourceFrame": 735,
+    "sourceUnixMs": 1796488934126
+  },
+  {
+    "receivedMs": 1350.0545,
+    "roiReadUs": 837,
+    "sourceFrame": 737,
+    "sourceUnixMs": 1796488934140
+  },
+  {
+    "receivedMs": 1366.0622,
+    "roiReadUs": 643,
+    "sourceFrame": 739,
+    "sourceUnixMs": 1796488934154
+  },
+  {
+    "receivedMs": 1383.4784,
+    "roiReadUs": 516,
+    "sourceFrame": 742,
+    "sourceUnixMs": 1796488934175
+  },
+  {
+    "receivedMs": 1399.871,
+    "roiReadUs": 595,
+    "sourceFrame": 744,
+    "sourceUnixMs": 1796488934189
+  },
+  {
+    "receivedMs": 1415.6775,
+    "roiReadUs": 439,
+    "sourceFrame": 747,
+    "sourceUnixMs": 1796488934210
+  },
+  {
+    "receivedMs": 1432.6587,
+    "roiReadUs": 411,
+    "sourceFrame": 749,
+    "sourceUnixMs": 1796488934224
+  },
+  {
+    "receivedMs": 1449.8628,
+    "roiReadUs": 525,
+    "sourceFrame": 751,
+    "sourceUnixMs": 1796488934238
+  },
+  {
+    "receivedMs": 1466.0218,
+    "roiReadUs": 421,
+    "sourceFrame": 754,
+    "sourceUnixMs": 1796488934258
+  },
+  {
+    "receivedMs": 1482.7334999999998,
+    "roiReadUs": 605,
+    "sourceFrame": 756,
+    "sourceUnixMs": 1796488934273
+  },
+  {
+    "receivedMs": 1499.8019,
+    "roiReadUs": 423,
+    "sourceFrame": 758,
+    "sourceUnixMs": 1796488934287
+  },
+  {
+    "receivedMs": 1516.096,
+    "roiReadUs": 594,
+    "sourceFrame": 761,
+    "sourceUnixMs": 1796488934307
+  },
+  {
+    "receivedMs": 1532.9932,
+    "roiReadUs": 514,
+    "sourceFrame": 763,
+    "sourceUnixMs": 1796488934321
+  },
+  {
+    "receivedMs": 1549.5383,
+    "roiReadUs": 426,
+    "sourceFrame": 766,
+    "sourceUnixMs": 1796488934341
+  },
+  {
+    "receivedMs": 1566.1161,
+    "roiReadUs": 592,
+    "sourceFrame": 768,
+    "sourceUnixMs": 1796488934355
+  },
+  {
+    "receivedMs": 1583.1184999999998,
+    "roiReadUs": 495,
+    "sourceFrame": 771,
+    "sourceUnixMs": 1796488934376
+  },
+  {
+    "receivedMs": 1599.3514,
+    "roiReadUs": 412,
+    "sourceFrame": 773,
+    "sourceUnixMs": 1796488934390
+  },
+  {
+    "receivedMs": 1616.2511,
+    "roiReadUs": 433,
+    "sourceFrame": 775,
+    "sourceUnixMs": 1796488934404
+  },
+  {
+    "receivedMs": 1632.3185,
+    "roiReadUs": 418,
+    "sourceFrame": 778,
+    "sourceUnixMs": 1796488934425
+  },
+  {
+    "receivedMs": 1649.3571,
+    "roiReadUs": 595,
+    "sourceFrame": 780,
+    "sourceUnixMs": 1796488934439
+  },
+  {
+    "receivedMs": 1665.786,
+    "roiReadUs": 421,
+    "sourceFrame": 783,
+    "sourceUnixMs": 1796488934460
+  },
+  {
+    "receivedMs": 1683.0063,
+    "roiReadUs": 614,
+    "sourceFrame": 785,
+    "sourceUnixMs": 1796488934474
+  },
+  {
+    "receivedMs": 1699.2988,
+    "roiReadUs": 435,
+    "sourceFrame": 787,
+    "sourceUnixMs": 1796488934487
+  },
+  {
+    "receivedMs": 1716.1058,
+    "roiReadUs": 420,
+    "sourceFrame": 790,
+    "sourceUnixMs": 1796488934508
+  },
+  {
+    "receivedMs": 1732.5775999999998,
+    "roiReadUs": 625,
+    "sourceFrame": 792,
+    "sourceUnixMs": 1796488934523
+  },
+  {
+    "receivedMs": 1749.3479,
+    "roiReadUs": 415,
+    "sourceFrame": 794,
+    "sourceUnixMs": 1796488934537
+  },
+  {
+    "receivedMs": 1766.5768,
+    "roiReadUs": 605,
+    "sourceFrame": 797,
+    "sourceUnixMs": 1796488934557
+  },
+  {
+    "receivedMs": 1782.9961999999998,
+    "roiReadUs": 422,
+    "sourceFrame": 799,
+    "sourceUnixMs": 1796488934571
+  },
+  {
+    "receivedMs": 1799.4428,
+    "roiReadUs": 439,
+    "sourceFrame": 802,
+    "sourceUnixMs": 1796488934592
+  },
+  {
+    "receivedMs": 1816.4515,
+    "roiReadUs": 654,
+    "sourceFrame": 804,
+    "sourceUnixMs": 1796488934606
+  },
+  {
+    "receivedMs": 1833.0033,
+    "roiReadUs": 426,
+    "sourceFrame": 807,
+    "sourceUnixMs": 1796488934626
+  },
+  {
+    "receivedMs": 1849.89,
+    "roiReadUs": 494,
+    "sourceFrame": 809,
+    "sourceUnixMs": 1796488934640
+  },
+  {
+    "receivedMs": 1866.8133999999998,
+    "roiReadUs": 419,
+    "sourceFrame": 811,
+    "sourceUnixMs": 1796488934654
+  },
+  {
+    "receivedMs": 1882.8105000000003,
+    "roiReadUs": 508,
+    "sourceFrame": 814,
+    "sourceUnixMs": 1796488934675
+  },
+  {
+    "receivedMs": 1899.4301999999998,
+    "roiReadUs": 630,
+    "sourceFrame": 816,
+    "sourceUnixMs": 1796488934689
+  },
+  {
+    "receivedMs": 1916.0643,
+    "roiReadUs": 438,
+    "sourceFrame": 818,
+    "sourceUnixMs": 1796488934702
+  },
+  {
+    "receivedMs": 1933.0574000000001,
+    "roiReadUs": 475,
+    "sourceFrame": 821,
+    "sourceUnixMs": 1796488934724
+  },
+  {
+    "receivedMs": 1949.9721000000002,
+    "roiReadUs": 424,
+    "sourceFrame": 823,
+    "sourceUnixMs": 1796488934737
+  },
+  {
+    "receivedMs": 1966.2103,
+    "roiReadUs": 421,
+    "sourceFrame": 826,
+    "sourceUnixMs": 1796488934759
+  },
+  {
+    "receivedMs": 1982.462,
+    "roiReadUs": 645,
+    "sourceFrame": 828,
+    "sourceUnixMs": 1796488934772
+  },
+  {
+    "receivedMs": 1999.6770000000001,
+    "roiReadUs": 424,
+    "sourceFrame": 831,
+    "sourceUnixMs": 1796488934793
+  },
+  {
+    "receivedMs": 2016.3278999999998,
+    "roiReadUs": 837,
+    "sourceFrame": 833,
+    "sourceUnixMs": 1796488934807
+  },
+  {
+    "receivedMs": 2033.3739,
+    "roiReadUs": 435,
+    "sourceFrame": 835,
+    "sourceUnixMs": 1796488934821
+  },
+  {
+    "receivedMs": 2049.8468000000003,
+    "roiReadUs": 443,
+    "sourceFrame": 838,
+    "sourceUnixMs": 1796488934842
+  },
+  {
+    "receivedMs": 2066.5382,
+    "roiReadUs": 632,
+    "sourceFrame": 840,
+    "sourceUnixMs": 1796488934855
+  },
+  {
+    "receivedMs": 2082.878,
+    "roiReadUs": 448,
+    "sourceFrame": 843,
+    "sourceUnixMs": 1796488934876
+  },
+  {
+    "receivedMs": 2099.7299,
+    "roiReadUs": 466,
+    "sourceFrame": 845,
+    "sourceUnixMs": 1796488934890
+  },
+  {
+    "receivedMs": 2116.2064,
+    "roiReadUs": 433,
+    "sourceFrame": 847,
+    "sourceUnixMs": 1796488934904
+  },
+  {
+    "receivedMs": 2132.459,
+    "roiReadUs": 442,
+    "sourceFrame": 850,
+    "sourceUnixMs": 1796488934925
+  },
+  {
+    "receivedMs": 2149.5174,
+    "roiReadUs": 599,
+    "sourceFrame": 852,
+    "sourceUnixMs": 1796488934939
+  },
+  {
+    "receivedMs": 2165.8556999999996,
+    "roiReadUs": 423,
+    "sourceFrame": 855,
+    "sourceUnixMs": 1796488934960
+  },
+  {
+    "receivedMs": 2182.2724,
+    "roiReadUs": 423,
+    "sourceFrame": 857,
+    "sourceUnixMs": 1796488934974
+  },
+  {
+    "receivedMs": 2199.953,
+    "roiReadUs": 474,
+    "sourceFrame": 859,
+    "sourceUnixMs": 1796488934987
+  },
+  {
+    "receivedMs": 2216.0942,
+    "roiReadUs": 422,
+    "sourceFrame": 862,
+    "sourceUnixMs": 1796488935008
+  },
+  {
+    "receivedMs": 2233.2627,
+    "roiReadUs": 676,
+    "sourceFrame": 864,
+    "sourceUnixMs": 1796488935022
+  },
+  {
+    "receivedMs": 2249.4327,
+    "roiReadUs": 419,
+    "sourceFrame": 866,
+    "sourceUnixMs": 1796488935036
+  },
+  {
+    "receivedMs": 2265.6716,
+    "roiReadUs": 425,
+    "sourceFrame": 869,
+    "sourceUnixMs": 1796488935057
+  },
+  {
+    "receivedMs": 2282.9667000000004,
+    "roiReadUs": 440,
+    "sourceFrame": 871,
+    "sourceUnixMs": 1796488935071
+  },
+  {
+    "receivedMs": 2299.8687,
+    "roiReadUs": 426,
+    "sourceFrame": 874,
+    "sourceUnixMs": 1796488935092
+  },
+  {
+    "receivedMs": 2315.9548,
+    "roiReadUs": 603,
+    "sourceFrame": 876,
+    "sourceUnixMs": 1796488935105
+  },
+  {
+    "receivedMs": 2333.2735,
+    "roiReadUs": 438,
+    "sourceFrame": 879,
+    "sourceUnixMs": 1796488935126
+  },
+  {
+    "receivedMs": 2349.9442999999997,
+    "roiReadUs": 546,
+    "sourceFrame": 881,
+    "sourceUnixMs": 1796488935140
+  },
+  {
+    "receivedMs": 2366.6611,
+    "roiReadUs": 732,
+    "sourceFrame": 883,
+    "sourceUnixMs": 1796488935155
+  },
+  {
+    "receivedMs": 2383.3044999999997,
+    "roiReadUs": 531,
+    "sourceFrame": 886,
+    "sourceUnixMs": 1796488935176
+  },
+  {
+    "receivedMs": 2401.1409000000003,
+    "roiReadUs": 549,
+    "sourceFrame": 888,
+    "sourceUnixMs": 1796488935189
+  },
+  {
+    "receivedMs": 2416.8994000000002,
+    "roiReadUs": 630,
+    "sourceFrame": 890,
+    "sourceUnixMs": 1796488935204
+  },
+  {
+    "receivedMs": 2433.3964,
+    "roiReadUs": 421,
+    "sourceFrame": 893,
+    "sourceUnixMs": 1796488935226
+  },
+  {
+    "receivedMs": 2450.6492,
+    "roiReadUs": 507,
+    "sourceFrame": 895,
+    "sourceUnixMs": 1796488935239
+  },
+  {
+    "receivedMs": 2466.2312,
+    "roiReadUs": 419,
+    "sourceFrame": 898,
+    "sourceUnixMs": 1796488935259
+  },
+  {
+    "receivedMs": 2482.9856,
+    "roiReadUs": 633,
+    "sourceFrame": 900,
+    "sourceUnixMs": 1796488935273
+  },
+  {
+    "receivedMs": 2500.0346000000004,
+    "roiReadUs": 515,
+    "sourceFrame": 902,
+    "sourceUnixMs": 1796488935287
+  },
+  {
+    "receivedMs": 2516.2357,
+    "roiReadUs": 495,
+    "sourceFrame": 905,
+    "sourceUnixMs": 1796488935308
+  },
+  {
+    "receivedMs": 2534.3204,
+    "roiReadUs": 509,
+    "sourceFrame": 907,
+    "sourceUnixMs": 1796488935321
+  },
+  {
+    "receivedMs": 2550.0132999999996,
+    "roiReadUs": 645,
+    "sourceFrame": 910,
+    "sourceUnixMs": 1796488935342
+  },
+  {
+    "receivedMs": 2566.4874,
+    "roiReadUs": 757,
+    "sourceFrame": 912,
+    "sourceUnixMs": 1796488935356
+  },
+  {
+    "receivedMs": 2583.1,
+    "roiReadUs": 426,
+    "sourceFrame": 915,
+    "sourceUnixMs": 1796488935376
+  },
+  {
+    "receivedMs": 2599.7667,
+    "roiReadUs": 466,
+    "sourceFrame": 917,
+    "sourceUnixMs": 1796488935390
+  },
+  {
+    "receivedMs": 2617.88,
+    "roiReadUs": 536,
+    "sourceFrame": 919,
+    "sourceUnixMs": 1796488935404
+  },
+  {
+    "receivedMs": 2632.3927,
+    "roiReadUs": 420,
+    "sourceFrame": 922,
+    "sourceUnixMs": 1796488935425
+  },
+  {
+    "receivedMs": 2649.4743,
+    "roiReadUs": 617,
+    "sourceFrame": 924,
+    "sourceUnixMs": 1796488935439
+  },
+  {
+    "receivedMs": 2666.1158,
+    "roiReadUs": 418,
+    "sourceFrame": 927,
+    "sourceUnixMs": 1796488935460
+  },
+  {
+    "receivedMs": 2682.6514,
+    "roiReadUs": 433,
+    "sourceFrame": 929,
+    "sourceUnixMs": 1796488935473
+  },
+  {
+    "receivedMs": 2699.7618,
+    "roiReadUs": 429,
+    "sourceFrame": 931,
+    "sourceUnixMs": 1796488935487
+  },
+  {
+    "receivedMs": 2715.9685,
+    "roiReadUs": 428,
+    "sourceFrame": 934,
+    "sourceUnixMs": 1796488935509
+  },
+  {
+    "receivedMs": 2733.4489,
+    "roiReadUs": 631,
+    "sourceFrame": 936,
+    "sourceUnixMs": 1796488935522
+  },
+  {
+    "receivedMs": 2749.6206,
+    "roiReadUs": 517,
+    "sourceFrame": 938,
+    "sourceUnixMs": 1796488935536
+  },
+  {
+    "receivedMs": 2766.4945,
+    "roiReadUs": 523,
+    "sourceFrame": 941,
+    "sourceUnixMs": 1796488935557
+  },
+  {
+    "receivedMs": 2784.1931,
+    "roiReadUs": 543,
+    "sourceFrame": 943,
+    "sourceUnixMs": 1796488935572
+  },
+  {
+    "receivedMs": 2799.7514,
+    "roiReadUs": 519,
+    "sourceFrame": 946,
+    "sourceUnixMs": 1796488935592
+  },
+  {
+    "receivedMs": 2816.8277000000003,
+    "roiReadUs": 791,
+    "sourceFrame": 948,
+    "sourceUnixMs": 1796488935606
+  },
+  {
+    "receivedMs": 2833.6492,
+    "roiReadUs": 566,
+    "sourceFrame": 951,
+    "sourceUnixMs": 1796488935626
+  },
+  {
+    "receivedMs": 2850.9611,
+    "roiReadUs": 1057,
+    "sourceFrame": 953,
+    "sourceUnixMs": 1796488935640
+  },
+  {
+    "receivedMs": 2867.1614999999997,
+    "roiReadUs": 528,
+    "sourceFrame": 955,
+    "sourceUnixMs": 1796488935654
+  },
+  {
+    "receivedMs": 2883.1091,
+    "roiReadUs": 518,
+    "sourceFrame": 958,
+    "sourceUnixMs": 1796488935675
+  },
+  {
+    "receivedMs": 2900.1462,
+    "roiReadUs": 767,
+    "sourceFrame": 960,
+    "sourceUnixMs": 1796488935689
+  },
+  {
+    "receivedMs": 2916.5818999999997,
+    "roiReadUs": 515,
+    "sourceFrame": 962,
+    "sourceUnixMs": 1796488935703
+  },
+  {
+    "receivedMs": 2933.6121999999996,
+    "roiReadUs": 809,
+    "sourceFrame": 965,
+    "sourceUnixMs": 1796488935724
+  },
+  {
+    "receivedMs": 2950.3325999999997,
+    "roiReadUs": 808,
+    "sourceFrame": 967,
+    "sourceUnixMs": 1796488935737
+  },
+  {
+    "receivedMs": 2966.6003,
+    "roiReadUs": 518,
+    "sourceFrame": 970,
+    "sourceUnixMs": 1796488935758
+  },
+  {
+    "receivedMs": 2983.6730000000002,
+    "roiReadUs": 588,
+    "sourceFrame": 972,
+    "sourceUnixMs": 1796488935772
+  },
+  {
+    "receivedMs": 2999.6672000000003,
+    "roiReadUs": 526,
+    "sourceFrame": 975,
+    "sourceUnixMs": 1796488935793
+  },
+  {
+    "receivedMs": 3016.9258999999997,
+    "roiReadUs": 1060,
+    "sourceFrame": 977,
+    "sourceUnixMs": 1796488935806
+  },
+  {
+    "receivedMs": 3033.1115999999997,
+    "roiReadUs": 728,
+    "sourceFrame": 979,
+    "sourceUnixMs": 1796488935820
+  },
+  {
+    "receivedMs": 3050.4419000000003,
+    "roiReadUs": 766,
+    "sourceFrame": 982,
+    "sourceUnixMs": 1796488935842
+  },
+  {
+    "receivedMs": 3066.9885,
+    "roiReadUs": 838,
+    "sourceFrame": 984,
+    "sourceUnixMs": 1796488935855
+  },
+  {
+    "receivedMs": 3083.0164,
+    "roiReadUs": 541,
+    "sourceFrame": 987,
+    "sourceUnixMs": 1796488935876
+  },
+  {
+    "receivedMs": 3099.6504,
+    "roiReadUs": 531,
+    "sourceFrame": 989,
+    "sourceUnixMs": 1796488935890
+  },
+  {
+    "receivedMs": 3116.2099,
+    "roiReadUs": 527,
+    "sourceFrame": 991,
+    "sourceUnixMs": 1796488935903
+  },
+  {
+    "receivedMs": 3133.1367999999998,
+    "roiReadUs": 537,
+    "sourceFrame": 994,
+    "sourceUnixMs": 1796488935926
+  },
+  {
+    "receivedMs": 3149.8529999999996,
+    "roiReadUs": 533,
+    "sourceFrame": 996,
+    "sourceUnixMs": 1796488935938
+  },
+  {
+    "receivedMs": 3166.6881,
+    "roiReadUs": 605,
+    "sourceFrame": 999,
+    "sourceUnixMs": 1796488935959
+  },
+  {
+    "receivedMs": 3183.4123,
+    "roiReadUs": 1047,
+    "sourceFrame": 1001,
+    "sourceUnixMs": 1796488935974
+  },
+  {
+    "receivedMs": 3199.3532999999998,
+    "roiReadUs": 510,
+    "sourceFrame": 1003,
+    "sourceUnixMs": 1796488935987
+  },
+  {
+    "receivedMs": 3216.4646000000002,
+    "roiReadUs": 523,
+    "sourceFrame": 1006,
+    "sourceUnixMs": 1796488936008
+  },
+  {
+    "receivedMs": 3233.625,
+    "roiReadUs": 905,
+    "sourceFrame": 1008,
+    "sourceUnixMs": 1796488936022
+  },
+  {
+    "receivedMs": 3250.0344,
+    "roiReadUs": 520,
+    "sourceFrame": 1011,
+    "sourceUnixMs": 1796488936043
+  },
+  {
+    "receivedMs": 3266.8667,
+    "roiReadUs": 1001,
+    "sourceFrame": 1013,
+    "sourceUnixMs": 1796488936056
+  },
+  {
+    "receivedMs": 3283.8029,
+    "roiReadUs": 540,
+    "sourceFrame": 1015,
+    "sourceUnixMs": 1796488936070
+  },
+  {
+    "receivedMs": 3299.9648,
+    "roiReadUs": 536,
+    "sourceFrame": 1018,
+    "sourceUnixMs": 1796488936090
+  },
+  {
+    "receivedMs": 3316.9386,
+    "roiReadUs": 801,
+    "sourceFrame": 1020,
+    "sourceUnixMs": 1796488936105
+  },
+  {
+    "receivedMs": 3333.0057,
+    "roiReadUs": 580,
+    "sourceFrame": 1023,
+    "sourceUnixMs": 1796488936126
+  },
+  {
+    "receivedMs": 3350.5923000000003,
+    "roiReadUs": 545,
+    "sourceFrame": 1025,
+    "sourceUnixMs": 1796488936139
+  },
+  {
+    "receivedMs": 3367.3483,
+    "roiReadUs": 628,
+    "sourceFrame": 1027,
+    "sourceUnixMs": 1796488936153
+  },
+  {
+    "receivedMs": 3384.4773,
+    "roiReadUs": 1093,
+    "sourceFrame": 1030,
+    "sourceUnixMs": 1796488936175
+  },
+  {
+    "receivedMs": 3400.9016,
+    "roiReadUs": 1365,
+    "sourceFrame": 1032,
+    "sourceUnixMs": 1796488936189
+  },
+  {
+    "receivedMs": 3416.7742,
+    "roiReadUs": 575,
+    "sourceFrame": 1035,
+    "sourceUnixMs": 1796488936209
+  },
+  {
+    "receivedMs": 3435.5346,
+    "roiReadUs": 770,
+    "sourceFrame": 1037,
+    "sourceUnixMs": 1796488936224
+  },
+  {
+    "receivedMs": 3450.4621,
+    "roiReadUs": 864,
+    "sourceFrame": 1039,
+    "sourceUnixMs": 1796488936238
+  },
+  {
+    "receivedMs": 3466.0749,
+    "roiReadUs": 600,
+    "sourceFrame": 1042,
+    "sourceUnixMs": 1796488936258
+  },
+  {
+    "receivedMs": 3484.2351,
+    "roiReadUs": 1087,
+    "sourceFrame": 1044,
+    "sourceUnixMs": 1796488936272
+  },
+  {
+    "receivedMs": 3499.9539,
+    "roiReadUs": 552,
+    "sourceFrame": 1047,
+    "sourceUnixMs": 1796488936292
+  },
+  {
+    "receivedMs": 3517.0892999999996,
+    "roiReadUs": 802,
+    "sourceFrame": 1049,
+    "sourceUnixMs": 1796488936306
+  },
+  {
+    "receivedMs": 3532.8319,
+    "roiReadUs": 523,
+    "sourceFrame": 1051,
+    "sourceUnixMs": 1796488936320
+  },
+  {
+    "receivedMs": 3550.3030999999996,
+    "roiReadUs": 761,
+    "sourceFrame": 1054,
+    "sourceUnixMs": 1796488936341
+  },
+  {
+    "receivedMs": 3567.0384,
+    "roiReadUs": 760,
+    "sourceFrame": 1056,
+    "sourceUnixMs": 1796488936355
+  },
+  {
+    "receivedMs": 3583.4983,
+    "roiReadUs": 553,
+    "sourceFrame": 1059,
+    "sourceUnixMs": 1796488936376
+  },
+  {
+    "receivedMs": 3599.5806,
+    "roiReadUs": 814,
+    "sourceFrame": 1061,
+    "sourceUnixMs": 1796488936390
+  },
+  {
+    "receivedMs": 3618.0226,
+    "roiReadUs": 589,
+    "sourceFrame": 1063,
+    "sourceUnixMs": 1796488936403
+  },
+  {
+    "receivedMs": 3635.4671,
+    "roiReadUs": 795,
+    "sourceFrame": 1066,
+    "sourceUnixMs": 1796488936424
+  },
+  {
+    "receivedMs": 3650.6910000000003,
+    "roiReadUs": 572,
+    "sourceFrame": 1068,
+    "sourceUnixMs": 1796488936439
+  },
+  {
+    "receivedMs": 3666.9013,
+    "roiReadUs": 568,
+    "sourceFrame": 1071,
+    "sourceUnixMs": 1796488936459
+  },
+  {
+    "receivedMs": 3683.4628000000002,
+    "roiReadUs": 816,
+    "sourceFrame": 1073,
+    "sourceUnixMs": 1796488936473
+  },
+  {
+    "receivedMs": 3700.1149,
+    "roiReadUs": 555,
+    "sourceFrame": 1076,
+    "sourceUnixMs": 1796488936493
+  },
+  {
+    "receivedMs": 3717.0544,
+    "roiReadUs": 783,
+    "sourceFrame": 1078,
+    "sourceUnixMs": 1796488936507
+  },
+  {
+    "receivedMs": 3734.6638,
+    "roiReadUs": 652,
+    "sourceFrame": 1080,
+    "sourceUnixMs": 1796488936521
+  },
+  {
+    "receivedMs": 3749.7446999999997,
+    "roiReadUs": 570,
+    "sourceFrame": 1083,
+    "sourceUnixMs": 1796488936542
+  },
+  {
+    "receivedMs": 3767.2769000000003,
+    "roiReadUs": 803,
+    "sourceFrame": 1085,
+    "sourceUnixMs": 1796488936556
+  },
+  {
+    "receivedMs": 3783.9625,
+    "roiReadUs": 596,
+    "sourceFrame": 1087,
+    "sourceUnixMs": 1796488936570
+  },
+  {
+    "receivedMs": 3799.9713,
+    "roiReadUs": 877,
+    "sourceFrame": 1090,
+    "sourceUnixMs": 1796488936591
+  },
+  {
+    "receivedMs": 3816.8952000000004,
+    "roiReadUs": 528,
+    "sourceFrame": 1092,
+    "sourceUnixMs": 1796488936605
+  },
+  {
+    "receivedMs": 3834.0245,
+    "roiReadUs": 593,
+    "sourceFrame": 1095,
+    "sourceUnixMs": 1796488936626
+  },
+  {
+    "receivedMs": 3850.6874,
+    "roiReadUs": 601,
+    "sourceFrame": 1097,
+    "sourceUnixMs": 1796488936639
+  },
+  {
+    "receivedMs": 3868.138,
+    "roiReadUs": 578,
+    "sourceFrame": 1099,
+    "sourceUnixMs": 1796488936655
+  },
+  {
+    "receivedMs": 3883.9475,
+    "roiReadUs": 733,
+    "sourceFrame": 1102,
+    "sourceUnixMs": 1796488936675
+  },
+  {
+    "receivedMs": 3905.2188,
+    "roiReadUs": 1346,
+    "sourceFrame": 1104,
+    "sourceUnixMs": 1796488936688
+  },
+  {
+    "receivedMs": 3918.2373,
+    "roiReadUs": 681,
+    "sourceFrame": 1106,
+    "sourceUnixMs": 1796488936702
+  },
+  {
+    "receivedMs": 3935.1955,
+    "roiReadUs": 949,
+    "sourceFrame": 1109,
+    "sourceUnixMs": 1796488936723
+  },
+  {
+    "receivedMs": 3951.1715999999997,
+    "roiReadUs": 613,
+    "sourceFrame": 1111,
+    "sourceUnixMs": 1796488936738
+  },
+  {
+    "receivedMs": 3967.7229,
+    "roiReadUs": 656,
+    "sourceFrame": 1114,
+    "sourceUnixMs": 1796488936758
+  },
+  {
+    "receivedMs": 3984.0627,
+    "roiReadUs": 857,
+    "sourceFrame": 1116,
+    "sourceUnixMs": 1796488936772
+  },
+  {
+    "receivedMs": 4000.7393999999995,
+    "roiReadUs": 587,
+    "sourceFrame": 1118,
+    "sourceUnixMs": 1796488936785
+  },
+  {
+    "receivedMs": 4017.1349000000005,
+    "roiReadUs": 707,
+    "sourceFrame": 1121,
+    "sourceUnixMs": 1796488936806
+  },
+  {
+    "receivedMs": 4033.3467,
+    "roiReadUs": 701,
+    "sourceFrame": 1123,
+    "sourceUnixMs": 1796488936820
+  },
+  {
+    "receivedMs": 4049.8334,
+    "roiReadUs": 563,
+    "sourceFrame": 1126,
+    "sourceUnixMs": 1796488936841
+  },
+  {
+    "receivedMs": 4068.0364999999997,
+    "roiReadUs": 914,
+    "sourceFrame": 1128,
+    "sourceUnixMs": 1796488936855
+  },
+  {
+    "receivedMs": 4085.9626000000003,
+    "roiReadUs": 1097,
+    "sourceFrame": 1130,
+    "sourceUnixMs": 1796488936869
+  },
+  {
+    "receivedMs": 4100.884,
+    "roiReadUs": 835,
+    "sourceFrame": 1133,
+    "sourceUnixMs": 1796488936890
+  },
+  {
+    "receivedMs": 4116.4367,
+    "roiReadUs": 674,
+    "sourceFrame": 1135,
+    "sourceUnixMs": 1796488936904
+  },
+  {
+    "receivedMs": 4134.299,
+    "roiReadUs": 787,
+    "sourceFrame": 1138,
+    "sourceUnixMs": 1796488936925
+  },
+  {
+    "receivedMs": 4150.2568,
+    "roiReadUs": 419,
+    "sourceFrame": 1140,
+    "sourceUnixMs": 1796488936938
+  },
+  {
+    "receivedMs": 4170.2937,
+    "roiReadUs": 595,
+    "sourceFrame": 1143,
+    "sourceUnixMs": 1796488936959
+  },
+  {
+    "receivedMs": 4183.3786,
+    "roiReadUs": 739,
+    "sourceFrame": 1145,
+    "sourceUnixMs": 1796488936973
+  },
+  {
+    "receivedMs": 4201.8574,
+    "roiReadUs": 567,
+    "sourceFrame": 1147,
+    "sourceUnixMs": 1796488936987
+  },
+  {
+    "receivedMs": 4217.6953,
+    "roiReadUs": 1115,
+    "sourceFrame": 1150,
+    "sourceUnixMs": 1796488937008
+  },
+  {
+    "receivedMs": 4234.6786999999995,
+    "roiReadUs": 571,
+    "sourceFrame": 1152,
+    "sourceUnixMs": 1796488937022
+  },
+  {
+    "receivedMs": 4252.7761,
+    "roiReadUs": 1206,
+    "sourceFrame": 1155,
+    "sourceUnixMs": 1796488937043
+  },
+  {
+    "receivedMs": 4267.724099999999,
+    "roiReadUs": 827,
+    "sourceFrame": 1157,
+    "sourceUnixMs": 1796488937057
+  },
+  {
+    "receivedMs": 4283.1428000000005,
+    "roiReadUs": 705,
+    "sourceFrame": 1160,
+    "sourceUnixMs": 1796488937077
+  },
+  {
+    "receivedMs": 4301.8434,
+    "roiReadUs": 845,
+    "sourceFrame": 1162,
+    "sourceUnixMs": 1796488937091
+  },
+  {
+    "receivedMs": 4323.3858,
+    "roiReadUs": 910,
+    "sourceFrame": 1164,
+    "sourceUnixMs": 1796488937105
+  },
+  {
+    "receivedMs": 4333.429899999999,
+    "roiReadUs": 555,
+    "sourceFrame": 1167,
+    "sourceUnixMs": 1796488937126
+  },
+  {
+    "receivedMs": 4350.936199999999,
+    "roiReadUs": 797,
+    "sourceFrame": 1169,
+    "sourceUnixMs": 1796488937140
+  },
+  {
+    "receivedMs": 4367.8222,
+    "roiReadUs": 575,
+    "sourceFrame": 1171,
+    "sourceUnixMs": 1796488937155
+  },
+  {
+    "receivedMs": 4383.8735,
+    "roiReadUs": 509,
+    "sourceFrame": 1174,
+    "sourceUnixMs": 1796488937175
+  },
+  {
+    "receivedMs": 4400.5904,
+    "roiReadUs": 623,
+    "sourceFrame": 1176,
+    "sourceUnixMs": 1796488937189
+  },
+  {
+    "receivedMs": 4416.4747,
+    "roiReadUs": 579,
+    "sourceFrame": 1179,
+    "sourceUnixMs": 1796488937209
+  },
+  {
+    "receivedMs": 4434.019499999999,
+    "roiReadUs": 752,
+    "sourceFrame": 1181,
+    "sourceUnixMs": 1796488937223
+  },
+  {
+    "receivedMs": 4450.3862,
+    "roiReadUs": 613,
+    "sourceFrame": 1183,
+    "sourceUnixMs": 1796488937237
+  },
+  {
+    "receivedMs": 4467.327499999999,
+    "roiReadUs": 622,
+    "sourceFrame": 1186,
+    "sourceUnixMs": 1796488937258
+  },
+  {
+    "receivedMs": 4484.2392,
+    "roiReadUs": 777,
+    "sourceFrame": 1188,
+    "sourceUnixMs": 1796488937272
+  },
+  {
+    "receivedMs": 4499.9335,
+    "roiReadUs": 577,
+    "sourceFrame": 1191,
+    "sourceUnixMs": 1796488937293
+  },
+  {
+    "receivedMs": 4517.1677,
+    "roiReadUs": 832,
+    "sourceFrame": 1193,
+    "sourceUnixMs": 1796488937306
+  },
+  {
+    "receivedMs": 4533.2036,
+    "roiReadUs": 556,
+    "sourceFrame": 1195,
+    "sourceUnixMs": 1796488937320
+  },
+  {
+    "receivedMs": 4549.907,
+    "roiReadUs": 579,
+    "sourceFrame": 1198,
+    "sourceUnixMs": 1796488937341
+  },
+  {
+    "receivedMs": 4567.5383,
+    "roiReadUs": 915,
+    "sourceFrame": 1200,
+    "sourceUnixMs": 1796488937355
+  },
+  {
+    "receivedMs": 4583.9684,
+    "roiReadUs": 543,
+    "sourceFrame": 1203,
+    "sourceUnixMs": 1796488937376
+  },
+  {
+    "receivedMs": 4600.2472,
+    "roiReadUs": 793,
+    "sourceFrame": 1205,
+    "sourceUnixMs": 1796488937390
+  },
+  {
+    "receivedMs": 4616.8247,
+    "roiReadUs": 566,
+    "sourceFrame": 1207,
+    "sourceUnixMs": 1796488937404
+  },
+  {
+    "receivedMs": 4633.6605,
+    "roiReadUs": 685,
+    "sourceFrame": 1210,
+    "sourceUnixMs": 1796488937425
+  },
+  {
+    "receivedMs": 4650.954900000001,
+    "roiReadUs": 693,
+    "sourceFrame": 1212,
+    "sourceUnixMs": 1796488937438
+  },
+  {
+    "receivedMs": 4667.655299999999,
+    "roiReadUs": 545,
+    "sourceFrame": 1215,
+    "sourceUnixMs": 1796488937458
+  },
+  {
+    "receivedMs": 4683.0153,
+    "roiReadUs": 824,
+    "sourceFrame": 1217,
+    "sourceUnixMs": 1796488937473
+  },
+  {
+    "receivedMs": 4698.9968,
+    "roiReadUs": 513,
+    "sourceFrame": 1220,
+    "sourceUnixMs": 1796488937494
+  },
+  {
+    "receivedMs": 4716.0939,
+    "roiReadUs": 517,
+    "sourceFrame": 1222,
+    "sourceUnixMs": 1796488937507
+  },
+  {
+    "receivedMs": 4733.1853,
+    "roiReadUs": 847,
+    "sourceFrame": 1224,
+    "sourceUnixMs": 1796488937522
+  },
+  {
+    "receivedMs": 4749.8687,
+    "roiReadUs": 612,
+    "sourceFrame": 1227,
+    "sourceUnixMs": 1796488937543
+  },
+  {
+    "receivedMs": 4766.6336,
+    "roiReadUs": 756,
+    "sourceFrame": 1229,
+    "sourceUnixMs": 1796488937556
+  },
+  {
+    "receivedMs": 4783.1046,
+    "roiReadUs": 857,
+    "sourceFrame": 1232,
+    "sourceUnixMs": 1796488937577
+  },
+  {
+    "receivedMs": 4800.6098999999995,
+    "roiReadUs": 780,
+    "sourceFrame": 1234,
+    "sourceUnixMs": 1796488937591
+  },
+  {
+    "receivedMs": 4816.5738,
+    "roiReadUs": 605,
+    "sourceFrame": 1236,
+    "sourceUnixMs": 1796488937605
+  },
+  {
+    "receivedMs": 4832.962799999999,
+    "roiReadUs": 562,
+    "sourceFrame": 1238,
+    "sourceUnixMs": 1796488937618
+  },
+  {
+    "receivedMs": 4850.1889,
+    "roiReadUs": 1235,
+    "sourceFrame": 1241,
+    "sourceUnixMs": 1796488937639
+  },
+  {
+    "receivedMs": 4866.3577,
+    "roiReadUs": 582,
+    "sourceFrame": 1244,
+    "sourceUnixMs": 1796488937660
+  },
+  {
+    "receivedMs": 4883.7924,
+    "roiReadUs": 1142,
+    "sourceFrame": 1246,
+    "sourceUnixMs": 1796488937674
+  },
+  {
+    "receivedMs": 4899.9163,
+    "roiReadUs": 591,
+    "sourceFrame": 1248,
+    "sourceUnixMs": 1796488937689
+  },
+  {
+    "receivedMs": 4916.655900000001,
+    "roiReadUs": 624,
+    "sourceFrame": 1251,
+    "sourceUnixMs": 1796488937709
+  },
+  {
+    "receivedMs": 4935.1759,
+    "roiReadUs": 592,
+    "sourceFrame": 1253,
+    "sourceUnixMs": 1796488937723
+  },
+  {
+    "receivedMs": 4949.773,
+    "roiReadUs": 599,
+    "sourceFrame": 1256,
+    "sourceUnixMs": 1796488937743
+  },
+  {
+    "receivedMs": 4967.7897,
+    "roiReadUs": 1201,
+    "sourceFrame": 1258,
+    "sourceUnixMs": 1796488937757
+  },
+  {
+    "receivedMs": 4984.0652,
+    "roiReadUs": 575,
+    "sourceFrame": 1260,
+    "sourceUnixMs": 1796488937771
+  },
+  {
+    "receivedMs": 5000.157,
+    "roiReadUs": 630,
+    "sourceFrame": 1263,
+    "sourceUnixMs": 1796488937792
+  }
+]

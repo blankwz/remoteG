@@ -19,6 +19,8 @@ pub(super) struct GpuClock {
     sync_interval: u32,
     stats: bool,
     submissions: std::cell::Cell<u64>,
+    verification: Option<ID3D11Texture2D>,
+    allow_tearing: bool,
 }
 impl GpuClock {
     pub(super) unsafe fn new(
@@ -26,8 +28,7 @@ impl GpuClock {
         width: i32,
         height: i32,
         bgra: &[u8],
-        sync_interval: u32,
-        stats: bool,
+        options: super::TestwinOptions,
     ) -> Result<Self> {
         ensure!(
             bgra.len() == width as usize * height as usize * 4,
@@ -51,6 +52,19 @@ impl GpuClock {
         let dxgi: IDXGIDevice = device.cast()?;
         let adapter = dxgi.GetAdapter()?;
         let factory: IDXGIFactory2 = adapter.GetParent()?;
+        if options.allow_tearing {
+            let factory5: IDXGIFactory5 = factory.cast().context("GPU源不支持DXGI tearing接口")?;
+            let mut supported = windows::core::BOOL(0);
+            factory5.CheckFeatureSupport(
+                DXGI_FEATURE_PRESENT_ALLOW_TEARING,
+                (&mut supported as *mut windows::core::BOOL).cast(),
+                std::mem::size_of_val(&supported) as u32,
+            )?;
+            ensure!(
+                supported.as_bool(),
+                "当前适配器不支持allow-tearing，未静默忽略请求"
+            );
+        }
         let swap = factory.CreateSwapChainForHwnd(
             &device,
             hwnd,
@@ -67,6 +81,11 @@ impl GpuClock {
                 Scaling: DXGI_SCALING_STRETCH,
                 SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
                 AlphaMode: DXGI_ALPHA_MODE_IGNORE,
+                Flags: if options.allow_tearing {
+                    DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING.0 as u32
+                } else {
+                    0
+                },
                 ..Default::default()
             },
             None,
@@ -79,6 +98,7 @@ impl GpuClock {
             "RD_SOURCE_GPU_CONFIG={}",
             serde_json::json!({
             "adapter":String::from_utf16_lossy(&adapter_desc.Description).trim_end_matches('\0'),
+            "allowTearing":options.allow_tearing,
             "outputRect":output.map(|d|[d.DesktopCoordinates.left,d.DesktopCoordinates.top,d.DesktopCoordinates.right,d.DesktopCoordinates.bottom]),
             "outputName":output.map(|d|String::from_utf16_lossy(&d.DeviceName).trim_end_matches('\0').to_owned())})
         );
@@ -108,6 +128,27 @@ impl GpuClock {
             }),
             Some(&mut background),
         )?;
+        let mut verification = None;
+        if options.verify_gpu_source {
+            device.CreateTexture2D(
+                &D3D11_TEXTURE2D_DESC {
+                    Width: 160,
+                    Height: 64,
+                    MipLevels: 1,
+                    ArraySize: 1,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    Usage: D3D11_USAGE_STAGING,
+                    CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                    ..Default::default()
+                },
+                None,
+                Some(&mut verification),
+            )?;
+        }
         Ok(Self {
             context,
             swap,
@@ -116,9 +157,11 @@ impl GpuClock {
             background: background.context("GPU源背景为空")?,
             width,
             height,
-            sync_interval,
-            stats,
+            sync_interval: options.present_sync_interval,
+            stats: options.present_stats,
             submissions: std::cell::Cell::new(0),
+            verification,
+            allow_tearing: options.allow_tearing,
         })
     }
     pub(super) fn matches(&self, width: i32, height: i32) -> bool {
@@ -155,7 +198,12 @@ impl GpuClock {
     }
     pub(super) unsafe fn present(&self) -> Result<()> {
         // DXGI may discard queued frames. Caller must count actual captured codes.
-        let status = self.swap.Present(self.sync_interval, DXGI_PRESENT(0));
+        let flags = if self.allow_tearing {
+            DXGI_PRESENT_ALLOW_TEARING
+        } else {
+            DXGI_PRESENT(0)
+        };
+        let status = self.swap.Present(self.sync_interval, flags);
         ensure!(
             status == windows::core::HRESULT(0),
             "GPU源Present返回{status:?}（遮挡也不当成功）"
@@ -171,13 +219,105 @@ impl GpuClock {
             println!(
                 "RD_SOURCE_PRESENT_STATS={}",
                 serde_json::json!({"sourceUnixMs":unix_ms,"submissions":count,
-                "syncInterval":self.sync_interval,"scope":"DXGI statistics are diagnostic and can be unreliable on multiple monitors; not physical scan-out proof",
+                "syncInterval":self.sync_interval,"allowTearing":self.allow_tearing,"scope":"DXGI statistics are diagnostic and can be unreliable on multiple monitors; not physical scan-out proof",
                 "error":result.as_ref().err().map(|e|e.to_string()),
                 "statistics":result.ok().map(|_|serde_json::json!({"presentCount":statistics.PresentCount,
                     "presentRefreshCount":statistics.PresentRefreshCount,"syncRefreshCount":statistics.SyncRefreshCount,
                     "syncQpcTime":statistics.SyncQPCTime}))})
             );
         }
+        Ok(())
+    }
+
+    /// Explicit diagnostic readback of our own back buffer BEFORE Present.
+    /// This adds synchronization overhead and is never enabled by default.
+    pub(super) unsafe fn verify_source(
+        &self,
+        expected: &[u8; 12],
+        unix_ms: u64,
+        frame: u16,
+    ) -> Result<()> {
+        let Some(staging) = &self.verification else {
+            return Ok(());
+        };
+        let started = std::time::Instant::now();
+        ensure!(self.width >= 184 && self.height >= 92, "GPU源验证尺寸不足");
+        let y = self.height as u32 - 76;
+        self.context.CopySubresourceRegion(
+            staging,
+            0,
+            0,
+            0,
+            0,
+            &self.target,
+            0,
+            Some(&D3D11_BOX {
+                left: 16,
+                top: y,
+                front: 0,
+                right: 176,
+                bottom: y + 60,
+                back: 1,
+            }),
+        );
+        for (index, (x, y)) in [
+            (8, 8),
+            (self.width as u32 - 8, 8),
+            (8, self.height as u32 - 8),
+            (self.width as u32 - 8, self.height as u32 - 8),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.context.CopySubresourceRegion(
+                staging,
+                0,
+                0,
+                60 + index as u32,
+                0,
+                &self.target,
+                0,
+                Some(&D3D11_BOX {
+                    left: x,
+                    top: y,
+                    front: 0,
+                    right: x + 1,
+                    bottom: y + 1,
+                    back: 1,
+                }),
+            );
+        }
+        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        self.context
+            .Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+        let mut observed = [0u8; 12];
+        for bit in 0..96 {
+            let offset = (bit / 16 * 10 + 5) * mapped.RowPitch as usize + (bit % 16 * 10 + 5) * 4;
+            let pixel = std::slice::from_raw_parts((mapped.pData as *const u8).add(offset), 3);
+            if pixel.iter().all(|c| *c >= 180) {
+                observed[bit / 8] |= 1 << (7 - bit % 8);
+            }
+        }
+        let corners: [[u8; 3]; 4] = std::array::from_fn(|index| {
+            let p = (mapped.pData as *const u8).add((60 + index) * mapped.RowPitch as usize);
+            [*p.add(2), *p.add(1), *p]
+        });
+        self.context.Unmap(staging, 0);
+        let marker_matches = observed == *expected;
+        let corners_valid = corners
+            .iter()
+            .all(|p| p[0] >= 180 && p[1] <= 80 && p[2] >= 180);
+        println!(
+            "RD_SOURCE_GPU_VERIFY={}",
+            serde_json::json!({"sourceUnixMs":unix_ms,
+            "sourceFrame":frame,"markerMatches":marker_matches,"cornerRgb":corners,
+            "cornersValid":corners_valid,"readbackUs":started.elapsed().as_micros(),
+            "scope":"owned back buffer before Present; synchronizing diagnostic, not display or capture proof"})
+        );
+        ensure!(
+            marker_matches && corners_valid,
+            "GPU源在Present前像素自检失败"
+        );
         Ok(())
     }
 }

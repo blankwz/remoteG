@@ -1,0 +1,43 @@
+{
+  "captureMode": "duplication",
+  "closeError": null,
+  "driverStateRestored": true,
+  "integrityPassed": false,
+  "measurement": null,
+  "observedModeHz": 144,
+  "operationError": "租约测试初始角点无效",
+  "outputTiming": {
+    "device": "\\\\.\\DISPLAY25",
+    "intervalMedianUs": 7000.6,
+    "intervalP95Us": 7357.9,
+    "intervals": 119,
+    "scope": "API wait-return timing only; no presented/captured/decoded frame count",
+    "spanSeconds": 0.8271477,
+    "waitCalls": 120,
+    "waitReturnRateHz": 143.86789687017205
+  },
+  "outputTimingError": null,
+  "ratePassed": false,
+  "rateThresholdFraction": 0.95,
+  "requestedModeHz": 144,
+  "scope": "GPU source and real capture CRC only; no encode/network/controller/physical scan-out",
+  "sourcePresentation": {
+    "allowTearing": true,
+    "gpuVerificationEnabled": true,
+    "statisticsEnabled": true,
+    "syncInterval": 0
+  },
+  "sourceVerification": {
+    "checkedFrames": 298,
+    "checksWithoutPaint": 0,
+    "enabled": true,
+    "invalidChecks": 0,
+    "paintSubmissions": 298,
+    "passed": true,
+    "readbackP95Us": 670,
+    "scope": "all logged source paints have matching pre-Present checks; trailing checks may be in flight at owned child teardown; not capture/display proof",
+    "unmatchedPaints": 0
+  },
+  "sourceVerificationError": null,
+  "topologyRestored": true
+}

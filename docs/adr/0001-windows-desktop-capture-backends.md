@@ -26,4 +26,6 @@ WGC保留为现有窗口/整屏路径。新增基于微软DXGI Desktop Duplicati
 
 初次实测：DD在144Hz模式上约59.3个独立有效码/秒；WGC同类对照约60.0。DD的四纹理占用、缓存克隆背压、释放恢复及保留纹理内容不变已有实机通过证据；另有像素失败轮次全部保留。这些结果不足以选择DD作为默认，也不能把瓶颈单独归于WGC。详见 [2026-12-06对照报告](../../09_test/2026-12-06-DesktopDuplication对照验证.md)。
 
+后续定位补齐Present前源像素抽样及独立输出等待时序：源自检8611次通过，DD60Hz正向门禁通过，144Hz及tearing对照仍未达到目标；有源抽样正确而捕获错误的轮次。输出等待时序不等于视频帧率，仍不足以切换默认后端。见 [源端自检报告](../../09_test/2026-12-06-源端像素自检与输出时序.md)。
+
 依据：[Desktop Duplication](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api)、[AcquireNextFrame](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgioutputduplication-acquirenextframe)、[ReleaseFrame](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgioutputduplication-releaseframe)。未记录外部人员审批或未发生的评审。

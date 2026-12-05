@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: only observed visible, non-minimized, focused native windows qualify
+ok 1 - only observed visible, non-minimized, focused native windows qualify
+  ---
+  duration_ms: 1.0883
+  type: 'test'
+  ...
+# Subtest: source configuration alone is not activation readiness
+ok 2 - source configuration alone is not activation readiness
+  ---
+  duration_ms: 0.995
+  type: 'test'
+  ...
+# Subtest: experimental direct IPC is opt-in, bounded and unambiguous
+ok 3 - experimental direct IPC is opt-in, bounded and unambiguous
+  ---
+  duration_ms: 0.443
+  type: 'test'
+  ...
+# Subtest: optical ROI is explicit and does not silently replace the main-canvas baseline
+ok 4 - optical ROI is explicit and does not silently replace the main-canvas baseline
+  ---
+  duration_ms: 1.0255
+  type: 'test'
+  ...
+# Subtest: legacy defaults remain explicit; cached 4K/144 is only a request
+ok 5 - legacy defaults remain explicit; cached 4K/144 is only a request
+  ---
+  duration_ms: 1.7165
+  type: 'test'
+  ...
+# Subtest: all four decoded corners must contain distinct extent sentinels
+ok 6 - all four decoded corners must contain distinct extent sentinels
+  ---
+  duration_ms: 1.0543
+  type: 'test'
+  ...
+# Subtest: rejects impossible cadence, missing/duplicate options and dimensions that cannot contain the marker
+ok 7 - rejects impossible cadence, missing/duplicate options and dimensions that cannot contain the marker
+  ---
+  duration_ms: 0.3664
+  type: 'test'
+  ...
+# Subtest: reordered records match timestamp and frame, including wrapped frame numbers
+ok 8 - reordered records match timestamp and frame, including wrapped frame numbers
+  ---
+  duration_ms: 2.0164
+  type: 'test'
+  ...
+# Subtest: whole-window submission has its own API name; legacy BitBlt traces still normalize
+ok 9 - whole-window submission has its own API name; legacy BitBlt traces still normalize
+  ---
+  duration_ms: 1.4708
+  type: 'test'
+  ...
+# Subtest: same frame at a different timestamp cannot supply missing paint evidence
+ok 10 - same frame at a different timestamp cannot supply missing paint evidence
+  ---
+  duration_ms: 0.2616
+  type: 'test'
+  ...
+# Subtest: DXGI submission keeps CPU timing boundaries and rejects unknown APIs
+ok 11 - DXGI submission keeps CPU timing boundaries and rejects unknown APIs
+  ---
+  duration_ms: 0.3665
+  type: 'test'
+  ...
+# Subtest: ambiguous records, malformed intervals and dropped or unparsed input fail completeness
+ok 12 - ambiguous records, malformed intervals and dropped or unparsed input fail completeness
+  ---
+  duration_ms: 0.4479
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 230.5667

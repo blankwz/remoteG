@@ -1,0 +1,34 @@
+{
+  "legacy": {
+    "pathFlags": 1,
+    "pathRefreshHz": {
+      "denominator": 1,
+      "numerator": 144
+    },
+    "queryFlags": 2,
+    "targetAvailable": true,
+    "targetSignal": {
+      "activeSize": [
+        3840,
+        2160
+      ],
+      "hSyncHz": {
+        "denominator": 1,
+        "numerator": 311040
+      },
+      "pixelRate": 1194393600,
+      "totalSize": [
+        3840,
+        2160
+      ],
+      "vSyncHz": {
+        "denominator": 1,
+        "numerator": 144
+      }
+    }
+  },
+  "scope": "OS-reported path/target timing, not measured video or scan-out",
+  "virtualRefreshAware": {
+    "error": "参数错误。 (0x80070057)"
+  }
+}
