@@ -1,0 +1,7 @@
+confirm_connection=false
+[virtual_display]
+enabled=true
+profile='desktop'
+desktop_width=3840
+desktop_height=2160
+refresh_rate_hz=144

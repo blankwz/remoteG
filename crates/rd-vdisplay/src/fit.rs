@@ -38,8 +38,8 @@ pub const RATIO_MAX: f64 = 2.0;
 pub const UU_INSET: f64 = 91.0;
 /// 不知道逻辑宽度时（安卓/手填）按这个估，安卓常见 360–412dp。
 pub const ASSUMED_POINTS: f64 = 400.0;
-/// 虚拟显示器刷新率（档位共用）。
-pub const REFRESH_RATE: u32 = 60;
+/// 默认刷新率；显式配置仍可选择60Hz等低刷新档。
+pub const REFRESH_RATE: u32 = 144;
 
 /// 用户手机的一块屏：物理像素宽高 + 逻辑宽度（点）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +86,8 @@ pub struct ScreenFit {
     pub base_width: u32,
     /// 全部档位宽度（基准档起，每 10 点一档，到 1080）。
     pub widths: Vec<u32>,
+    /// Requested OS mode rate, never an observed capture/display FPS.
+    pub refresh_rate_hz: u32,
 }
 
 impl ScreenFit {
@@ -123,7 +125,44 @@ impl ScreenFit {
             ratio,
             base_width,
             widths,
+            refresh_rate_hz: REFRESH_RATE,
         }
+    }
+
+    /// A single desktop mode independent of the phone's portrait tier limits.
+    pub fn fixed_size(width: u32, height: u32) -> Result<Self, crate::Error> {
+        let fit = Self {
+            ratio: f64::from(height) / f64::from(width),
+            base_width: width,
+            widths: vec![width],
+            refresh_rate_hz: REFRESH_RATE,
+        };
+        fit.validate()?;
+        Ok(fit)
+    }
+
+    pub fn with_refresh_rate(mut self, hz: u32) -> Result<Self, crate::Error> {
+        self.refresh_rate_hz = hz;
+        self.validate()?;
+        Ok(self)
+    }
+
+    pub fn validate(&self) -> Result<(), crate::Error> {
+        if !(20..=360).contains(&self.refresh_rate_hz)
+            || !self.ratio.is_finite()
+            || self.ratio <= 0.0
+            || !self.contains(self.base_width)
+            || self.widths.windows(2).any(|w| w[0] >= w[1])
+            || self
+                .widths
+                .iter()
+                .any(|w| !(64..=16384).contains(w) || !(64..=16384).contains(&self.size(*w).1))
+        {
+            return Err(crate::Error::InvalidOptions(
+                "模式需要64～16384像素、递增档位和20～360Hz".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// 某一档的逻辑尺寸（点）：`(宽, 高)`，高按比例四舍五入。
@@ -176,7 +215,7 @@ impl ScreenFit {
                     ww <= aw + TOLERANCE && wh <= ah + TOLERANCE
                 })
             })
-            .unwrap_or(MAX_WIDTH)
+            .unwrap_or_else(|| *self.widths.last().unwrap_or(&self.base_width))
     }
 
     /// 窗口该用哪一档。
@@ -203,7 +242,7 @@ impl ScreenFit {
             .iter()
             .copied()
             .find(|w| f64::from(*w) >= needed.ceil())
-            .unwrap_or(MAX_WIDTH)
+            .unwrap_or_else(|| *self.widths.last().unwrap_or(&self.base_width))
     }
 
     /// 屏上的点比设计宽度小了几倍（面板与手势阈值按它放大）。

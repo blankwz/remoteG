@@ -1,0 +1,66 @@
+{
+  "passed": true,
+  "phases": [
+    {
+      "mode": {
+        "closeError": null,
+        "observed": {
+          "deviceName": "\\\\.\\DISPLAY25",
+          "height": 2160,
+          "position": [
+            1920,
+            0
+          ],
+          "refreshRateHz": 144,
+          "width": 3840
+        },
+        "ownerName": "rd-qa-hz-25824-1796455315411117-0",
+        "requestedHz": 144
+      },
+      "otherRegistrationsUnchanged": true,
+      "topologyRestored": true,
+      "valid": true
+    },
+    {
+      "mode": {
+        "closeError": null,
+        "observed": {
+          "deviceName": "\\\\.\\DISPLAY25",
+          "height": 2160,
+          "position": [
+            1920,
+            0
+          ],
+          "refreshRateHz": 60,
+          "width": 3840
+        },
+        "ownerName": "rd-qa-hz-25824-1796455315411117-1",
+        "requestedHz": 60
+      },
+      "otherRegistrationsUnchanged": true,
+      "topologyRestored": true,
+      "valid": true
+    },
+    {
+      "mode": {
+        "closeError": null,
+        "observed": {
+          "deviceName": "\\\\.\\DISPLAY25",
+          "height": 2160,
+          "position": [
+            1920,
+            0
+          ],
+          "refreshRateHz": 144,
+          "width": 3840
+        },
+        "ownerName": "rd-qa-hz-25824-1796455315411117-2",
+        "requestedHz": 144
+      },
+      "otherRegistrationsUnchanged": true,
+      "topologyRestored": true,
+      "valid": true
+    }
+  ],
+  "scope": "OS-reported modes, NOT frame rate or physical scan-out"
+}

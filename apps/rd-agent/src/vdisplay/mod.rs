@@ -28,7 +28,7 @@ use rd_proto::v0::{Error as ProtoError, SetDisplayWidth, VirtualDisplayState};
 use rd_vdisplay::fit::PhoneSpec;
 use rd_vdisplay::{DisplayInfo, ScreenFit};
 
-use crate::config::VirtualDisplayConfig;
+use crate::config::{VirtualDisplayConfig, VirtualDisplayProfile};
 use crate::session::SessionCtx;
 use orch::{Action, Orchestrator};
 
@@ -70,16 +70,20 @@ fn enabled(cfg: &VirtualDisplayConfig) -> bool {
 }
 
 /// 按配置推出档位(未填手机规格 → 标准机 540×950 基准)。
-fn fit_of(cfg: &VirtualDisplayConfig) -> ScreenFit {
-    if cfg.phone_width == 0 || cfg.phone_height == 0 {
-        return ScreenFit::standard();
-    }
-    let points = (cfg.points > 0).then_some(cfg.points);
-    ScreenFit::for_phone(&PhoneSpec {
-        width: cfg.phone_width,
-        height: cfg.phone_height,
-        points,
-    })
+fn fit_of(cfg: &VirtualDisplayConfig) -> Result<ScreenFit, rd_vdisplay::Error> {
+    let fit = if cfg.profile == VirtualDisplayProfile::Desktop {
+        ScreenFit::fixed_size(cfg.desktop_width, cfg.desktop_height)?
+    } else if cfg.phone_width == 0 || cfg.phone_height == 0 {
+        ScreenFit::standard()
+    } else {
+        let points = (cfg.points > 0).then_some(cfg.points);
+        ScreenFit::for_phone(&PhoneSpec {
+            width: cfg.phone_width,
+            height: cfg.phone_height,
+            points,
+        })
+    };
+    fit.with_refresh_rate(cfg.refresh_rate_hz)
 }
 
 /// 会话开始:引用 +1 并异步确保虚拟屏存在(建屏结果经 `VirtualDisplayState` 通知)。
@@ -120,7 +124,10 @@ pub fn spawn_start(ctx: &Arc<SessionCtx>) {
     let fit = fit_of(&ctx.state.config.virtual_display);
     let ctx = Arc::clone(ctx);
     tokio::spawn(async move {
-        let action = orchestration().ensure_display(fit).await;
+        let action = match fit {
+            Ok(fit) => orchestration().ensure_display(fit).await,
+            Err(error) => Action::Failed(error.to_string()),
+        };
         let result = match action {
             Action::Created { width, height } => {
                 notify(&ctx, Kind::Created, width, height, String::new()).await

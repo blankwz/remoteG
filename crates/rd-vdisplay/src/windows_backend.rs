@@ -22,9 +22,9 @@ use std::time::{Duration, Instant};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Graphics::Gdi::{
-    ChangeDisplaySettingsExW, EnumDisplayDevicesW, EnumDisplaySettingsExW, CDS_TYPE, DEVMODEW,
-    DISPLAY_DEVICEW, DISPLAY_DEVICE_ACTIVE, DISP_CHANGE_SUCCESSFUL, DM_PELSHEIGHT, DM_PELSWIDTH,
-    ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_FLAGS,
+    ChangeDisplaySettingsExW, EnumDisplayDevicesW, EnumDisplaySettingsExW, CDS_TEST, CDS_TYPE,
+    DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ACTIVE, DISP_CHANGE_SUCCESSFUL, DM_DISPLAYFREQUENCY,
+    DM_PELSHEIGHT, DM_PELSWIDTH, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_FLAGS,
 };
 use windows::Win32::System::Pipes::{PeekNamedPipe, WaitNamedPipeW};
 
@@ -196,8 +196,14 @@ impl VDisplayBackend for WindowsBackend {
         enumerate_displays()
     }
 
-    fn switch_mode(&mut self, device_name: &str, width: u32, height: u32) -> Result<(), Error> {
-        switch_display_mode(device_name, width, height)
+    fn switch_mode(
+        &mut self,
+        device_name: &str,
+        width: u32,
+        height: u32,
+        refresh_rate_hz: u32,
+    ) -> Result<(), Error> {
+        switch_display_mode(device_name, width, height, refresh_rate_hz)
     }
 
     fn sleep(&mut self, duration: Duration) {
@@ -251,13 +257,19 @@ fn enumerate_displays() -> Result<Vec<DisplayInfo>, Error> {
             position: (position.x, position.y),
             width: mode.dmPelsWidth,
             height: mode.dmPelsHeight,
+            refresh_rate_hz: (mode.dmDisplayFrequency > 1).then_some(mode.dmDisplayFrequency),
         });
     }
     Ok(out)
 }
 
-/// CCD 换档：只改宽高、保留位置/方向，不落注册表（临时会话态）。
-fn switch_display_mode(device_name: &str, width: u32, height: u32) -> Result<(), Error> {
+/// 临时指定宽高/刷新率，保留位置和方向；先CDS_TEST，不请求持久化。
+fn switch_display_mode(
+    device_name: &str,
+    width: u32,
+    height: u32,
+    refresh_rate_hz: u32,
+) -> Result<(), Error> {
     let wide = to_wide(device_name);
     let mut mode = DEVMODEW {
         dmSize: std::mem::size_of::<DEVMODEW>() as u16,
@@ -280,7 +292,24 @@ fn switch_display_mode(device_name: &str, width: u32, height: u32) -> Result<(),
     }
     mode.dmPelsWidth = width;
     mode.dmPelsHeight = height;
-    mode.dmFields = mode.dmFields | DM_PELSWIDTH | DM_PELSHEIGHT;
+    mode.dmDisplayFrequency = refresh_rate_hz;
+    mode.dmFields = mode.dmFields | DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
+    let test = unsafe {
+        ChangeDisplaySettingsExW(
+            PCWSTR::from_raw(wide.as_ptr()),
+            Some(&mode),
+            None,
+            CDS_TEST,
+            None,
+        )
+    };
+    if test != DISP_CHANGE_SUCCESSFUL {
+        return Err(Error::SwitchFailed {
+            width,
+            height,
+            reason: format!("{refresh_rate_hz}Hz CDS_TEST拒绝: {}", test.0),
+        });
+    }
     let code = unsafe {
         ChangeDisplaySettingsExW(
             PCWSTR::from_raw(wide.as_ptr()),

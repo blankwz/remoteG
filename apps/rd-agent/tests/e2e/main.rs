@@ -562,6 +562,8 @@ async fn t06_menu_child_added() -> Result<()> {
                     extended: false,
                     down,
                     modifiers: 0,
+                    keysym: 0,
+                    lock_state: 0,
                 }))
                 .await?;
             }

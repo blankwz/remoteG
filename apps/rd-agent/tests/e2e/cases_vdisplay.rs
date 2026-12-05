@@ -21,6 +21,97 @@ const WAIT_FRAME: Duration = Duration::from_secs(20);
 /// 断开后等撤屏 + 窗口布局还原。
 const WAIT_RESTORE: Duration = Duration::from_secs(15);
 
+/// Explicit hardware test: real Agent config/auth/session -> OS mode -> disconnect cleanup.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "creates a temporary 4K/144Hz display using the installed driver"]
+async fn desktop_virtual_display_4k144_mode() -> Result<()> {
+    use rd_vdisplay::{VDisplayBackend, WindowsBackend};
+    let _guard = common::serial_lock().await;
+    let mut inspector = WindowsBackend::connect()?;
+    let mut before_state = inspector.driver_state()?;
+    before_state.sort_by_key(|m| m.id);
+    ensure!(
+        !before_state
+            .iter()
+            .any(|m| m.name.as_deref() == Some(rd_vdisplay::MONITOR_NAME)),
+        "An existing rd display is registered; refusing to reclaim another session for this test"
+    );
+    let mut before_topology = inspector.displays()?;
+    before_topology.sort_by(|a, b| a.device_name.cmp(&b.device_name));
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_micros();
+    let cfg = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../target/local-qa/agent-vd4k-{nonce}"));
+    std::fs::create_dir_all(&cfg)?;
+    common::write_pro_license(&cfg)?;
+    std::fs::write(cfg.join("agent.toml"),"confirm_connection=false\n[virtual_display]\nenabled=true\nprofile='desktop'\ndesktop_width=3840\ndesktop_height=2160\nrefresh_rate_hz=144\n")?;
+    let (_agent, addr, _rx) = common::spawn_agent_custom(
+        Path::new(env!("CARGO_BIN_EXE_rd-agent")),
+        &cfg,
+        &[("RD_VDISPLAY", "1"), ("RD_TEST_SILENT_NOTIFY", "1")],
+        &["--no-tray", "--listen", "127.0.0.1:0", "--print-port"],
+    )?;
+    let mut connection = Client::connect_to(addr).await;
+    let operation: Result<rd_vdisplay::DisplayInfo> = match connection.as_mut() {
+        Ok(client) => {
+            async {
+                let message = recv_vdisplay_state(client).await?;
+                ensure!(
+                    message.kind == Kind::Created as i32,
+                    "Expected Created, got {}: {}",
+                    message.kind,
+                    message.message
+                );
+                ensure!(
+                    (message.width, message.height) == (3840, 2160),
+                    "Wrong Agent mode dimensions"
+                );
+                let display =
+                    wait_created_display(&before_topology, (3840, 2160), Duration::from_secs(10))
+                        .await?;
+                ensure!(
+                    display.refresh_rate_hz == Some(144),
+                    "Actual OS mode is {:?}Hz",
+                    display.refresh_rate_hz
+                );
+                Ok(display)
+            }
+            .await
+        }
+        Err(error) => Err(anyhow::anyhow!("Agent connection failed: {error:#}")),
+    };
+    if let Ok(client) = connection {
+        client.close().await;
+    }
+    let deadline = Instant::now() + WAIT_RESTORE;
+    let (state_restored, topology_restored) = loop {
+        let mut state = inspector.driver_state()?;
+        state.sort_by_key(|m| m.id);
+        let mut topology = inspector.displays()?;
+        topology.sort_by(|a, b| a.device_name.cmp(&b.device_name));
+        let result = (state == before_state, topology == before_topology);
+        if result == (true, true) || Instant::now() >= deadline {
+            break result;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    println!(
+        "RD_AGENT_VDISPLAY_PROBE={}",
+        serde_json::json!({
+        "scope":"real Agent authentication/config/session and OS mode; no video FPS or physical scan-out measurement",
+        "operationError":operation.as_ref().err().map(|e|format!("{e:#}")),
+        "observed":operation.as_ref().ok().map(|d|serde_json::json!({"width":d.width,"height":d.height,"refreshRateHz":d.refresh_rate_hz})),
+        "driverStateRestored":state_restored,"topologyRestored":topology_restored})
+    );
+    operation?;
+    ensure!(
+        state_restored && topology_restored,
+        "Agent disconnect did not restore its display state"
+    );
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn t15_virtual_display_lifecycle() -> Result<()> {
     let _guard = common::serial_lock().await;

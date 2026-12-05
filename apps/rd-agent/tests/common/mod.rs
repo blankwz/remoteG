@@ -481,7 +481,10 @@ impl Client {
             if pred(&env) {
                 return Ok(env);
             }
-            println!("[e2e] 丢弃非目标推送: {:?}", env.msg);
+            // Cursor/clipboard notifications may contain unrelated desktop data.
+            // Log only the variant discriminator and request id, never the payload.
+            println!("[e2e] ignored notification: kind={:?}, req_id={}",
+                env.msg.as_ref().map(std::mem::discriminant), env.req_id);
         }
     }
 
