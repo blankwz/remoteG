@@ -156,12 +156,16 @@ target/debug/clarity-bench.exe gpu-source-probe --apply 144 window
 target/debug/clarity-bench.exe gpu-source-probe --apply 144 monitor
 ```
 
-1. 每次创建唯一名称的 4K 虚拟屏，系统读回 Hz；只把本次子进程的测试窗口放到该屏，隔离探针将它置顶覆盖桌面。退出时关闭自建源、撤屏，并核对完整登记和拓扑恢复。
-2. 先校验源就绪、窗口位置、WGC 实际尺寸与四角；WGC 新建窗口暂时拒绝时有最多 10 秒的重试并保留每次错误。首图有效后保存测试图 PNG；未通过角点门禁的整屏像素不写图。
-3. 固定测量约 5 秒，通过 GPU 160×60 ROI 读回解出时间码和 CRC，保存逐帧 JSON。源提交频率、有效独立码/测量秒、有效码时间跨度和观察器 P95 分开报告。完整性要求 CRC 全有效且位置不变；速率诊断门槛为该模式 Hz 的 95%，不等于最终 144fps 长稳验收。
+1. 每次创建唯一名称的 4K 虚拟屏，系统读回 Hz。源通过 `--origin X,Y` 直接在该屏创建；隔离探针使用 `--fullscreen`，源自己请求正常激活并声明全屏，实际窗口必须精确覆盖该屏。退出时关闭自建源、撤屏，并核对完整登记和拓扑恢复。
+2. 校验源就绪、位置、WGC 实际尺寸与四角。WGC 新建窗口暂时拒绝时最多重试10秒，逐次错误留证。窗口捕获保存测试图PNG；整屏探针不保存整个桌面原图。命中检测只输出指定点是否属于源窗口/系统任务栏，不输出其他窗口标题、句柄或进程。
+3. 初次有效CPU帧后立即切GPU模式，预热最多10秒，要求连续500ms CRC和真实4K四角全有效，记录所有预热失败。随后固定测量约5秒，160×64 GPU读回图集包含160×60时间码与四个1px角点，**每个测量帧**均校验CRC和四角。源提交、有效独立码/测量秒、观察器P95分别报告；完整性要求CRC、角点全有效且位置不变。速率诊断门槛仍为模式Hz的95%，不等于最终144fps长稳验收。
 4. 查看 `target/local-qa/gpu-source-*/result.json` 的 `integrityPassed`、`ratePassed`、`driverStateRestored`、`topologyRestored`。完整性或速率失败退出码为 2；运行结束有结果文件不等于通过。
 
-本机 60Hz 窗口对照通过；144Hz 窗口实际约 60 个码/秒，速率未过；整屏路径还存在角点/CRC 失败。全部失败保留，详见 [GPU 源验证报告](../../09_test/2026-12-05-GPU测试源与高刷捕获验证.md)。
+早期整屏失败已确认包含系统任务栏遮挡和启动过渡；修正全屏源及预热后，整屏测量阶段的CRC和四角可全有效，144Hz模式仍约60码/秒，速率未过。旧失败保留于 [首轮报告](../../09_test/2026-12-05-GPU测试源与高刷捕获验证.md)，复核见 [遮挡与供帧诊断](../../09_test/2026-12-05-整屏遮挡与供帧诊断.md)。
+
+`display-path.json` 是 [QueryDisplayConfig](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-querydisplayconfig) 的所选屏只读路径/目标时序；不是实际帧率。`wgc-session-interval.json` 保留可选接口读回或不支持错误。捕获计数器通过 `WindowCapture::enable_counters()` 单次开启，默认关闭，无逐帧日志、不改节流；`captureCounters` 区分回调、取帧、节流、投递、处理失败和纹理池占用，边界快照允许在途回调造成一帧偏差。
+
+测试源使用 [MarkFullscreenWindow](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist2-markfullscreenwindow) 标记自己，不修改系统任务栏设置；激活未成功或被遮挡时仍按实际像素门禁判断。默认 `testwin` 保持原行为，独立 `--fullscreen` 仅允许GPU源、显式坐标及精确匹配的显示器尺寸。
 
 完整原生链路需先在另一个终端进入 `apps/rd-controller` 运行 `npm run dev`，再在仓库根目录执行：
 
@@ -169,7 +173,7 @@ target/debug/clarity-bench.exe gpu-source-probe --apply 144 monitor
 node scripts/native-latency-probe.mjs 300 --source-mode gpu --source-fps 144 --source-size 3840x2160 --optical-readback roi --ipc-inline-limit 16384 --trace-source --gate
 ```
 
-该命令使用现有 Debug 控制端，需已按 `docs/frame-ipc-experiment.md` 构建；默认测量在当前物理桌面，**不会自动使用虚拟屏探针**。本机物理输出仍为 60Hz。`--gate` 核对延迟和环境，不能代替 144fps 验收；不要把更换测试源带来的结果变化称为产品性能提升。
+该命令使用现有 Debug 控制端，需已按 `docs/frame-ipc-experiment.md` 构建；默认测量在当前物理桌面，**不会自动使用虚拟屏探针**。本机物理输出仍为 60Hz。`--gate` 核对延迟和环境，不能代替 144fps 验收；不要把更换测试源带来的结果变化称为产品性能提升。测量期间保持控制端主窗口在前台；`controllerEnvironmentValid=false` 的整轮数据只作调试，不进入延迟门禁。
 
 ```bash
 cargo test -p clarity-bench      # 集成测试（tests/compare.rs）

@@ -69,6 +69,8 @@ pub struct TestwinOptions {
     pub layered_clock: bool,
     pub gpu_clock: bool,
     pub source_fps: u32,
+    pub origin: Option<(i32, i32)>,
+    pub fullscreen: bool,
 }
 
 impl TestwinOptions {
@@ -83,11 +85,14 @@ impl TestwinOptions {
             layered_clock: false,
             gpu_clock: false,
             source_fps: 60,
+            origin: None,
+            fullscreen: false,
         };
         let mut i = 0;
         while i < args.len() {
             match args[i].as_str() {
                 "--trace-paint" => opts.trace_paint = true,
+                "--fullscreen" => opts.fullscreen = true,
                 "--cached-clock" => opts.cached_clock = true,
                 "--gpu-clock" => {
                     opts.cached_clock = true;
@@ -104,6 +109,19 @@ impl TestwinOptions {
                         .context("--source-fps 需要帧率")?
                         .parse()
                         .context("--source-fps 需要1～240的整数")?;
+                }
+                "--origin" => {
+                    if opts.origin.is_some() {
+                        bail!("--origin 不得重复");
+                    }
+                    i += 1;
+                    let raw = args.get(i).context("--origin 需要X,Y")?;
+                    let (x, y) = raw.split_once(',').context("--origin 需要X,Y")?;
+                    let (x, y): (i32, i32) = (x.parse()?, y.parse()?);
+                    if !(-32768..=32767).contains(&x) || !(-32768..=32767).contains(&y) {
+                        bail!("--origin 超出Win32坐标范围");
+                    }
+                    opts.origin = Some((x, y));
                 }
                 "--mode" => {
                     i += 1;
@@ -140,6 +158,9 @@ impl TestwinOptions {
         }
         if opts.gpu_clock && opts.layered_clock {
             bail!("GPU与layered源不能同时启用");
+        }
+        if opts.fullscreen && (!opts.gpu_clock || opts.origin.is_none()) {
+            bail!("--fullscreen 需要--gpu-clock和显式--origin");
         }
         if !opts.cached_clock && opts.source_fps != 60 {
             bail!("自定义源帧率需要--cached-clock、--layered-clock或--gpu-clock；原GDI模式保持16ms计时器");
@@ -179,7 +200,7 @@ struct AppState {
 thread_local! {
     static STATE: RefCell<AppState> = const {
         RefCell::new(AppState {
-            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, gpu_clock: false, source_fps: 60 },
+            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, gpu_clock: false, source_fps: 60, origin: None, fullscreen:false },
             frame: 0,
             clicks: 0,
             last_click: None,
@@ -237,14 +258,17 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
         let hwnd = CreateWindowExW(
             if opts.layered_clock {
                 WS_EX_LAYERED
+            } else if opts.fullscreen {
+                windows::Win32::UI::WindowsAndMessaging::WS_EX_APPWINDOW
+                    | windows::Win32::UI::WindowsAndMessaging::WS_EX_TOPMOST
             } else {
                 WINDOW_EX_STYLE::default()
             },
             w!("clarity-bench-testwin"),
             w!("clarity-bench clicks=0 last=-,-"),
             style,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
+            opts.origin.map_or(CW_USEDEFAULT, |p| p.0),
+            opts.origin.map_or(CW_USEDEFAULT, |p| p.1),
             rect.right - rect.left,
             rect.bottom - rect.top,
             None,
@@ -252,6 +276,31 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
             Some(hinstance.into()),
             None,
         )?;
+
+        if opts.fullscreen {
+            use windows::Win32::Graphics::Gdi::{
+                GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+            };
+            let mut monitor = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if !GetMonitorInfoW(
+                MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                &mut monitor,
+            )
+            .as_bool()
+                || opts.origin != Some((monitor.rcMonitor.left, monitor.rcMonitor.top))
+                || (opts.width, opts.height)
+                    != (
+                        monitor.rcMonitor.right - monitor.rcMonitor.left,
+                        monitor.rcMonitor.bottom - monitor.rcMonitor.top,
+                    )
+            {
+                let _ = DestroyWindow(hwnd);
+                bail!("全屏测试源需要精确覆盖所选显示器，拒绝跨屏或越界布局");
+            }
+        }
 
         let mut client = RECT::default();
         GetClientRect(hwnd, &mut client)?;
@@ -274,6 +323,33 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
 
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = UpdateWindow(hwnd);
+        if opts.fullscreen {
+            use windows::Win32::System::Com::{
+                CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+            };
+            use windows::Win32::UI::Shell::{ITaskbarList2, TaskbarList};
+            use windows::Win32::UI::WindowsAndMessaging::{
+                SetForegroundWindow, SetWindowPos, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE,
+            };
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+            let shell: ITaskbarList2 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
+            shell.HrInit()?;
+            shell.MarkFullscreenWindow(hwnd, true)?;
+            let activated = SetForegroundWindow(hwnd).as_bool();
+            SetWindowPos(
+                hwnd,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE,
+            )?;
+            println!(
+                "RD_SOURCE_FULLSCREEN={}",
+                serde_json::json!({"marked":true,"activationReturned":activated})
+            );
+        }
         if opts.mode != Mode::Static && !opts.cached_clock {
             SetTimer(Some(hwnd), 1, 16, None); // ≈60 fps
         }
@@ -935,6 +1011,29 @@ mod options_tests {
     use super::*;
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|s| s.to_string()).collect()
+    }
+    #[test]
+    fn fullscreen_requires_explicit_unambiguous_signed_monitor_origin() {
+        let parsed = TestwinOptions::parse(&args(&[
+            "--mode",
+            "clock",
+            "--gpu-clock",
+            "--origin",
+            "-1920,0",
+            "--fullscreen",
+        ]))
+        .unwrap();
+        assert_eq!(parsed.origin, Some((-1920, 0)));
+        assert!(parsed.fullscreen);
+        assert!(TestwinOptions::parse(&args(&["--fullscreen"])).is_err());
+        assert!(
+            TestwinOptions::parse(&args(&["--mode", "clock", "--gpu-clock", "--fullscreen"]))
+                .is_err()
+        );
+        for raw in ["32768,0", "0,-32769", "1,2,3", "1", "a,b"] {
+            assert!(TestwinOptions::parse(&args(&["--origin", raw])).is_err());
+        }
+        assert!(TestwinOptions::parse(&args(&["--origin", "0,0", "--origin", "1,1"])).is_err());
     }
     #[test]
     fn cached_pacing_is_opt_in_and_invalid_requests_are_rejected() {

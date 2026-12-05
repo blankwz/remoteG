@@ -63,6 +63,15 @@ impl GpuClock {
             None,
         )?;
         factory.MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER)?;
+        let adapter_desc = adapter.GetDesc()?;
+        let output = swap.GetContainingOutput().and_then(|o| o.GetDesc()).ok();
+        println!(
+            "RD_SOURCE_GPU_CONFIG={}",
+            serde_json::json!({
+            "adapter":String::from_utf16_lossy(&adapter_desc.Description).trim_end_matches('\0'),
+            "outputRect":output.map(|d|[d.DesktopCoordinates.left,d.DesktopCoordinates.top,d.DesktopCoordinates.right,d.DesktopCoordinates.bottom]),
+            "outputName":output.map(|d|String::from_utf16_lossy(&d.DeviceName).trim_end_matches('\0').to_owned())})
+        );
         let target: ID3D11Texture2D = swap.GetBuffer(0)?;
         let mut view = None;
         device.CreateRenderTargetView(&target, None, Some(&mut view))?;

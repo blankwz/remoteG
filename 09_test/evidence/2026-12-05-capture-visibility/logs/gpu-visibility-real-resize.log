@@ -1,0 +1,18 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running tests\resize_signal.rs (target\debug\build\rd-capture-win/bd73e88228ef736b\out\resize_signal-bd73e88228ef736b.exe)
+
+running 1 test
+clarity-bench PID: 32224
+目标窗口 HWND: 0x111b06
+基线帧: 640x480 resized=false
+  帧: 884x561 resized=true
+放大 900x600: resized=true ✓，新尺寸帧 ✓
+  帧: 624x441 resized=true
+缩回 640x480: resized=true ✓，新尺寸帧 ✓
+test resize_signal_fires_on_window_resize ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.99s
+

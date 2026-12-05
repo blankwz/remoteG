@@ -139,6 +139,7 @@ fn print_usage() {
          用法:\n\
          \x20 clarity-bench testwin [--mode static|scroll|clock] [--size WxH]\n\
          \x20   [--cached-clock|--layered-clock|--gpu-clock] [--source-fps 1..240] [--trace-paint]\n\
+         \x20   [--origin X,Y] [--fullscreen（GPU且精确覆盖指定显示器）]\n\
          \x20 clarity-bench capture <窗口标题> <out.png>\n\
          \x20 clarity-bench window-state <自建控制端PID>\n\
          \x20 clarity-bench gpu-source-probe --apply 60|144 [window|monitor]\n\
