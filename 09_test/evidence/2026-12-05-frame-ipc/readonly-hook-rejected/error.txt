@@ -1,0 +1,9 @@
+Error: Channel trace requires a writable invoke; refusing partial instrumentation
+    at evaluate (evaluate at file:///G:/AICODE/202610_control_new/REQ-20261013-001/scripts/native-latency-probe.mjs:119:28, <anonymous>:46:40)
+    at #evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:402:19)
+    at async ExecutionContext.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:288:16)
+    at async IsolatedWorld.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/cdp/IsolatedWorld.js:104:16)
+    at async CdpFrame.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:364:20)
+    at async CdpPage.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:832:20)
+    at async file:///G:/AICODE/202610_control_new/REQ-20261013-001/scripts/native-latency-probe.mjs:119:17
+    at installChannelTrace (http://127.0.0.1:1420/src/video/channelTrace.ts:5:117)

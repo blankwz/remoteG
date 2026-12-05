@@ -72,6 +72,8 @@ node scripts/native-latency-probe.mjs 300 --gate
 
 ### 显式测试源与观察器对照
 
+最新探针要求源输出`RD_SOURCE_READY`：初始ShowWindow/UpdateWindow返回后，实际客户区须与配置一致，再聚焦控制端。配置早于窗口显示，不能用配置行冒充已就绪；旧工具需重建。该握手不证明GPU/DWM完成，不替代像素和前台门禁。
+
 默认`--source-mode gdi --source-size 800x600`保留原来的全场景绘制及16ms窗口计时器。新增`cached`缓存静态场景，以BitBlt呈现；`layered`以无边框分层窗口整窗呈现，适于本机超屏幕大小的源。两者才可设置`--source-fps 1..240`，用进程内[高精度等待计时器](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)，跳过错失期限，不追赶突发旧帧。源配置输出是实际客户区，不能把请求尺寸当作采集证据。[UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow)更新整窗表面，仍有CPU/GPU与合成开销，不等于独占扫描输出。
 
 ```powershell
@@ -90,6 +92,8 @@ node scripts/native-latency-probe.mjs 300 --gate --trace-source --source-mode la
 ```
 
 2026-12-05已获得实际3840×2160源、全分辨率解码图四角及300码匹配，但源约51次/秒，完整链路P95与观察器开销仍未过目标。各模式与失败证据见[低开销测试源与4K链路验证](../09_test/2026-12-05-低开销测试源与4K链路验证.md)。这些是独立基线，未实现真实4K/144Hz或物理显示验收。
+
+`--trace-channel`增加有界的fetch/回调拆分；`--ipc-inline-limit 16384`只对确认支持该配置的Debug控制端开启小视频帧直接交付实验，默认及Release关闭。适用范围、顺序与回退、CPU/复制边界见[视频IPC实验](frame-ipc-experiment.md)，测量结果见[分段验证](../09_test/2026-12-05-视频IPC分段与直接交付实验.md)。它不是无损/高码率/4K高刷完成证据。
 
 仅跑编码/传输部分可使用：
 

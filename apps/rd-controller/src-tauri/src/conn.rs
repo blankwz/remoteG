@@ -598,7 +598,7 @@ struct Inner {
     ctrl_tx: tokio::sync::Mutex<ControlTx>,
     pending: Mutex<ReqTable>,
     events_tx: broadcast::Sender<Envelope>,
-    windows: Mutex<WindowRoutes<FrameChannel>>,
+    windows: Mutex<WindowRoutes<crate::frame_ipc::VideoChannel>>,
     terms: Mutex<TermRoutes<FrameChannel, TermTx>>,
     /// T-031：文件传输事件路由（xfer_id → 传输任务收件箱；req_id=0 的
     /// FileXferChunk/Ack/Cancel 按 id 投递，命令层阻塞消费）。
@@ -1036,12 +1036,12 @@ impl DeviceConn {
     }
 
     /// 注册 root 窗口的帧 Channel（视频/瓦片按帧头 window_id 路由）。
-    pub fn register_window(&self, root_id: u64, ch: FrameChannel) {
+    pub fn register_window(&self, root_id: u64, ch: FrameChannel, webview: &tauri::Webview) {
         self.inner
             .windows
             .lock()
             .expect("window routes")
-            .register(root_id, ch);
+            .register(root_id, crate::frame_ipc::VideoChannel::new(ch, webview));
     }
 
     /// 子窗口 → root 映射（WindowEvent CHILD_ADDED 后由会话层登记）。

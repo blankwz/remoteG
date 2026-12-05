@@ -273,6 +273,13 @@ export async function probeDecodeCaps(): Promise<DecodeCapsDto> {
   };
 }
 
+const decodeCapsKey = Symbol.for("rd.controller.decodeCapsInitialization");
+const decodeCapsHost = globalThis as typeof globalThis & { [decodeCapsKey]?: Promise<void> };
+/** One startup probe per WebView, including StrictMode and Vite module reloads. */
+export function initializeDecodeCaps(): Promise<void> {
+  return decodeCapsHost[decodeCapsKey] ??= probeDecodeCaps().then(setDecodeCaps);
+}
+
 // ---------------------------------------------------------------------------
 // 连接历史（R12 设计#3：设备行「上次连接」时间感；localStorage 先例 lastDeviceId）
 // ---------------------------------------------------------------------------

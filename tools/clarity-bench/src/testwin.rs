@@ -266,6 +266,24 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
             SetTimer(Some(hwnd), 1, 16, None); // ≈60 fps
         }
 
+        // Configuration is emitted before ShowWindow. Do not let the parent
+        // focus its controller until the source's initial activation has returned.
+        if let Some(failure) = STATE.with(|s| s.borrow_mut().failure.take()) {
+            let _ = DestroyWindow(hwnd);
+            bail!(failure);
+        }
+        let mut ready_rect = RECT::default();
+        GetClientRect(hwnd, &mut ready_rect)?;
+        let _ = writeln!(
+            std::io::stdout().lock(),
+            "RD_SOURCE_READY={}",
+            serde_json::json!({
+                "initialShowUpdateReturned": true,
+                "width": ready_rect.right - ready_rect.left,
+                "height": ready_rect.bottom - ready_rect.top,
+            })
+        );
+
         let result = pump_messages(hwnd, pacer.as_mut());
         STATE.with(|s| s.borrow_mut().cache = None);
         if let Some(failure) = STATE.with(|s| s.borrow_mut().failure.take()) {

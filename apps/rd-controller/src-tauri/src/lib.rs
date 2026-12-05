@@ -5,6 +5,7 @@
 
 mod commands;
 mod conn;
+mod frame_ipc;
 mod platform;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray_fusion;
@@ -92,7 +93,7 @@ pub fn run() {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let _log_guard = initialize_logging();
 
-    let builder = tauri::Builder::default()
+    let builder = frame_ipc::configure(tauri::Builder::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init());

@@ -1,0 +1,21 @@
+{
+  "sourceConfiguration": {
+    "height": 2160,
+    "sourceMode": "layered",
+    "targetFps": 144,
+    "timerKind": "high-resolution-waitable",
+    "width": 3840
+  },
+  "failure": {
+    "canvasWidth": 300,
+    "canvasHeight": 150,
+    "sourceWindowId": "725312",
+    "source": {
+      "id": "725312",
+      "pid": 2556,
+      "w": 3840,
+      "h": 2160,
+      "minimized": false
+    }
+  }
+}

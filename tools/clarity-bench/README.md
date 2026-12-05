@@ -32,6 +32,8 @@ clarity-bench testwin --mode clock --layered-clock --source-fps 144 --size 3840x
 
 `RD_SOURCE_PAINT` schema 2将呈现阶段统一为`presentationApi`、`markerToPresentUs`、`presentApiUs`、`markerToPaintEndUs`；读取器仍兼容旧BitBlt字段。没有移动时间码生成位置、增加GdiFlush或扣除源绘制耗时。
 
+`RD_SOURCE_READY`在初始ShowWindow/UpdateWindow返回后才输出实际客户区；父进程应等它再聚焦控制端。提前输出的配置行不足以证明窗口已显示，曾出现源窗口较晚激活抢回前台的竞态。就绪信号不代表GPU/DWM完成，像素完整性与CRC仍须另验。
+
 窗口内容（PerMonitorV2 DPI 感知，GDI 绘制，各 DPI 下按实际 DPI 缩放）：
 
 | 区域 | 内容 | 用途 |

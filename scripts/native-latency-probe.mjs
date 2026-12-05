@@ -12,7 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { summarizeSourcePaint } from './lib/source-paint-trace.mjs';
-import { parseSourceOptions, sourceExtentValid, parseOpticalReadback } from './lib/latency-source-options.mjs';
+import { parseSourceOptions, sourceExtentValid, parseOpticalReadback, parseInlineLimit, sourceReadyMatchesConfiguration } from './lib/latency-source-options.mjs';
 import { controllerReadyForMeasurement } from './lib/latency-controller-state.mjs';
 
 if (process.platform !== 'win32') throw new Error('This WGC/WebView2 probe requires Windows.');
@@ -22,9 +22,12 @@ const output = await mkdtemp(join(outputBase, 'native-latency-'));
 const requested = Number(process.argv[2] ?? 300);
 const sourceOptions = parseSourceOptions(process.argv.slice(2));
 const opticalReadback = parseOpticalReadback(process.argv.slice(2));
+const ipcInlineLimit = parseInlineLimit(process.argv.slice(2));
 const traceSource = process.argv.includes('--trace-source');
+const traceChannel = process.argv.includes('--trace-channel');
 const sourcePaintRecords = []; let sourcePaintParseErrors = 0; let sourcePaintDropped = 0;
 let sourceConfiguration; let sourceConfigurationCount = 0;
+let sourceReadiness; let sourceReadinessCount = 0;
 if (!Number.isInteger(requested) || requested < 30 || requested > 1200) throw new Error('Sample count must be 30..1200');
 if (process.argv.includes('--gate') && requested < 300) throw new Error('Acceptance requires at least 300 unique optical samples');
 const require = createRequire(join(root, 'apps/rd-controller/package.json'));
@@ -57,15 +60,26 @@ try {
   const configRoot = join(output, 'controller-data'); await mkdir(join(configRoot, 'app'), { recursive: true });
   await writeFile(join(configRoot, 'app/agent.toml'), 'listen_port = 0\nlisten_addrs = ["127.0.0.1"]\nallow_lan = false\n[virtual_display]\nenabled = false\n');
   const controller = child('controller', 'rd-controller.exe', [], {
+    RD_EXPERIMENT_FRAME_INLINE_BYTES: String(ipcInlineLimit),
     RD_TEST_CONFIG_DIR: configRoot,
     RD_TRACE_FRAME_IPC: '1',
     WEBVIEW2_USER_DATA_FOLDER: join(output, 'webview'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   });
+  let frameIpcConfiguration = null; let frameIpcConfigurationCount = 0; let frameIpcParseErrors = 0;
+  const controllerLines = createInterface({ input: controller.stdout });
+  controllerLines.on('line', line => {
+    if (!line.startsWith('RD_FRAME_IPC_CONFIG=')) return;
+    try { frameIpcConfiguration = JSON.parse(line.slice('RD_FRAME_IPC_CONFIG='.length)); frameIpcConfigurationCount++; }
+    catch { frameIpcParseErrors++; }
+  });
   await eventually(async () => { if (controller.exitCode !== null) throw new Error(`Controller exited ${controller.exitCode}`); return fetch(`http://127.0.0.1:${port}/json/version`).then(response => response.ok); });
   browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, protocolTimeout: 90_000 });
   page = await eventually(async () => (await browser.pages()).find(page => page.url().startsWith('http://127.0.0.1:1420')));
   await page.waitForFunction(() => Boolean(window.__TAURI_INTERNALS__), { timeout: 15_000 });
+  if (frameIpcParseErrors || frameIpcConfigurationCount > 1 || (ipcInlineLimit > 0
+    && (frameIpcConfiguration?.mode !== 'experimental-inline' || frameIpcConfiguration.inlineLimitBytes !== ipcInlineLimit)))
+    throw new Error('Requested experimental IPC was not confirmed by native debug controller; rebuild it');
   const testwin = child('source', 'clarity-bench.exe', ['testwin', '--mode', 'clock', '--size', sourceOptions.size,
     ...(sourceOptions.mode !== 'gdi' ? [sourceOptions.mode === 'layered' ? '--layered-clock' : '--cached-clock', '--source-fps', String(sourceOptions.fps)] : []),
     ...(traceSource ? ['--trace-paint'] : [])]);
@@ -73,6 +87,11 @@ try {
   {
     const sourceLines = createInterface({ input: testwin.stdout });
     sourceLines.on('line', line => {
+      if (line.startsWith('RD_SOURCE_READY=')) {
+        try { sourceReadiness = JSON.parse(line.slice('RD_SOURCE_READY='.length)); sourceReadinessCount++; }
+        catch { sourcePaintParseErrors++; }
+        return;
+      }
       if (line.startsWith('RD_SOURCE_CONFIG=')) {
         try { sourceConfiguration = JSON.parse(line.slice('RD_SOURCE_CONFIG='.length)); sourceConfigurationCount++; }
         catch { sourcePaintParseErrors++; }
@@ -87,7 +106,10 @@ try {
       } catch { sourcePaintParseErrors++; }
     });
   }
-  await eventually(() => { if (testwin.exitCode !== null) throw new Error('Source exited; rebuild clarity-bench'); return sourceConfiguration; });
+  await eventually(() => { if (testwin.exitCode !== null) throw new Error('Source exited; rebuild clarity-bench');
+    return sourceConfiguration && sourceReadiness; });
+  if (sourceReadinessCount !== 1 || !sourceReadyMatchesConfiguration(sourceReadiness, sourceConfiguration))
+    throw new Error('Source activation readiness missing or inconsistent; rebuild clarity-bench');
   if (sourceConfigurationCount !== 1 || sourceConfiguration.sourceMode !== sourceOptions.mode
     || sourceConfiguration.targetFps !== sourceOptions.fps
     || sourceConfiguration.width !== sourceOptions.width || sourceConfiguration.height !== sourceOptions.height
@@ -103,25 +125,26 @@ try {
     const error = await invoke('plugin:window|set_focus', { label: 'main' }).then(() => null, error => String(error));
     return { before, error };
   });
-  const readOsControllerState = async name => {
-    const inspector = child(name, 'clarity-bench.exe', ['window-state', String(controller.pid)]);
+  const readOsControllerState = async (name, expectedPid = controller.pid) => {
+    const inspector = child(name, 'clarity-bench.exe', ['window-state', String(expectedPid)]);
     let stdout = ''; inspector.stdout.on('data', data => { stdout += data.toString(); });
     await new Promise((resolve, reject) => { inspector.once('error', reject); inspector.once('close', resolve); });
     const line = stdout.split(/\r?\n/).find(line => line.startsWith('RD_CONTROLLER_STATE='));
     if (inspector.exitCode !== 0 || !line) throw new Error('Native controller state inspector failed');
     const state = JSON.parse(line.slice('RD_CONTROLLER_STATE='.length));
-    if (state.expectedProcessId !== controller.pid) throw new Error('Controller state belongs to a different process');
+    if (state.expectedProcessId !== expectedPid) throw new Error('Window state belongs to a different process');
     return state;
   };
   const osControllerBefore = await readOsControllerState('controller-state-before');
   console.log(JSON.stringify({ output, agentPid: agent.pid, controllerPid: controller.pid, sourcePid: testwin.pid, samplesRequested: requested }));
-  finalResult = await page.evaluate(async ({ address, sourcePid, requested, sourceFps, focusPreparation, expectedWidth, expectedHeight, opticalReadback }) => {
+  finalResult = await page.evaluate(async ({ address, sourcePid, requested, sourceFps, focusPreparation, expectedWidth, expectedHeight, opticalReadback, traceChannel }) => {
     const devices = await import('/src/api/devices.ts');
     const windows = await import('/src/api/windows.ts');
     const session = await import('/src/api/session.ts');
     const { H264Decoder, codecStringFor } = await import('/src/video/decoder.ts');
     const { dispatchFrame } = await import('/src/session/WindowGroupView.tsx');
     const { readLatencyCode } = await import('/src/video/latencyCode.ts');
+    const { installChannelTrace, summarizeChannelTrace } = traceChannel ? await import('/src/video/channelTrace.ts') : {};
     const { call, isTauriRuntime } = await import('/src/api/bridge.ts');
     if (!isTauriRuntime()) throw new Error('Native Tauri bridge missing; refusing mock evidence');
     const readControllerState = async () => ({
@@ -132,6 +155,7 @@ try {
       screenWidth: screen.width, screenHeight: screen.height, dpr: devicePixelRatio,
     });
     const start = performance.now();
+    await devices.initializeDecodeCaps(); // Wait for the app's single startup probe before overriding QA caps.
     await devices.setDecodeCaps({ h264Baseline420: true, h264High444: false, hevc: false, av1: false });
     const device = await devices.pairDevice(address, '123456', 'isolated optical probe');
     await devices.connectDevice(device.id);
@@ -160,6 +184,7 @@ try {
     const roiContext = usesRoi ? roi.getContext('2d', { alpha: false, willReadFrequently: opticalReadback === 'roi' }) : null;
     if (usesRoi && !roiContext) throw new Error('No ROI readback context');
     const readbackRecords = []; let readbackDropped = 0;
+    let channelTrace = null;
     const samples = []; const seenCodes = new Set(); let decoder; let latestStats; let warmup = 0; let rejected = 0; let duplicate = 0;
     const clockBefore = Date.now() - (performance.timeOrigin + performance.now());
     let resolveDone, rejectDone;
@@ -192,6 +217,7 @@ try {
         const senderMs = Number(timing.header.ptsUs) / 1000;
         const nativeMs = timing.header.nativeReceivedUnixUs === undefined ? null : Number(timing.header.nativeReceivedUnixUs) / 1000;
         samples.push({ sourceUnixMs: code?.unixMs ?? null, sourceFrame: code?.frame ?? null, renderedSeq: timing.header.seq, senderPtsUs: String(timing.header.ptsUs), drawnUnixMs: timing.drawnUnixMs, latencyMs,
+          receivedUnixMs: timing.receivedUnixMs, nativeReceivedUnixMs: nativeMs,
           sourceToSenderMs: code ? senderMs - code.unixMs : null,
           senderToNativeMs: nativeMs === null ? null : nativeMs - senderMs,
           nativeToWebViewMs: nativeMs === null ? null : timing.receivedUnixMs - nativeMs,
@@ -203,7 +229,12 @@ try {
     const surfaces = new Map([[source.id, { decoder, tile: null }]]);
     let ack;
     try {
-      ack = await session.openWindow(device.id, source.id, 'NATIVE', 144, true, frame => dispatchFrame(surfaces, frame));
+      channelTrace = traceChannel ? installChannelTrace(window, window.__TAURI_INTERNALS__.callbacks, source.id) : null;
+      const onFrame = frame => dispatchFrame(surfaces, frame);
+      // Same production command, arguments and SDK Channel; tracing binds only this newly owned Channel.
+      ack = channelTrace ? await call('open_window', { deviceId: device.id, windowId: source.id, fit: 'NATIVE', maxFps: 144,
+        viewOnly: true, onFrame: channelTrace.createChannel(onFrame) })
+        : await session.openWindow(device.id, source.id, 'NATIVE', 144, true, onFrame);
       if (ack.codec !== 'H264_420') throw new Error(`Expected forced H264_420, negotiated ${ack.codec}`);
       await done;
       const trace = await call('frame_trace', { deviceId: device.id, windowId: source.id, action: 'stop', maxSamples: null });
@@ -242,6 +273,7 @@ try {
       if (samples.some(sample => sample.nativeToWebViewMs === null)) throw new Error('Native timing trailer missing; rebuild the debug controller');
       return {
         sourceWindowId: source.id,
+        channelTrace: channelTrace ? summarizeChannelTrace(channelTrace.snapshot(), samples, source.id) : null,
         opticalObserver: { mode: opticalReadback, scope: opticalEnabled ? 'CPU time for optional ROI copy plus optical getImageData and CRC; after the measured Canvas-submit endpoint' : 'No optical observation during measurement; native-to-Canvas diagnostic only',
           affectsFollowingFrames: opticalEnabled, renderContextAttributes: context.getContextAttributes(),
           readbackContextAttributes: opticalEnabled ? (roiContext ?? context).getContextAttributes() : null,
@@ -272,10 +304,16 @@ try {
           firstUncalibrated: samples.find(sample => !sample.captureClockValid) ?? null },
         decoder: decoder.diagnostics(), latestStats, samples,
       };
-    } finally { clearTimeout(timer); decoder.close(); }
+    } finally { channelTrace?.stop(); clearTimeout(timer); decoder.close(); }
   }, { address, sourcePid: testwin.pid, requested, sourceFps: sourceConfiguration.targetFps,
-    expectedWidth: sourceConfiguration.width, expectedHeight: sourceConfiguration.height, focusPreparation, opticalReadback });
+    expectedWidth: sourceConfiguration.width, expectedHeight: sourceConfiguration.height, focusPreparation, opticalReadback, traceChannel });
   finalResult.sourceConfiguration = sourceConfiguration;
+  finalResult.sourceReadiness = sourceReadiness;
+  finalResult.frameIpcConfiguration = frameIpcConfiguration;
+  if (traceChannel && !finalResult.channelTrace?.callbackCoverageComplete) {
+    await writeFile(join(output, 'partial.json'), JSON.stringify(finalResult, null, 2));
+    throw new Error('Owned Channel callback tracing incomplete or ambiguous; see partial.json');
+  }
   await writeFile(join(output, 'decoded.png'), Buffer.from(finalResult.decodedPng.split(',')[1], 'base64'));
   delete finalResult.decodedPng; finalResult.decodedImage = 'decoded.png';
   const extentValid = sourceExtentValid(finalResult.decodedExtent, sourceConfiguration.width, sourceConfiguration.height);
@@ -291,6 +329,13 @@ try {
     && controllerReadyForMeasurement(environment.before, environment.osBefore, controller.pid)
     && controllerReadyForMeasurement(environment.after, environment.osAfter, controller.pid);
   finalResult.acceptance.controllerEnvironmentValid = environmentValid;
+  if (!environmentValid) {
+    // Only known fixture PIDs; never export another application's identity or title.
+    environment.ownedForegroundChecksAfterInvalid = {
+      source: await readOsControllerState('source-state-after-invalid', testwin.pid),
+      agent: await readOsControllerState('agent-state-after-invalid', agent.pid),
+    };
+  }
   finalResult.acceptance.baselinePassed = finalResult.acceptance.baselinePassed && environmentValid;
   if (finalResult.width !== sourceConfiguration.width || finalResult.height !== sourceConfiguration.height) {
     await writeFile(join(output, 'partial.json'), JSON.stringify(finalResult, null, 2));
@@ -313,6 +358,8 @@ try {
   await writeFile(join(output, 'result.json'), JSON.stringify(finalResult, null, 2));
   if (process.argv.includes('--gate') && !finalResult.acceptance.baselinePassed) process.exitCode = 2;
   const summary = { ...finalResult, samples: `[${finalResult.samples.length} records in result.json]` };
+  if (summary.channelTrace) summary.channelTrace = { ...summary.channelTrace,
+    joined: `[${summary.channelTrace.joined.length} records in result.json]`, records: `[${summary.channelTrace.recorded} records in result.json]` };
   summary.opticalObserver = { ...finalResult.opticalObserver, records: `[${finalResult.opticalObserver.records.length} records in result.json]` };
   if (summary.sourcePaintTrace) summary.sourcePaintTrace = {
     ...summary.sourcePaintTrace, records: `[${summary.sourcePaintTrace.recorded} records in result.json]`,

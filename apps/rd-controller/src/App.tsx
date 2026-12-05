@@ -5,7 +5,7 @@
  * #/devices / #/windows/:id / #/session/:id。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getLastDeviceId, probeDecodeCaps, setDecodeCaps } from "./api/devices";
+import { getLastDeviceId, initializeDecodeCaps } from "./api/devices";
 import { spikeConnect } from "./api/spike";
 import { Hud } from "./hud/Hud";
 import { Devices } from "./pages/Devices";
@@ -193,9 +193,7 @@ export default function App() {
 
   // T-019 接线：启动时探测 WebCodecs 解码能力并上报后端（连接握手时填入 Hello）
   useEffect(() => {
-    probeDecodeCaps()
-      .then((caps) => setDecodeCaps(caps).catch(() => undefined))
-      .catch(() => undefined);
+    void initializeDecodeCaps().catch(() => undefined);
   }, []);
 
   // 主窗口关闭确认弹窗（支持缩放到托盘 / 直接退出，并记住选择）

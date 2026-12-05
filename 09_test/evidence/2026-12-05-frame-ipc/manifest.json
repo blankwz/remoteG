@@ -1,0 +1,826 @@
+{
+  "date": "2026-12-05",
+  "baseCommit": "741838d33978225b1ea724d8c95d0b2d920d5ed0",
+  "scope": "Bounded debug-only video IPC experiment; no completed 4K/144Hz or stable 25ms claim",
+  "binaryHashesCapturedBeforeCurrentBinaryComparisons": {
+    "rd-controller.exe": "c0df9458dff6c11159a0e884be3a944fcb46a3bfa13131cc6a9d1f487d238adc",
+    "rd-agent.exe": "8d101860c126224bc9a3250d1bdbd8d20a1e79597d47c1cd19b3bd635d1b8b57",
+    "clarity-bench.exe": "ffee156774f58c97a1dac04cfae0c1b9e60a7a8cfdf86234d124bca5c2742487"
+  },
+  "caveats": [
+    "First two runs predate native experiment binary; current hashes do not describe them.",
+    "Startup capability synchronization evolved between cohorts; each paired comparison used the same source version within that pair.",
+    "Optical OFF runs cannot measure source-to-Canvas latency or unique source content frequency.",
+    "Hook tracing itself adds parsing and promise microtasks; untraced controls are archived separately; only the final ready pair has two valid foreground endpoints.",
+    "Last two runs use the readiness source hash; preceding runs used the original source hash captured before comparisons. Readiness orders initial ShowWindow completion before focusing the controller, not physical presentation."
+  ],
+  "runs": [
+    {
+      "name": "readonly-hook-rejected",
+      "originalDirectory": "target\\local-qa\\native-latency-vWsf4X",
+      "exitCode": 1,
+      "note": "pre-experiment controller; rejected immutable internal-hook prototype"
+    },
+    {
+      "name": "initial-channel-diagnostic",
+      "originalDirectory": "target\\local-qa\\native-latency-Z3PGrk",
+      "exitCode": 0,
+      "note": "pre-experiment controller; standard fetch/scoped callback hooks"
+    },
+    {
+      "name": "new-default-before-init-fix",
+      "originalDirectory": "target\\local-qa\\native-latency-MZymcH",
+      "exitCode": 0,
+      "note": "current native binary; startup initialization not yet synchronized"
+    },
+    {
+      "name": "codec-race-rejected",
+      "originalDirectory": "target\\local-qa\\native-latency-lh12LJ",
+      "exitCode": 1,
+      "note": "current native binary; HEVC negotiation rejected for forced-H264 comparison"
+    },
+    {
+      "name": "default-pair-1",
+      "originalDirectory": "target\\local-qa\\native-latency-jhurKx",
+      "exitCode": 0,
+      "note": "current native binary; module-shared startup initialization"
+    },
+    {
+      "name": "inline-pair-1",
+      "originalDirectory": "target\\local-qa\\native-latency-6Bbu9J",
+      "exitCode": 0,
+      "note": "current native binary; module-shared startup initialization"
+    },
+    {
+      "name": "inline-pair-2",
+      "originalDirectory": "target\\local-qa\\native-latency-rMoeh9",
+      "exitCode": 0,
+      "note": "current native binary; WebView-shared startup initialization"
+    },
+    {
+      "name": "default-pair-2",
+      "originalDirectory": "target\\local-qa\\native-latency-BOqnry",
+      "exitCode": 0,
+      "note": "current native binary; WebView-shared startup initialization"
+    },
+    {
+      "name": "default-optical",
+      "originalDirectory": "target\\local-qa\\native-latency-zCrtUj",
+      "exitCode": 2,
+      "note": "current native binary; WebView-shared startup initialization"
+    },
+    {
+      "name": "inline-optical",
+      "originalDirectory": "target\\local-qa\\native-latency-dCK1SK",
+      "exitCode": 2,
+      "note": "current native binary; WebView-shared startup initialization"
+    },
+    {
+      "name": "untraced-default-invalid",
+      "originalDirectory": "target\\local-qa\\native-latency-Vbiaxv",
+      "exitCode": 0,
+      "note": "Optical OFF: exit zero is diagnostic completion, not a performance gate. Foreground-invalid runs excluded. Ready pair uses the rebuilt source readiness protocol."
+    },
+    {
+      "name": "untraced-inline-invalid",
+      "originalDirectory": "target\\local-qa\\native-latency-PoAjoh",
+      "exitCode": 0,
+      "note": "Optical OFF: exit zero is diagnostic completion, not a performance gate. Foreground-invalid runs excluded. Ready pair uses the rebuilt source readiness protocol."
+    },
+    {
+      "name": "untraced-inline-repeat-invalid",
+      "originalDirectory": "target\\local-qa\\native-latency-iRAPQN",
+      "exitCode": 0,
+      "note": "Optical OFF: exit zero is diagnostic completion, not a performance gate. Foreground-invalid runs excluded. Ready pair uses the rebuilt source readiness protocol."
+    },
+    {
+      "name": "untraced-default-repeat",
+      "originalDirectory": "target\\local-qa\\native-latency-hMAclL",
+      "exitCode": 0,
+      "note": "Optical OFF: exit zero is diagnostic completion, not a performance gate. Foreground-invalid runs excluded. Ready pair uses the rebuilt source readiness protocol."
+    },
+    {
+      "name": "untraced-default-ready",
+      "originalDirectory": "target\\local-qa\\native-latency-3tIod6",
+      "exitCode": 0,
+      "note": "Optical OFF: exit zero is diagnostic completion, not a performance gate. Foreground-invalid runs excluded. Ready pair uses the rebuilt source readiness protocol."
+    },
+    {
+      "name": "untraced-inline-ready",
+      "originalDirectory": "target\\local-qa\\native-latency-F3yw17",
+      "exitCode": 0,
+      "note": "Optical OFF: exit zero is diagnostic completion, not a performance gate. Foreground-invalid runs excluded. Ready pair uses the rebuilt source readiness protocol."
+    }
+  ],
+  "files": {
+    ".gitattributes": {
+      "bytes": 22,
+      "sha256": "114be51ae2a860640592d03ad6569c2a987a74221c689bc9b1497b3321093ee9"
+    },
+    "channel-trace-node-tests.log": {
+      "bytes": 2554,
+      "sha256": "4ae1007ff8671e9a1b17c5eb8d14cafb33d949d6300359acd59677f83024ee4e"
+    },
+    "codec-race-rejected/agent.log": {
+      "bytes": 12687,
+      "sha256": "8facd3a7e9239d73d5a125df60b740cfa4dde7ce41e547e7f6543da2491cfd50"
+    },
+    "codec-race-rejected/controller-state-before.log": {
+      "bytes": 142,
+      "sha256": "09bd6e7b94f22551bf0a5374207a1581375dc63da0d30854abdd155066dbd2ca"
+    },
+    "codec-race-rejected/controller.log": {
+      "bytes": 10626,
+      "sha256": "6af02afab9e9ab94f03b7c77d23f6477f74e9175054fc99a69c86d9c94e6d745"
+    },
+    "codec-race-rejected/error.txt": {
+      "bytes": 1379,
+      "sha256": "116f6b3787082a4ea4bc21f22b3927fd90c7b5bfc09ef2535acb7701b6f0c4d3"
+    },
+    "codec-race-rejected/failed-controller.png": {
+      "bytes": 2728,
+      "sha256": "0f5b56a9e0bee134e2294f30a1e11909509fc59041b914feb39a676781fda362"
+    },
+    "codec-race-rejected/failed-source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "codec-race-rejected/failed-source.png": {
+      "bytes": 273778,
+      "sha256": "0315f4ff770fbab6556898c5dc1f3b8053d23ecbd80b2ea94fe87cf7cfd3efe3"
+    },
+    "codec-race-rejected/failure.json": {
+      "bytes": 394,
+      "sha256": "952bdc2032aa0650f05410f14a987649771f8a1d0ac5b2c3d9601917f137d6d3"
+    },
+    "codec-race-rejected/native-ipc-configuration.txt": {
+      "bytes": 77,
+      "sha256": "896f763ea97fb42ad030e72b8a1929b899b623f6b4fc5f0aebe3fb6efa0ad6e1"
+    },
+    "default-optical/agent.log": {
+      "bytes": 12625,
+      "sha256": "f6666c01c2f38b3bad48be74b5aecf0959ee44999962ed49a9f4a3b38b63d1d1"
+    },
+    "default-optical/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "f6f26c0985216e2b7c54f05a2019837face6ef103d886f0212d73f002314743e"
+    },
+    "default-optical/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "f6f26c0985216e2b7c54f05a2019837face6ef103d886f0212d73f002314743e"
+    },
+    "default-optical/controller.log": {
+      "bytes": 10618,
+      "sha256": "b33b7c277db0f11fde8ebf95fee926dd7c599950a4908fed3232b37b8bca258c"
+    },
+    "default-optical/controller.png": {
+      "bytes": 17723,
+      "sha256": "6a906e28739b15936ede9d5ab1971faa56a5666dee73188ae03210b2f16bfede"
+    },
+    "default-optical/decoded.png": {
+      "bytes": 431784,
+      "sha256": "6783b30e003324b0b566897e7bd4f39b5cf941a033e808838407a575c41cc9a0"
+    },
+    "default-optical/native-ipc-configuration.txt": {
+      "bytes": 69,
+      "sha256": "a3f4efa2fee51bf320567fb2501510d2bf398a95abaf6f052c669eb87511c160"
+    },
+    "default-optical/result.json": {
+      "bytes": 1038902,
+      "sha256": "07c5e4e4d68a273a144428fdb23823f7755c93fcde5869d136cb0098db689c1e"
+    },
+    "default-optical/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "default-optical/source.png": {
+      "bytes": 273655,
+      "sha256": "a00d1f6be6201497e24bb5ce0694511e5969181c7efbce7744298f14b6e76f13"
+    },
+    "default-pair-1/agent.log": {
+      "bytes": 12558,
+      "sha256": "1ef7891c4a757db87d63d444174cd5d5914df4078cbda5bd32bd30d76861ec56"
+    },
+    "default-pair-1/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "6d958c1870f8afda580b141a42979cc847b5ddd8c669fb18adf7d496322f8d76"
+    },
+    "default-pair-1/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "6d958c1870f8afda580b141a42979cc847b5ddd8c669fb18adf7d496322f8d76"
+    },
+    "default-pair-1/controller.log": {
+      "bytes": 10618,
+      "sha256": "7efb695860236761040ee7f7c8a9867df68cb2cada7565796c29fb06639f0484"
+    },
+    "default-pair-1/controller.png": {
+      "bytes": 17790,
+      "sha256": "c1855d785a7f65759798bfd63b3ac57b2a022e70885bec5faeae3fe0302eafd3"
+    },
+    "default-pair-1/decoded.png": {
+      "bytes": 432613,
+      "sha256": "0a759ecb2149a81255cc137e0984ad85e6be524f511927e0d90d728f0aec72db"
+    },
+    "default-pair-1/native-ipc-configuration.txt": {
+      "bytes": 69,
+      "sha256": "a3f4efa2fee51bf320567fb2501510d2bf398a95abaf6f052c669eb87511c160"
+    },
+    "default-pair-1/result.json": {
+      "bytes": 591479,
+      "sha256": "92adaa7898d9621bb8f785609caaa8fdfc56127f9a760354964d0e2b0bfb8123"
+    },
+    "default-pair-1/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "default-pair-1/source.png": {
+      "bytes": 275159,
+      "sha256": "2942064df83de13b603710142c071cbcbf5c485834466718ea9f7513ea9dc953"
+    },
+    "default-pair-2/agent.log": {
+      "bytes": 12558,
+      "sha256": "2d538b7b2f810b4fe7c99ebb1108aaf47279e727a4654a863bba040d0a9f2103"
+    },
+    "default-pair-2/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "cc291439b6049c0b9964a7a88c10ed35c88a596361e241dd96f64fcaa79f179d"
+    },
+    "default-pair-2/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "cc291439b6049c0b9964a7a88c10ed35c88a596361e241dd96f64fcaa79f179d"
+    },
+    "default-pair-2/controller.log": {
+      "bytes": 10618,
+      "sha256": "70596e4bae6e5e1bcc971acd0532e529ce4327b63cfa90629abc18efb7cce2e1"
+    },
+    "default-pair-2/controller.png": {
+      "bytes": 17797,
+      "sha256": "b23e23795d5601e6a09621074e92fd81da39f88cc41e986911175e13a21c4c62"
+    },
+    "default-pair-2/decoded.png": {
+      "bytes": 431892,
+      "sha256": "1d8fcd9cbe64c9d4fd1b598c5ff5dfbf866c74f12faeea8400b0312929e35cbe"
+    },
+    "default-pair-2/native-ipc-configuration.txt": {
+      "bytes": 69,
+      "sha256": "a3f4efa2fee51bf320567fb2501510d2bf398a95abaf6f052c669eb87511c160"
+    },
+    "default-pair-2/result.json": {
+      "bytes": 594895,
+      "sha256": "1d9027b8bd8286d4d54a63d6a0962ff2f795c8544f30548f9911ac2503369d8e"
+    },
+    "default-pair-2/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "default-pair-2/source.png": {
+      "bytes": 274070,
+      "sha256": "2b6e165d2af8d1d13c0d4dd99a65b46c5c91a217f6d74829523f574af6024f2f"
+    },
+    "frame-ipc-build.log": {
+      "bytes": 454,
+      "sha256": "61cff09496affdc5664c4f6a3af84c98980be2b7d3c9ecebf2a272d67d481a86"
+    },
+    "frame-ipc-check.log": {
+      "bytes": 646,
+      "sha256": "a968410216f823f53f2480ce1e522cd678e42db7e56cf1f38c13fa009e40574d"
+    },
+    "frame-ipc-clippy-audit.json": {
+      "bytes": 4796,
+      "sha256": "013739353ba943e5b98e4cb5831a3e9f5ac39e754b4f90e5e6eb8e26a5594428"
+    },
+    "frame-ipc-clippy-final.log": {
+      "bytes": 1003653,
+      "sha256": "dc7ca3bc2c75399dad1da5cddf08bb95e365b4d5d0bf2d8ae74bf06b8a98b721"
+    },
+    "frame-ipc-clippy-scoped.log": {
+      "bytes": 21526,
+      "sha256": "c0e277f2e5be6c88731ed12e0c78882b8d0da7657095c1bfd53b9ab0efb94c6e"
+    },
+    "frame-ipc-clippy-strict-final.log": {
+      "bytes": 20727,
+      "sha256": "7b888a09f7743ac828a66ea50080e412f01249ec6d5f8f1ab3eaaed206ccc47a"
+    },
+    "frame-ipc-clippy.log": {
+      "bytes": 4366,
+      "sha256": "563cbda9dadb276d81cd5922c7b99f48ea896827c905f861fe87408fd44cf689"
+    },
+    "frame-ipc-frontend-build.log": {
+      "bytes": 4202,
+      "sha256": "e3065af6669bc63ea198aed9b52029200d3b958df4206cefd0d976165c92f1d6"
+    },
+    "frame-ipc-frontend-tests.log": {
+      "bytes": 2227,
+      "sha256": "6d27a1402663bc87d69d833ba14aadd1021c2bfc3162a8fbf12a9e2f34bd3b52"
+    },
+    "frame-ipc-release-check.log": {
+      "bytes": 17179,
+      "sha256": "f108783456dbe1755d75732b8bab02588231e8cd2e660c7d84aeaf65a1c0e8c8"
+    },
+    "frame-ipc-source-build.log": {
+      "bytes": 341,
+      "sha256": "353b4238398186da380c9447b2df9e0fa9cd35bd0a9f0dabea9c02df8e2f8d07"
+    },
+    "frame-ipc-source-clippy.log": {
+      "bytes": 444,
+      "sha256": "745942e02a3d047ed79ec8d77e8d56c93e719c94e53400022d8df85507573667"
+    },
+    "frame-ipc-source-tests.log": {
+      "bytes": 1535,
+      "sha256": "dd022cf858e35088f3eca4ba8796642de9e52889d5fc6239aaec10e8c73798ff"
+    },
+    "frame-ipc-tests.log": {
+      "bytes": 8923,
+      "sha256": "e0f220de4b4d92d60a9685ab2b97d5383faba5437667ff2e4c3f4066fd75a8cc"
+    },
+    "frame-ipc-tsc.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "initial-channel-diagnostic/agent.log": {
+      "bytes": 12558,
+      "sha256": "1b34b73f3150deffa19438825c79640684dd7951af344483f388eb9fcfccfa1c"
+    },
+    "initial-channel-diagnostic/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "156b23e2b17830a22f451ef9e36a4db4e150efabf59075180d922f08d4d2c246"
+    },
+    "initial-channel-diagnostic/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "156b23e2b17830a22f451ef9e36a4db4e150efabf59075180d922f08d4d2c246"
+    },
+    "initial-channel-diagnostic/controller.log": {
+      "bytes": 10550,
+      "sha256": "a3032449483aec59cb7de7b7d92af462a8995ff5371c94139bce6bedd701b9f0"
+    },
+    "initial-channel-diagnostic/controller.png": {
+      "bytes": 17678,
+      "sha256": "211daed964d94cf0a978e89d75d802c5ba8d733f613ccd807ea774429c290b3b"
+    },
+    "initial-channel-diagnostic/decoded.png": {
+      "bytes": 429473,
+      "sha256": "99c29f1a30193d98fe1dc27f625a5a0704ba8790e758d379b2f5a3e1b7cfaa57"
+    },
+    "initial-channel-diagnostic/native-ipc-configuration.txt": {
+      "bytes": 2,
+      "sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6"
+    },
+    "initial-channel-diagnostic/result.json": {
+      "bytes": 591201,
+      "sha256": "ad20320d0a7e68030a32573d7a72eda67446b3ad4044be802ce8d0a9912d909f"
+    },
+    "initial-channel-diagnostic/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "initial-channel-diagnostic/source.png": {
+      "bytes": 273285,
+      "sha256": "13ca0807a3c345071c20276f4464db799c8a18f1e7b4b8c27e78eb51a49335d5"
+    },
+    "inline-optical/agent.log": {
+      "bytes": 12558,
+      "sha256": "5f1195d1d902bebf07a5bb532fbc209094470ea262583ba110a02174fd7588c4"
+    },
+    "inline-optical/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "8046d0d177224afa94a811b7e9c2977f567cfde11dd49b6889d38cf9eed381bc"
+    },
+    "inline-optical/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "8046d0d177224afa94a811b7e9c2977f567cfde11dd49b6889d38cf9eed381bc"
+    },
+    "inline-optical/controller.log": {
+      "bytes": 10626,
+      "sha256": "47f51de510255a6804408fe4f02cb62b3fab02cc575b783f7d3d4a7603d2b5ae"
+    },
+    "inline-optical/controller.png": {
+      "bytes": 17805,
+      "sha256": "b2ff245a267c87b923d83b74add8d2e70450f37c2e41a897718cf9c23ddbbe0c"
+    },
+    "inline-optical/decoded.png": {
+      "bytes": 432113,
+      "sha256": "9c23a676bf5a1b08bd582e7f2057464e188da591a45c45fb19e7686455fc1d55"
+    },
+    "inline-optical/native-ipc-configuration.txt": {
+      "bytes": 77,
+      "sha256": "896f763ea97fb42ad030e72b8a1929b899b623f6b4fc5f0aebe3fb6efa0ad6e1"
+    },
+    "inline-optical/result.json": {
+      "bytes": 835432,
+      "sha256": "826852738768cd51d0cb2c5418b962abed0759c8bb912ff9d7b13256fc2a0071"
+    },
+    "inline-optical/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "inline-optical/source.png": {
+      "bytes": 274725,
+      "sha256": "9fd00448101467e4896443ea9e8c92d0c71584d760f77575b1c7d50d3a1230e5"
+    },
+    "inline-pair-1/agent.log": {
+      "bytes": 12558,
+      "sha256": "f46127c122b7c8bc971967086262d709cdb19bca3755e2d9a2129367402512ce"
+    },
+    "inline-pair-1/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "abe64be01678bdc5753d7213cb80cc8cfe2e12f068ef2e2ff1b49f54b1b3b8e6"
+    },
+    "inline-pair-1/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "abe64be01678bdc5753d7213cb80cc8cfe2e12f068ef2e2ff1b49f54b1b3b8e6"
+    },
+    "inline-pair-1/controller.log": {
+      "bytes": 10626,
+      "sha256": "291d117e7e6c470de81dbb88e7545e86ca3ada2032cc0f1fe3785f22d13f8421"
+    },
+    "inline-pair-1/controller.png": {
+      "bytes": 17906,
+      "sha256": "60201aeed8f640ada2686af2e7c1cf6fbe62352a2d4b46cc022ed04992413c0b"
+    },
+    "inline-pair-1/decoded.png": {
+      "bytes": 435487,
+      "sha256": "5ddf056c6961c299f722bedd985e088dafdd15153f4be245f6fe263b1b166f31"
+    },
+    "inline-pair-1/native-ipc-configuration.txt": {
+      "bytes": 77,
+      "sha256": "896f763ea97fb42ad030e72b8a1929b899b623f6b4fc5f0aebe3fb6efa0ad6e1"
+    },
+    "inline-pair-1/result.json": {
+      "bytes": 486785,
+      "sha256": "334348dc20ec193666706ebf19d98e7e7be8cf20cde7b586272564660beec99b"
+    },
+    "inline-pair-1/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "inline-pair-1/source.png": {
+      "bytes": 275113,
+      "sha256": "4936d0879e955263d864ee5b0cf39c9a17ae5b8794151d4968a6ddeebfd9ef35"
+    },
+    "inline-pair-2/agent.log": {
+      "bytes": 12558,
+      "sha256": "66d5e4853db753dcda5e915d7aa089d477f7a9fdfa559d60fcc857e27c957c27"
+    },
+    "inline-pair-2/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "3aeef83e9f2a2d23b44515420bbcd601d2d54f166e89ab721c471f3ee0e90245"
+    },
+    "inline-pair-2/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "3aeef83e9f2a2d23b44515420bbcd601d2d54f166e89ab721c471f3ee0e90245"
+    },
+    "inline-pair-2/controller.log": {
+      "bytes": 10626,
+      "sha256": "dca5d3e438123662a1d2de8226a71b2f31ab4faf0d6461255af0dc1ac95c09b5"
+    },
+    "inline-pair-2/controller.png": {
+      "bytes": 17700,
+      "sha256": "0607174605d8564fadd444876b56c51d548c47f5dc9305551c9229a1e63b76c6"
+    },
+    "inline-pair-2/decoded.png": {
+      "bytes": 429922,
+      "sha256": "01dbd51e3ca597b2db0a58a4cbf113701a9f10611b300a669b0b3e5bdbbc74bc"
+    },
+    "inline-pair-2/native-ipc-configuration.txt": {
+      "bytes": 77,
+      "sha256": "896f763ea97fb42ad030e72b8a1929b899b623f6b4fc5f0aebe3fb6efa0ad6e1"
+    },
+    "inline-pair-2/result.json": {
+      "bytes": 486371,
+      "sha256": "d2f8c41960ce4ec9213f5467957ce61afc67bc3f17534b91d5f8dcb40ca82623"
+    },
+    "inline-pair-2/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "inline-pair-2/source.png": {
+      "bytes": 274502,
+      "sha256": "1b71065105590740dde92035795539ad1428bbf7f0c51a8fd245f61fc06392b4"
+    },
+    "new-default-before-init-fix/agent.log": {
+      "bytes": 12558,
+      "sha256": "8d0e86a4b9d6fc686c25d7071b036bab39010738c2b7d9e208c1281fa2a968a0"
+    },
+    "new-default-before-init-fix/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "c754e6c9c9c41082321f358fd88f7e684bdc6d843bafbf04bde2b857cb47d1ae"
+    },
+    "new-default-before-init-fix/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "c754e6c9c9c41082321f358fd88f7e684bdc6d843bafbf04bde2b857cb47d1ae"
+    },
+    "new-default-before-init-fix/controller.log": {
+      "bytes": 10618,
+      "sha256": "93a6fc03494b14a895596b21231f8faf3dbf45f73100e9a6534b210fde4b470c"
+    },
+    "new-default-before-init-fix/controller.png": {
+      "bytes": 17953,
+      "sha256": "b89a22a5fa7b5b69291dc0eedc48c831aad0e23bdc526a10552d7c4fb2cc912d"
+    },
+    "new-default-before-init-fix/decoded.png": {
+      "bytes": 434306,
+      "sha256": "6ed98100b44817c7f2e11b2c2829b96226a0d614fb98c1cf89f7752a99d517ea"
+    },
+    "new-default-before-init-fix/native-ipc-configuration.txt": {
+      "bytes": 69,
+      "sha256": "a3f4efa2fee51bf320567fb2501510d2bf398a95abaf6f052c669eb87511c160"
+    },
+    "new-default-before-init-fix/result.json": {
+      "bytes": 588324,
+      "sha256": "c28420d5a7532454612471df276874304a5df5b57a0e070c7f248d4195672b66"
+    },
+    "new-default-before-init-fix/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "new-default-before-init-fix/source.png": {
+      "bytes": 273520,
+      "sha256": "08f760031f3c8980ad79440f2646c21889631aff7f2a2ff2c0ee776927dc27a3"
+    },
+    "readonly-hook-rejected/agent.log": {
+      "bytes": 10143,
+      "sha256": "1a99a5dea138e7e471d9337a9d70d0bf2872aac3168630c6ed3e1fa4cce8c39f"
+    },
+    "readonly-hook-rejected/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "6e43426a839d8a2837d03d9ee7153f7093d49c756fa8a4596bc78004bc9b60a7"
+    },
+    "readonly-hook-rejected/controller.log": {
+      "bytes": 10550,
+      "sha256": "c957b3f546849b90e9db7d88b15040a43fddb8d1a791079291d99039953e3fb9"
+    },
+    "readonly-hook-rejected/error.txt": {
+      "bytes": 1491,
+      "sha256": "1e6e3923e8fcd29f3750b680a902238f7ec6c0860f966b30d7a043c96ade8f69"
+    },
+    "readonly-hook-rejected/failed-controller.png": {
+      "bytes": 2728,
+      "sha256": "0f5b56a9e0bee134e2294f30a1e11909509fc59041b914feb39a676781fda362"
+    },
+    "readonly-hook-rejected/failed-source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "readonly-hook-rejected/failed-source.png": {
+      "bytes": 273153,
+      "sha256": "b9f9efef9d028668176e3d6f075154ba67e4d8fc37f9a698cc9df2882503a1ed"
+    },
+    "readonly-hook-rejected/failure.json": {
+      "bytes": 391,
+      "sha256": "55406dc74ac389ba04fb38b9dedae2bd76e5c55497ca1ee0c222c20c9ed2c2be"
+    },
+    "readonly-hook-rejected/native-ipc-configuration.txt": {
+      "bytes": 2,
+      "sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6"
+    },
+    "untraced-default-invalid/agent.log": {
+      "bytes": 12558,
+      "sha256": "9507dafd66a3028cc8fc13b6e5af1cde6be73bb112573d698a8ee87197d388e4"
+    },
+    "untraced-default-invalid/controller-state-after.log": {
+      "bytes": 144,
+      "sha256": "91753944cc2c2c4e3ed8c3e53bbda59c434670351d4a9850077f1736c6ef5819"
+    },
+    "untraced-default-invalid/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "3e67f3f233868a71867b1ec6dcab737c6838d2e29d736d3fcf22ace2c3464216"
+    },
+    "untraced-default-invalid/controller.log": {
+      "bytes": 10618,
+      "sha256": "b4cdcc6f14d9e455f3147a9121b9d605868e8aca79e02474277e701383a25009"
+    },
+    "untraced-default-invalid/controller.png": {
+      "bytes": 17938,
+      "sha256": "032387f6ecaf95d273900b65ac1ce77a814e8bb2ea0c12ca290ab77734fe7091"
+    },
+    "untraced-default-invalid/decoded.png": {
+      "bytes": 433435,
+      "sha256": "dcf3e27930fbb6323b1341632ea0acf6263e12dccee230bfa7d7ceefdbad0e49"
+    },
+    "untraced-default-invalid/result.json": {
+      "bytes": 291886,
+      "sha256": "58520c22d9ed833a0e23f93b43cd43fb53eb7b83604b4a9f1d98d7ba3759fb4f"
+    },
+    "untraced-default-invalid/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "untraced-default-invalid/source-native-metadata.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "untraced-default-invalid/source.png": {
+      "bytes": 273938,
+      "sha256": "b65abd6638ca67eedff408e6604688d0a0bd0353f6d660206b2bfefcff7c5681"
+    },
+    "untraced-default-ready/agent.log": {
+      "bytes": 12558,
+      "sha256": "b37eecc44b6d42da360e800eb5ffaea312f1265ca19ec1b7270932e0a148b2de"
+    },
+    "untraced-default-ready/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "98d452e91ec9617c4cb448a6b392f59c5effe8b074f1ea6415acf9c1e8e99a4d"
+    },
+    "untraced-default-ready/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "98d452e91ec9617c4cb448a6b392f59c5effe8b074f1ea6415acf9c1e8e99a4d"
+    },
+    "untraced-default-ready/controller.log": {
+      "bytes": 10618,
+      "sha256": "a6ae3ca94605827d525c0869c45010ecf9406ca0186054cda70503e98819a75a"
+    },
+    "untraced-default-ready/controller.png": {
+      "bytes": 17926,
+      "sha256": "d67313b0706c0b26f915498c44f848ad28a5fef013e6fff680f1f099856cc8dd"
+    },
+    "untraced-default-ready/decoded.png": {
+      "bytes": 433223,
+      "sha256": "3083b4f40f0323bb87d9db3d596ec036b20981b87439f0e2cdc0ad7d4adeeced"
+    },
+    "untraced-default-ready/result.json": {
+      "bytes": 292106,
+      "sha256": "6748e173777d9c1b1d3b5aec4f5616f14e39c82174aa32579bd01d071571e4aa"
+    },
+    "untraced-default-ready/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "untraced-default-ready/source-native-metadata.txt": {
+      "bytes": 204,
+      "sha256": "a4c666c6fe8ac4f3194a64bc2065eb1dd4fcf6cd4ef3515f98b030ceb1682731"
+    },
+    "untraced-default-ready/source.png": {
+      "bytes": 274788,
+      "sha256": "3986e410c7b365d6b73b7fcb4fc4c6d7d8314191ac55f0679cce5c1756fe2454"
+    },
+    "untraced-default-repeat/agent.log": {
+      "bytes": 12558,
+      "sha256": "3a9b610f5e09fc66a3ba940a2a228d51d41995243f93551e563f07579b5c037e"
+    },
+    "untraced-default-repeat/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "f522f8abfb1786dabb361465673321a92c00c616e2564efb231fb21ada806cc4"
+    },
+    "untraced-default-repeat/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "f522f8abfb1786dabb361465673321a92c00c616e2564efb231fb21ada806cc4"
+    },
+    "untraced-default-repeat/controller.log": {
+      "bytes": 10618,
+      "sha256": "b2758bb96bf00a33a06592f1c80949335201db278e2984239fede009c542370c"
+    },
+    "untraced-default-repeat/controller.png": {
+      "bytes": 17805,
+      "sha256": "2a896c9d73b76abd0955bb58b9b3ef5e6b31a67349f252395f5e420637da5265"
+    },
+    "untraced-default-repeat/decoded.png": {
+      "bytes": 430923,
+      "sha256": "c900f3881d724e3c1c38cab70f8bae1401647f8a115d4205e375a4bb8f3fa690"
+    },
+    "untraced-default-repeat/result.json": {
+      "bytes": 291819,
+      "sha256": "bb839ae3306bf2692cabe0e24e12997f7f87110b90254d09b114657cb9c8bf69"
+    },
+    "untraced-default-repeat/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "untraced-default-repeat/source-native-metadata.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "untraced-default-repeat/source.png": {
+      "bytes": 274145,
+      "sha256": "4529556922ce16e661bf73ed60a1368a7722e0a8bd001446d41dda86922242a3"
+    },
+    "untraced-inline-invalid/agent.log": {
+      "bytes": 12558,
+      "sha256": "8d32ffe258bb27b1984503396e56fadab1889423b4d320ea000b39b498226583"
+    },
+    "untraced-inline-invalid/controller-state-after.log": {
+      "bytes": 144,
+      "sha256": "aa4c2a11f7e6a496217bc2817521c5ba8515152a645e7ba8e393316c56194c42"
+    },
+    "untraced-inline-invalid/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "f78ed4a8142ff565e437bd7f3863a0b1823d3030b25cacdcd717ab1dad1ba95e"
+    },
+    "untraced-inline-invalid/controller.log": {
+      "bytes": 10626,
+      "sha256": "3a3d37adfe7bdfc41748103d03dc364d18100cd870c28931ac8017f5bae6ab7a"
+    },
+    "untraced-inline-invalid/controller.png": {
+      "bytes": 17792,
+      "sha256": "0aa1890082cf1b1e546dd8e078611fcd8cd6aed4a7b5dcc35394cd91ce550a40"
+    },
+    "untraced-inline-invalid/decoded.png": {
+      "bytes": 431292,
+      "sha256": "82b5f3dca20c230f72960e4e4d1f9dabb3bd833534b342da73297adaf889446b"
+    },
+    "untraced-inline-invalid/result.json": {
+      "bytes": 291533,
+      "sha256": "d891f7a7f17e6a053c4f185ed4f6d79dd8ad7da4385be74b2ff45519b8e2b100"
+    },
+    "untraced-inline-invalid/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "untraced-inline-invalid/source-native-metadata.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "untraced-inline-invalid/source.png": {
+      "bytes": 274891,
+      "sha256": "018798f4e98e62dc058993186483794a5714a25eb1b48d4a5caba2ce3b998f86"
+    },
+    "untraced-inline-ready/agent.log": {
+      "bytes": 12558,
+      "sha256": "38f78f91ab7bdfea495b1c671b53b1318ad1a4c961278c79367b2b1d9dee31a5"
+    },
+    "untraced-inline-ready/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "07d97b0e2c916b019a8a172d2494a2ba5b7aabb61ab45f10121781b203252d8f"
+    },
+    "untraced-inline-ready/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "07d97b0e2c916b019a8a172d2494a2ba5b7aabb61ab45f10121781b203252d8f"
+    },
+    "untraced-inline-ready/controller.log": {
+      "bytes": 10626,
+      "sha256": "1b5c627d20e5b75667a8242415f407388a5f3b9e4e83472bae2e059745339b8f"
+    },
+    "untraced-inline-ready/controller.png": {
+      "bytes": 17894,
+      "sha256": "d21a7849ce69e3f9905cb1204d451aff431451ec3b66bb1081db13aebcda17c5"
+    },
+    "untraced-inline-ready/decoded.png": {
+      "bytes": 433812,
+      "sha256": "959fd90eca7abea93da9a4d22f73a1b97d14d58e6926fd89e4a92a95d4208ff0"
+    },
+    "untraced-inline-ready/result.json": {
+      "bytes": 291962,
+      "sha256": "9c873d84de1f5e7659628d0f54082091c94f694320e10802aa613d7a7f927ea5"
+    },
+    "untraced-inline-ready/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "untraced-inline-ready/source-native-metadata.txt": {
+      "bytes": 204,
+      "sha256": "a4c666c6fe8ac4f3194a64bc2065eb1dd4fcf6cd4ef3515f98b030ceb1682731"
+    },
+    "untraced-inline-ready/source.png": {
+      "bytes": 273919,
+      "sha256": "023d5ca0663010133606bed33512e65d02870e5ca60a5c88b63c649dccd6cc88"
+    },
+    "untraced-inline-repeat-invalid/agent-state-after-invalid.log": {
+      "bytes": 144,
+      "sha256": "4ba7fcbeb74141bd167b6e7c2cb24aa813aa293cace2e6b3921b8c83d063f3b7"
+    },
+    "untraced-inline-repeat-invalid/agent.log": {
+      "bytes": 12558,
+      "sha256": "803bf3ff6becdf263dfa7edefae48f1d976333d5795a9cc3e101d00163a93c5b"
+    },
+    "untraced-inline-repeat-invalid/controller-state-after.log": {
+      "bytes": 144,
+      "sha256": "b3953049ead8ef152852e124cd64505aa5f7ccddb27e22d69334575bb6a2d06c"
+    },
+    "untraced-inline-repeat-invalid/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "f503662f5919d4da4c59ce7a5e53c8144929129b397732de543f3b7d8425f3be"
+    },
+    "untraced-inline-repeat-invalid/controller.log": {
+      "bytes": 10626,
+      "sha256": "dc29f7c5f8db6f041ca35a6741971b7c6d087ce3039dc62f05380ad0a1e39a73"
+    },
+    "untraced-inline-repeat-invalid/controller.png": {
+      "bytes": 17935,
+      "sha256": "a94cccd5b156bd79dbca7a95c61d1b7a78d1e986e69e5e6256f7214b67ec75e4"
+    },
+    "untraced-inline-repeat-invalid/decoded.png": {
+      "bytes": 435165,
+      "sha256": "fa4c87405dadf3d7fc10f2621e584c3614a95e67d198742b7fbb2b7f537bf1a9"
+    },
+    "untraced-inline-repeat-invalid/result.json": {
+      "bytes": 291933,
+      "sha256": "09c554f68fc0670134e1fc69670f82808b470eb6fa9c305bf1b35ecd009295c0"
+    },
+    "untraced-inline-repeat-invalid/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "untraced-inline-repeat-invalid/source-native-metadata.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "untraced-inline-repeat-invalid/source-state-after-invalid.log": {
+      "bytes": 143,
+      "sha256": "f5928a1e5da2a2a89235c67504fb2a174797a1f279c457e281194fbfb52a60e4"
+    },
+    "untraced-inline-repeat-invalid/source.png": {
+      "bytes": 275160,
+      "sha256": "82ef4edb5d58a1f61672a39da9fc642af8377f1519b77462dc0ec8c294f8ef88"
+    }
+  },
+  "readySourceBinarySha256": "2c79c23ae581901ac98738edf32515cc997545524c931590e771cfddf2a6de0f"
+}

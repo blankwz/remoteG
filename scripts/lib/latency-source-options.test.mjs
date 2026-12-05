@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSourceOptions, sourceExtentValid, parseOpticalReadback } from './latency-source-options.mjs';
+import { parseSourceOptions, sourceExtentValid, parseOpticalReadback, parseInlineLimit, sourceReadyMatchesConfiguration } from './latency-source-options.mjs';
+test('source configuration alone is not activation readiness', () => {
+  const config = { width:3840,height:2160 };
+  const ready = { ...config, initialShowUpdateReturned:true };
+  assert.equal(sourceReadyMatchesConfiguration(ready,config),true);
+  for (const bad of [null,config,{...ready,initialShowUpdateReturned:false},{...ready,width:1920}])
+    assert.equal(sourceReadyMatchesConfiguration(bad,config),false);
+});
+test('experimental direct IPC is opt-in, bounded and unambiguous', () => {
+  assert.equal(parseInlineLimit([]),0); assert.equal(parseInlineLimit(['--ipc-inline-limit','16384']),16384);
+  for (const args of [['--ipc-inline-limit'], ['--ipc-inline-limit','999'], ['--ipc-inline-limit','32769'],
+    ['--ipc-inline-limit','1.5'], ['--ipc-inline-limit','1024','--ipc-inline-limit','2048']]) assert.throws(()=>parseInlineLimit(args));
+});
 test('optical ROI is explicit and does not silently replace the main-canvas baseline', () => {
   assert.equal(parseOpticalReadback([]), 'main');
   assert.equal(parseOpticalReadback(['--optical-readback','roi']), 'roi');

@@ -28,6 +28,19 @@ export function parseOpticalReadback(args) {
   return mode;
 }
 
+export function parseInlineLimit(args) {
+  const bytes = Number(optionValue(args, '--ipc-inline-limit', '0'));
+  if (!Number.isSafeInteger(bytes) || (bytes !== 0 && (bytes < 1024 || bytes > 32768)))
+    throw new Error('--ipc-inline-limit requires 0 or 1024..32768; debug controller only');
+  return bytes;
+}
+
+export function sourceReadyMatchesConfiguration(ready, config) {
+  return ready?.initialShowUpdateReturned === true && Number.isSafeInteger(config?.width)
+    && config.width > 0 && Number.isSafeInteger(config.height) && config.height > 0
+    && ready.width === config.width && ready.height === config.height;
+}
+
 /** Four distinct extent sentinels, not merely a large declared canvas. */
 export function sourceExtentValid(samples, width, height) {
   if (!Array.isArray(samples) || samples.length !== 4) return false;
