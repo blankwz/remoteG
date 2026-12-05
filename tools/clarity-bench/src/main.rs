@@ -10,6 +10,8 @@ mod compare;
 mod latency_code;
 
 #[cfg(windows)]
+mod controller_state;
+#[cfg(windows)]
 mod testwin;
 
 use anyhow::{bail, Result};
@@ -30,6 +32,7 @@ fn dispatch(args: &[String]) -> Result<()> {
         }
         Some("testwin") => run_testwin(&args[1..]),
         Some("capture") => run_capture(&args[1..]),
+        Some("window-state") => run_controller_state(&args[1..]),
         Some("compare") => compare::run_cli(&args[1..]),
         Some("--help" | "-h" | "help") => {
             print_usage();
@@ -37,6 +40,15 @@ fn dispatch(args: &[String]) -> Result<()> {
         }
         Some(other) => bail!("未知子命令: {other}"),
     }
+}
+
+#[cfg(windows)]
+fn run_controller_state(args: &[String]) -> Result<()> {
+    controller_state::run(args)
+}
+#[cfg(not(windows))]
+fn run_controller_state(_args: &[String]) -> Result<()> {
+    bail!("window-state需要Windows")
 }
 
 #[cfg(windows)]
@@ -114,7 +126,9 @@ fn print_usage() {
          \n\
          用法:\n\
          \x20 clarity-bench testwin [--mode static|scroll|clock] [--size WxH]\n\
+         \x20   [--cached-clock|--layered-clock] [--source-fps 1..240] [--trace-paint]\n\
          \x20 clarity-bench capture <窗口标题> <out.png>\n\
+         \x20 clarity-bench window-state <自建控制端PID>\n\
          \x20 clarity-bench compare <source.png> <received.png> [--json] [--text-region x,y,w,h]\n\
          \n\
          示例:\n\

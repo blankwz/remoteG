@@ -1,13 +1,21 @@
-const fields = ['sceneUs', 'markerToBlitUs', 'bitBltUs', 'markerToEndPaintUs', 'paintUs'];
+const fields = ['sceneUs', 'markerToPresentUs', 'presentApiUs', 'markerToPaintEndUs', 'paintUs'];
 const key = record => `${record.sourceUnixMs}:${record.sourceFrame}`;
-function valid(record) {
+function normalize(record) {
+  if (!record || typeof record !== 'object') return null;
+  return { ...record, presentationApi: record.presentationApi ?? 'BitBlt',
+    markerToPresentUs: Object.hasOwn(record, 'markerToPresentUs') ? record.markerToPresentUs : record.markerToBlitUs,
+    presentApiUs: Object.hasOwn(record, 'presentApiUs') ? record.presentApiUs : record.bitBltUs,
+    markerToPaintEndUs: Object.hasOwn(record, 'markerToPaintEndUs') ? record.markerToPaintEndUs : record.markerToEndPaintUs };
+}
+function validNormalized(record) {
   return record && Number.isSafeInteger(record.sourceUnixMs) && record.sourceUnixMs > 0
+    && ['BitBlt', 'UpdateLayeredWindow'].includes(record.presentationApi)
     && Number.isInteger(record.sourceFrame) && record.sourceFrame >= 0 && record.sourceFrame <= 65535
     && fields.every(field => Number.isSafeInteger(record[field]) && record[field] >= 0)
-    && record.sceneUs + 2 >= record.markerToBlitUs
-    && record.paintUs + 2 >= record.markerToEndPaintUs
-    && record.paintUs + 2 >= record.sceneUs + record.bitBltUs
-    && record.markerToEndPaintUs + 2 >= record.markerToBlitUs + record.bitBltUs;
+    && record.sceneUs + 2 >= record.markerToPresentUs
+    && record.paintUs + 2 >= record.markerToPaintEndUs
+    && record.paintUs + 2 >= record.sceneUs + record.presentApiUs
+    && record.markerToPaintEndUs + 2 >= record.markerToPresentUs + record.presentApiUs;
 }
 
 /** Join by BOTH visible marker timestamp and 16-bit frame, never arrival order.
@@ -15,8 +23,9 @@ function valid(record) {
  */
 export function summarizeSourcePaint(records, opticalSamples, { parseErrors = 0, dropped = 0 } = {}) {
   const byMarker = new Map(); let invalid = 0;
-  for (const record of records) {
-    if (!valid(record)) { invalid++; continue; }
+  for (const raw of records) {
+    const record = normalize(raw);
+    if (!validNormalized(record)) { invalid++; continue; }
     const id = key(record); const bucket = byMarker.get(id) ?? [];
     bucket.push(record); byMarker.set(id, bucket);
   }
@@ -35,11 +44,20 @@ export function summarizeSourcePaint(records, opticalSamples, { parseErrors = 0,
     const at = p => values.length ? values[Math.round((values.length - 1) * p)] : null;
     return [field, { samples: values.length, p50: at(.5), p95: at(.95), p99: at(.99) }];
   }));
+  const ordered = records.map(normalize).filter(validNormalized).sort((a, b) => a.sourceUnixMs - b.sourceUnixMs);
+  const spanMs = ordered.length > 1 ? ordered.at(-1).sourceUnixMs - ordered[0].sourceUnixMs : 0;
+  let advances = 0;
+  for (let i = 1; i < ordered.length; i++) advances += (ordered[i].sourceFrame - ordered[i - 1].sourceFrame + 65536) % 65536;
   return {
     scope: 'source CPU paint APIs; no GPU completion, DWM presentation or scan-out measurement',
+    schemaVersion: 2, presentationApis: [...new Set(matched.map(record => record.presentationApi))],
     complete: opticalSamples.length > 0 && matched.length === opticalSamples.length
       && invalid === 0 && parseErrors === 0 && dropped === 0,
     recorded: records.length, matched: matched.length, unmatched, ambiguous, invalid, parseErrors, dropped,
+    sourceCadence: { samples: ordered.length, spanMs,
+      paintApiHz: spanMs > 0 ? (ordered.length - 1) * 1000 / spanMs : null,
+      frameAdvanceHz: spanMs > 0 ? advances * 1000 / spanMs : null,
+      interpretation: 'CPU paint calls and source frame advances; neither is physical display refresh' },
     summaryUs, records,
   };
 }

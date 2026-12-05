@@ -1,0 +1,1 @@
+RD_SOURCE_CONFIG={"height":2160,"sourceMode":"layered","targetFps":144,"timerKind":"high-resolution-waitable","width":3840}

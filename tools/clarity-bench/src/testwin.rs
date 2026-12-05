@@ -10,19 +10,23 @@
 //! - 左键点击计数与坐标同时写入窗口标题 `clarity-bench clicks=<n> last=<x>,<y>`；
 //! - 右键弹出 3 项上下文菜单（TrackPopupMenu，供 T-025 用例）。
 
+mod cached;
+mod pacing;
+
 use anyhow::{bail, Context, Result};
 use std::cell::RefCell;
 use std::io::Write;
 use std::time::Instant;
 use windows::core::{w, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
     CreateSolidBrush, DeleteDC, DeleteObject, EndPaint, FillRect, GetDeviceCaps,
     GetTextExtentPoint32W, IntersectClipRect, InvalidateRect, LineTo, MoveToEx, RestoreDC, SaveDC,
-    SelectObject, SetBkMode, SetTextColor, TextOutW, UpdateWindow, ANTIALIASED_QUALITY,
-    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, FW_NORMAL, HDC, HFONT,
-    LOGPIXELSY, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
+    SelectObject, SetBkMode, SetTextColor, TextOutW, UpdateWindow, ValidateRect,
+    ANTIALIASED_QUALITY, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH,
+    FW_NORMAL, HDC, HFONT, LOGPIXELSY, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY,
+    TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -32,10 +36,11 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRect, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-    DispatchMessageW, GetMessageW, LoadCursorW, PostQuitMessage, RegisterClassW, SetTimer,
-    SetWindowTextW, ShowWindow, TrackPopupMenu, TranslateMessage, CS_HREDRAW, CS_VREDRAW,
-    CW_USEDEFAULT, IDC_ARROW, MF_STRING, MSG, SW_SHOW, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW,
+    DestroyWindow, DispatchMessageW, GetClientRect, GetMessageW, LoadCursorW, PeekMessageW,
+    PostQuitMessage, RegisterClassW, SetTimer, SetWindowTextW, ShowWindow, TrackPopupMenu,
+    TranslateMessage, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, IDC_ARROW,
+    MF_STRING, MSG, PM_REMOVE, SW_SHOW, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, ULW_OPAQUE,
+    WINDOW_EX_STYLE, WM_QUIT, WNDCLASSW, WS_EX_LAYERED, WS_OVERLAPPEDWINDOW, WS_POPUP,
 };
 
 /// 测试模式。
@@ -59,6 +64,9 @@ pub struct TestwinOptions {
     pub height: i32,
     /// Opt-in CPU paint telemetry; never changes marker time or flush policy.
     pub trace_paint: bool,
+    pub cached_clock: bool,
+    pub layered_clock: bool,
+    pub source_fps: u32,
 }
 
 impl TestwinOptions {
@@ -69,11 +77,27 @@ impl TestwinOptions {
             width: 1280,
             height: 800,
             trace_paint: false,
+            cached_clock: false,
+            layered_clock: false,
+            source_fps: 60,
         };
         let mut i = 0;
         while i < args.len() {
             match args[i].as_str() {
                 "--trace-paint" => opts.trace_paint = true,
+                "--cached-clock" => opts.cached_clock = true,
+                "--layered-clock" => {
+                    opts.cached_clock = true;
+                    opts.layered_clock = true;
+                }
+                "--source-fps" => {
+                    i += 1;
+                    opts.source_fps = args
+                        .get(i)
+                        .context("--source-fps 需要帧率")?
+                        .parse()
+                        .context("--source-fps 需要1～240的整数")?;
+                }
                 "--mode" => {
                     i += 1;
                     opts.mode = match args.get(i).map(String::as_str) {
@@ -100,6 +124,15 @@ impl TestwinOptions {
                 opts.width,
                 opts.height
             );
+        }
+        if !(1..=240).contains(&opts.source_fps) {
+            bail!("--source-fps 需要1～240的整数");
+        }
+        if opts.cached_clock && opts.mode != Mode::Clock {
+            bail!("--cached-clock 只能用于clock模式");
+        }
+        if !opts.cached_clock && opts.source_fps != 60 {
+            bail!("自定义源帧率需要--cached-clock；原GDI模式保持16ms计时器");
         }
         Ok(opts)
     }
@@ -128,24 +161,40 @@ struct AppState {
     last_click: Option<(i32, i32)>,
     client_w: i32,
     client_h: i32,
+    cache: Option<cached::SceneCache>,
+    failure: Option<String>,
 }
 
 thread_local! {
     static STATE: RefCell<AppState> = const {
         RefCell::new(AppState {
-            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false },
+            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, source_fps: 60 },
             frame: 0,
             clicks: 0,
             last_click: None,
             client_w: 1280,
             client_h: 800,
+            cache: None,
+            failure: None,
         })
     };
 }
 
 /// 创建窗口并进入消息循环，窗口关闭后返回。
 pub fn run(opts: TestwinOptions) -> Result<()> {
+    let mut pacer = if opts.cached_clock {
+        Some(pacing::Pacer::new(opts.source_fps)?)
+    } else {
+        None
+    };
     unsafe {
+        // WM_GETMINMAXINFO may arrive during CreateWindowEx, before WM_SIZE.
+        STATE.with(|s| {
+            let mut st = s.borrow_mut();
+            st.opts = opts;
+            st.client_w = opts.width;
+            st.client_h = opts.height;
+        });
         // PerMonitorV2：每个显示器独立 DPI；不支持时退回 system aware。
         if SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).is_err() {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
@@ -167,12 +216,21 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
             right: opts.width,
             bottom: opts.height,
         };
-        let _ = AdjustWindowRect(&mut rect, WS_OVERLAPPEDWINDOW, false);
+        let style = if opts.layered_clock {
+            WS_POPUP
+        } else {
+            WS_OVERLAPPEDWINDOW
+        };
+        let _ = AdjustWindowRect(&mut rect, style, false);
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
+            if opts.layered_clock {
+                WS_EX_LAYERED
+            } else {
+                WINDOW_EX_STYLE::default()
+            },
             w!("clarity-bench-testwin"),
             w!("clarity-bench clicks=0 last=-,-"),
-            WS_OVERLAPPEDWINDOW,
+            style,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             rect.right - rect.left,
@@ -183,34 +241,118 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
             None,
         )?;
 
+        let mut client = RECT::default();
+        GetClientRect(hwnd, &mut client)?;
         STATE.with(|s| {
             let mut st = s.borrow_mut();
             st.opts = opts;
-            st.client_w = opts.width;
-            st.client_h = opts.height;
+            st.client_w = client.right - client.left;
+            st.client_h = client.bottom - client.top;
         });
+
+        let _ = writeln!(
+            std::io::stdout().lock(),
+            "RD_SOURCE_CONFIG={}",
+            serde_json::json!({
+            "sourceMode": if opts.layered_clock { "layered" } else if opts.cached_clock { "cached" } else { "gdi" },
+                "timerKind": if opts.cached_clock { "high-resolution-waitable" } else { "legacy-wm-timer-16ms" },
+                "targetFps": opts.source_fps, "width": client.right - client.left, "height": client.bottom - client.top,
+            })
+        );
 
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = UpdateWindow(hwnd);
-        if opts.mode != Mode::Static {
+        if opts.mode != Mode::Static && !opts.cached_clock {
             SetTimer(Some(hwnd), 1, 16, None); // ≈60 fps
         }
 
-        let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+        let result = pump_messages(hwnd, pacer.as_mut());
+        STATE.with(|s| s.borrow_mut().cache = None);
+        if let Some(failure) = STATE.with(|s| s.borrow_mut().failure.take()) {
+            let _ = DestroyWindow(hwnd);
+            bail!(failure);
         }
+        if result.is_err() {
+            let _ = DestroyWindow(hwnd);
+        }
+        result?;
     }
     Ok(())
 }
 
+unsafe fn pump_messages(hwnd: HWND, pacer: Option<&mut pacing::Pacer>) -> Result<()> {
+    let mut msg = MSG::default();
+    if let Some(pacer) = pacer {
+        loop {
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                if msg.message == WM_QUIT {
+                    return Ok(());
+                }
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if pacer.wait()? {
+                pacer.rearm()?;
+                advance_frame(hwnd);
+            }
+        }
+    }
+    loop {
+        match GetMessageW(&mut msg, None, 0, 0).0 {
+            -1 => bail!("读取测试窗口消息失败"),
+            0 => return Ok(()),
+            _ => {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     use windows::Win32::UI::WindowsAndMessaging::{
-        WM_CONTEXTMENU, WM_DESTROY, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_PAINT, WM_SIZE, WM_TIMER,
+        MINMAXINFO, WM_CONTEXTMENU, WM_DESTROY, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_LBUTTONDOWN,
+        WM_PAINT, WM_SIZE, WM_TIMER,
     };
     match msg {
-        WM_PAINT => paint(hwnd),
+        WM_GETMINMAXINFO if STATE.with(|s| s.borrow().opts.cached_clock) => {
+            let _ = DefWindowProcW(hwnd, msg, wparam, lparam);
+            if lparam.0 != 0 {
+                let opts = STATE.with(|s| s.borrow().opts);
+                let mut rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: opts.width,
+                    bottom: opts.height,
+                };
+                let style = if opts.layered_clock {
+                    WS_POPUP
+                } else {
+                    WS_OVERLAPPEDWINDOW
+                };
+                if AdjustWindowRect(&mut rect, style, false).is_ok() {
+                    let limits = &mut *(lparam.0 as *mut MINMAXINFO);
+                    limits.ptMaxTrackSize.x = limits.ptMaxTrackSize.x.max(rect.right - rect.left);
+                    limits.ptMaxTrackSize.y = limits.ptMaxTrackSize.y.max(rect.bottom - rect.top);
+                }
+            }
+            return LRESULT(0);
+        }
+        WM_PAINT => {
+            if STATE.with(|s| s.borrow().opts.cached_clock) {
+                if let Err(error) = paint_cached_clock(hwnd) {
+                    STATE.with(|s| {
+                        s.borrow_mut().failure = Some(format!("缓存测试源绘制失败：{error:#}"))
+                    });
+                    let mut ps = PAINTSTRUCT::default();
+                    BeginPaint(hwnd, &mut ps);
+                    let _ = EndPaint(hwnd, &ps);
+                    PostQuitMessage(1);
+                }
+            } else {
+                paint(hwnd);
+            }
+        }
         WM_ERASEBKGND => return LRESULT(1),
         WM_TIMER => advance_frame(hwnd),
         WM_LBUTTONDOWN => on_click(hwnd, lparam),
@@ -238,7 +380,7 @@ unsafe fn paint(hwnd: HWND) {
     let mem = CreateCompatibleDC(Some(hdc));
     let bmp = CreateCompatibleBitmap(hdc, w, h);
     let old = SelectObject(mem, bmp.into());
-    let marker = draw_scene(mem, w, h);
+    let marker = draw_scene(mem, w, h, true);
     let blit_started = Instant::now();
     let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
     let blit_finished = Instant::now();
@@ -247,6 +389,24 @@ unsafe fn paint(hwnd: HWND) {
     let _ = DeleteDC(mem);
     let _ = EndPaint(hwnd, &ps);
     let paint_finished = Instant::now();
+    report_paint(
+        marker,
+        paint_started,
+        blit_started,
+        blit_finished,
+        paint_finished,
+        "BitBlt",
+    );
+}
+
+fn report_paint(
+    marker: Option<SourceMarker>,
+    paint_started: Instant,
+    blit_started: Instant,
+    blit_finished: Instant,
+    paint_finished: Instant,
+    presentation_api: &'static str,
+) {
     if let (true, Some(marker)) = (STATE.with(|s| s.borrow().opts.trace_paint), marker) {
         // Log only after EndPaint. These are CPU API intervals, not GPU
         // completion, compositor presentation, or physical scan-out.
@@ -257,13 +417,81 @@ unsafe fn paint(hwnd: HWND) {
                 "sourceUnixMs": marker.unix_ms,
                 "sourceFrame": marker.frame,
                 "sceneUs": blit_started.duration_since(paint_started).as_micros(),
-                "markerToBlitUs": blit_started.duration_since(marker.generated).as_micros(),
-                "bitBltUs": blit_finished.duration_since(blit_started).as_micros(),
-                "markerToEndPaintUs": paint_finished.duration_since(marker.generated).as_micros(),
+                "presentationApi": presentation_api,
+                "markerToPresentUs": blit_started.duration_since(marker.generated).as_micros(),
+                "presentApiUs": blit_finished.duration_since(blit_started).as_micros(),
+                "markerToPaintEndUs": paint_finished.duration_since(marker.generated).as_micros(),
                 "paintUs": paint_finished.duration_since(paint_started).as_micros(),
             })
         );
     }
+}
+
+unsafe fn paint_cached_clock(hwnd: HWND) -> Result<()> {
+    let started = Instant::now();
+    let (w, h, frame) = STATE.with(|s| {
+        let st = s.borrow();
+        (st.client_w, st.client_h, st.frame)
+    });
+    if w <= 0 || h <= 0 {
+        let mut ps = PAINTSTRUCT::default();
+        BeginPaint(hwnd, &mut ps);
+        let _ = EndPaint(hwnd, &ps);
+        return Ok(());
+    }
+    let mut cache = STATE.with(|s| s.borrow_mut().cache.take());
+    if !cache.as_ref().is_some_and(|cache| cache.matches(w, h)) {
+        let replacement = cached::SceneCache::new(hwnd, w, h)?;
+        draw_scene(replacement.background_dc(), w, h, false);
+        cache = Some(replacement);
+    }
+    let cache = cache.expect("cache created above");
+    cache.reset_frame()?;
+    let mem = cache.frame_dc();
+    draw_clock(mem, w, GetDeviceCaps(Some(mem), LOGPIXELSY), frame);
+    let marker = draw_optical_marker(mem, w, h, frame);
+    let blit_started = Instant::now();
+    let layered = STATE.with(|s| s.borrow().opts.layered_clock);
+    let (submitted, blit_finished) = if layered {
+        let size = SIZE { cx: w, cy: h };
+        let origin = POINT { x: 0, y: 0 };
+        let result = UpdateLayeredWindow(
+            hwnd,
+            None,
+            None,
+            Some(&size),
+            Some(mem),
+            Some(&origin),
+            COLORREF(0),
+            None,
+            ULW_OPAQUE,
+        );
+        let end = Instant::now();
+        let _ = ValidateRect(Some(hwnd), None);
+        (result, end)
+    } else {
+        let mut ps = PAINTSTRUCT::default();
+        let front = BeginPaint(hwnd, &mut ps);
+        let result = BitBlt(front, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
+        let end = Instant::now();
+        let _ = EndPaint(hwnd, &ps);
+        (result, end)
+    };
+    submitted?;
+    STATE.with(|s| s.borrow_mut().cache = Some(cache));
+    report_paint(
+        marker,
+        started,
+        blit_started,
+        blit_finished,
+        Instant::now(),
+        if layered {
+            "UpdateLayeredWindow"
+        } else {
+            "BitBlt"
+        },
+    );
+    Ok(())
 }
 
 unsafe fn advance_frame(hwnd: HWND) {
@@ -279,6 +507,7 @@ unsafe fn update_size(lparam: LPARAM) {
         let mut st = s.borrow_mut();
         st.client_w = w;
         st.client_h = h;
+        st.cache = None;
     });
 }
 
@@ -289,6 +518,7 @@ unsafe fn on_click(hwnd: HWND, lparam: LPARAM) {
         let mut st = s.borrow_mut();
         st.clicks += 1;
         st.last_click = Some((x, y));
+        st.cache = None;
         format!("clarity-bench clicks={} last={},{}", st.clicks, x, y)
     });
     let _ = SetWindowTextW(hwnd, &HSTRING::from(title));
@@ -549,7 +779,7 @@ struct SourceMarker {
     generated: Instant,
 }
 
-unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) -> Option<SourceMarker> {
+unsafe fn draw_scene(hdc: HDC, w: i32, h: i32, dynamic: bool) -> Option<SourceMarker> {
     let dpi = GetDeviceCaps(Some(hdc), LOGPIXELSY);
     fill_rect(hdc, 0, 0, w, h, rgb(255, 255, 255));
     draw_markers(hdc, w, h);
@@ -562,7 +792,9 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) -> Option<SourceMarker> {
         Mode::Static => draw_text_panel(hdc, 48, 48, dpi),
         Mode::Clock => {
             draw_text_panel(hdc, 48, 48, dpi);
-            draw_clock(hdc, w, dpi, frame);
+            if dynamic {
+                draw_clock(hdc, w, dpi, frame);
+            }
         }
         Mode::Scroll => {
             SaveDC(hdc);
@@ -575,7 +807,14 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) -> Option<SourceMarker> {
         }
     }
     draw_click_info(hdc, h, dpi, clicks, last);
-    if mode == Mode::Clock && w >= 200 && h >= 120 {
+    if dynamic && mode == Mode::Clock {
+        return draw_optical_marker(hdc, w, h, frame);
+    }
+    None
+}
+
+unsafe fn draw_optical_marker(hdc: HDC, w: i32, h: i32, frame: u64) -> Option<SourceMarker> {
+    if w >= 200 && h >= 120 {
         let generated = Instant::now();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -604,4 +843,35 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) -> Option<SourceMarker> {
         });
     }
     None
+}
+
+#[cfg(test)]
+mod options_tests {
+    use super::*;
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|s| s.to_string()).collect()
+    }
+    #[test]
+    fn cached_pacing_is_opt_in_and_invalid_requests_are_rejected() {
+        let defaults = TestwinOptions::parse(&[]).unwrap();
+        assert!(!defaults.cached_clock);
+        assert_eq!(defaults.source_fps, 60);
+        let cached = TestwinOptions::parse(&args(&[
+            "--mode",
+            "clock",
+            "--cached-clock",
+            "--source-fps",
+            "144",
+        ]))
+        .unwrap();
+        assert!(cached.cached_clock);
+        assert_eq!(cached.source_fps, 144);
+        for invalid in [
+            args(&["--source-fps", "144"]),
+            args(&["--cached-clock"]),
+            args(&["--mode", "clock", "--cached-clock", "--source-fps", "0"]),
+        ] {
+            assert!(TestwinOptions::parse(&invalid).is_err());
+        }
+    }
 }

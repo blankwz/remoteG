@@ -18,6 +18,7 @@ cargo build -p clarity-bench --release
 
 ```bash
 clarity-bench testwin [--mode static|scroll|clock] [--size 1280x800] [--trace-paint]
+clarity-bench testwin --mode clock --layered-clock --source-fps 144 --size 3840x2160
 ```
 
 - `--mode static`（默认）：静止画面，用于清晰度基准。
@@ -25,6 +26,11 @@ clarity-bench testwin [--mode static|scroll|clock] [--size 1280x800] [--trace-pa
 - `--mode clock`：静止画面 + 右上角大号毫秒时间码 + 帧计数，计时器目标约60Hz；实际独立码速率需测量，不保证60fps。
 - `--size WxH`：客户区尺寸（物理像素），默认 `1280x800`。
 - `--trace-paint`：输出源CPU绘制区间及时间码，用于原生探针的 `--trace-source` 关联。区间不代表GPU完成或DWM呈现，输出可能扰动调度；与无追踪基线分开报告。见[测量方法](../../docs/latency-measurement.md)。
+- `--cached-clock`：仅用于clock，缓存静态背景与工作位图，用进程内高精度等待计时器替代16ms窗口计时器，仍以BitBlt呈现。默认旧模式保持独立基线。
+- `--layered-clock`：包含缓存与高精度计时器，使用无边框分层窗口及UpdateLayeredWindow整窗呈现；用于核对大于物理屏幕的测试源。本机BitBlt超屏4K曾缺失边缘/时间码，实际尺寸符合请求仍不能算成功。
+- `--source-fps 1..240`：仅缓存/分层clock可用，默认60；表示请求频率。原生输出`RD_SOURCE_CONFIG`报告模式、计时器、实际客户区；追踪的`sourceCadence`与解码独立码频率分别报告，均不代替物理刷新率或144Hz验收。高精度计时器需要Windows 10 1803或更新系统，失败直接报错，不修改系统全局计时器精度。
+
+`RD_SOURCE_PAINT` schema 2将呈现阶段统一为`presentationApi`、`markerToPresentUs`、`presentApiUs`、`markerToPaintEndUs`；读取器仍兼容旧BitBlt字段。没有移动时间码生成位置、增加GdiFlush或扣除源绘制耗时。
 
 窗口内容（PerMonitorV2 DPI 感知，GDI 绘制，各 DPI 下按实际 DPI 缩放）：
 
@@ -77,6 +83,14 @@ clarity-bench capture hwnd:123456 source.png
 ```
 
 10 秒内等待完整 CPU 像素，不启动编码；重名标题要求改用 HWND。输出原始客户区 PNG 与 `RD_CAPTURE_SAMPLE` 像素信息，可用于核对编码/解码色彩范围。其他平台明确报告不支持 WGC。
+
+### 4. window-state — 自建控制端的窗口状态（Windows）
+
+```powershell
+clarity-bench window-state 12345
+```
+
+只读输出指定PID的可见/非最小化窗口计数及前台是否属于该PID，不输出其他窗口标题或进程ID。探针在测量前后调用，以OS状态与原生/文档可见性共同判断环境是否有效；不强制抢焦点或绕过Windows限制。
 
 ## 清晰度测量步骤（完整）
 

@@ -9,7 +9,18 @@ test('reordered records match timestamp and frame, including wrapped frame numbe
   const result = summarizeSourcePaint([record(2000, 0), record(1000, 65535)],
     [{ sourceUnixMs: 1000, sourceFrame: 65535 }, { sourceUnixMs: 2000, sourceFrame: 0 }]);
   assert.equal(result.complete, true); assert.equal(result.matched, 2);
-  assert.equal(result.summaryUs.bitBltUs.p95, 3);
+  assert.equal(result.summaryUs.presentApiUs.p95, 3);
+  assert.equal(result.sourceCadence.frameAdvanceHz, 1);
+  assert.equal(result.sourceCadence.paintApiHz, 1);
+});
+test('whole-window submission has its own API name; legacy BitBlt traces still normalize', () => {
+  const layered = { sourceUnixMs: 1000, sourceFrame: 1, sceneUs: 50, paintUs: 60,
+    markerToPresentUs: 2, presentApiUs: 3, markerToPaintEndUs: 8, presentationApi: 'UpdateLayeredWindow' };
+  const result = summarizeSourcePaint([layered], [{ sourceUnixMs: 1000, sourceFrame: 1 }]);
+  assert.equal(result.complete, true); assert.deepEqual(result.presentationApis, ['UpdateLayeredWindow']);
+  assert.equal(result.summaryUs.presentApiUs.p95, 3);
+  assert.equal(summarizeSourcePaint([{ ...layered, presentApiUs: -1, bitBltUs: 3 }],
+    [{ sourceUnixMs: 1000, sourceFrame: 1 }]).complete, false);
 });
 test('same frame at a different timestamp cannot supply missing paint evidence', () => {
   const result = summarizeSourcePaint([record(2000, 1)], [{ sourceUnixMs: 1000, sourceFrame: 1 }]);

@@ -64,11 +64,32 @@ pnpm -C apps/rd-controller dev
 node scripts/native-latency-probe.mjs 300 --gate
 ```
 
-脚本创建 `target/local-qa/native-latency-*`，将日志、原始WGC参考图、解码截图和全部样本保存为 `result.json`。默认采样300个有效独立时间码，跳过前10码预热，限定60秒。30样本可用于调试；`--gate` 至少要求300样本、总耗时P95≤25ms且每个采集追踪匹配有效，否则非零退出并保留证据；没有该参数时正常退出不代表性能达标。原始WGC与解码图的固定白色块也记录RGB用于范围诊断。
+脚本创建 `target/local-qa/native-latency-*`，将日志、原始WGC参考图、全分辨率`decoded.png`、界面`controller.png`和全部样本保存为 `result.json`。默认采样300个有效独立时间码，跳过前10码预热，限定60秒。30样本可用于调试；`--gate` 至少要求300样本、总耗时P95≤25ms、每个采集追踪匹配有效、实际源/解码尺寸一致、解码四角标记齐全且前后台环境有效，否则非零退出并保留证据；没有该参数时正常退出不代表性能达标。原始WGC与解码图的固定白色块也记录RGB用于范围诊断。失败保存`error.txt`及可获取的窗口/画布状态、独立WGC和界面快照，不把缺码或仅尺寸正确判为通过。
 
 可附加 `--trace-source`，要求重建最新 `clarity-bench`。测试源额外输出CPU绘制、BitBlt和EndPaint区间，探针按光学时间码与帧号关联，写入 `sourcePaintTrace`。最多4096条；缺失、歧义、非法或丢弃不算完整证据。没有重排光学时间码位置或增加呈现刷新；这些区间不表示GPU/DWM完成。追踪输出可能扰动调度，须与关闭追踪的基线分开报告，不能从总延迟扣除源绘制耗时。2026-12-05连续基线与开关结果见[延迟复核与源绘制追踪](../09_test/2026-12-05-延迟复核与源绘制追踪.md)；单轮过线不表示稳定或4K/144Hz达标。
 
 脚本通过 CDP 附着自己启动的原生 WebView2，调用实际项目 API 和生产解码器，检查 `isTauriRuntime`，拒绝浏览器 mock。使用独立的配置、身份、信任及 WebView 目录；debug 专属 `RD_TEST_CONFIG_DIR` 必须是绝对路径，release 忽略该覆盖；隔离测试实例不触发用户实例的单实例回调。退出时关闭自己创建的进程，不按进程名全局终止。源窗口作为可见测试工具启动，避免隐藏启动标志使首次 `ShowWindow` 不显示；参见 [Microsoft ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)。
+
+### 显式测试源与观察器对照
+
+默认`--source-mode gdi --source-size 800x600`保留原来的全场景绘制及16ms窗口计时器。新增`cached`缓存静态场景，以BitBlt呈现；`layered`以无边框分层窗口整窗呈现，适于本机超屏幕大小的源。两者才可设置`--source-fps 1..240`，用进程内[高精度等待计时器](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)，跳过错失期限，不追赶突发旧帧。源配置输出是实际客户区，不能把请求尺寸当作采集证据。[UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow)更新整窗表面，仍有CPU/GPU与合成开销，不等于独占扫描输出。
+
+```powershell
+node scripts/native-latency-probe.mjs 300 --gate --trace-source --source-mode cached --source-fps 144
+node scripts/native-latency-probe.mjs 300 --gate --trace-source --source-mode layered --source-fps 144 --source-size 3840x2160
+```
+
+原生`window-state`只读取指定自建控制端PID的窗口计数和前台归属；测量前后须原生可见、非最小化、文档visible，OS前台属于该控制端。保留Tauri焦点及document.hasFocus原值作为诊断，门禁不凭单一API猜测。测试源请求一次既有Tauri聚焦命令，失败或前台不符不放宽门禁。此检查不证明整个测量期间始终前台，测试时仍须避免切换窗口。
+
+`--optical-readback main|roi|roi-gpu|off`是**观察器对照**，默认main保留原基线。main直接从生产画布读取；roi将底部200×120拷到独立小画布，指定`willReadFrequently:true`；roi-gpu将同一提示显式设false。名称表示请求设置，不证明实际GPU后端。三者CRC解码位置与终点时间不变，仍逐次成功绘制观察；原生产画布始终不设置willReadFrequently。输出`opticalObserver`含实际上下文属性、每次读码CPU耗时、P50/P95/P99/max及是否丢诊断条目。该耗时在当帧终点之后，却会扰动后续帧，**不能从总延迟扣除，也不能把观察器变更称为产品加速**。[HTML标准](https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently)说明该提示允许针对读回优化，并不保证更快或指定GPU实现。
+
+off完全关闭测量期间的光学读回，只取指定次数的成功Canvas提交，输出native→WebView和WebView→Canvas等部分链路诊断。光学样本为0、总源延迟为null、baselinePassed恒false；拒绝与`--gate`或`--trace-source`组合。结束后截图/四角检查不补充源时延证据。正常退出只表示诊断完成，不证明端到端时延或内容刷新速率。
+
+```powershell
+node scripts/native-latency-probe.mjs 300 --gate --trace-source --source-mode layered --source-fps 144 --source-size 3840x2160 --optical-readback roi
+```
+
+2026-12-05已获得实际3840×2160源、全分辨率解码图四角及300码匹配，但源约51次/秒，完整链路P95与观察器开销仍未过目标。各模式与失败证据见[低开销测试源与4K链路验证](../09_test/2026-12-05-低开销测试源与4K链路验证.md)。这些是独立基线，未实现真实4K/144Hz或物理显示验收。
 
 仅跑编码/传输部分可使用：
 

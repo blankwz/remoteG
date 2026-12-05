@@ -12,14 +12,19 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { summarizeSourcePaint } from './lib/source-paint-trace.mjs';
+import { parseSourceOptions, sourceExtentValid, parseOpticalReadback } from './lib/latency-source-options.mjs';
+import { controllerReadyForMeasurement } from './lib/latency-controller-state.mjs';
 
 if (process.platform !== 'win32') throw new Error('This WGC/WebView2 probe requires Windows.');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outputBase = join(root, 'target', 'local-qa'); await mkdir(outputBase, { recursive: true });
 const output = await mkdtemp(join(outputBase, 'native-latency-'));
 const requested = Number(process.argv[2] ?? 300);
+const sourceOptions = parseSourceOptions(process.argv.slice(2));
+const opticalReadback = parseOpticalReadback(process.argv.slice(2));
 const traceSource = process.argv.includes('--trace-source');
 const sourcePaintRecords = []; let sourcePaintParseErrors = 0; let sourcePaintDropped = 0;
+let sourceConfiguration; let sourceConfigurationCount = 0;
 if (!Number.isInteger(requested) || requested < 30 || requested > 1200) throw new Error('Sample count must be 30..1200');
 if (process.argv.includes('--gate') && requested < 300) throw new Error('Acceptance requires at least 300 unique optical samples');
 const require = createRequire(join(root, 'apps/rd-controller/package.json'));
@@ -40,7 +45,7 @@ async function eventually(fn, timeout = 30_000) {
 }
 const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port; await new Promise(resolve => server.close(resolve));
-let browser; let page; let finalResult;
+let browser; let page; let finalResult; let ownedSourcePid;
 try {
   await fetch('http://127.0.0.1:1420/').then(response => { if (!response.ok) throw new Error('Vite not ready'); });
   const agentDir = join(output, 'agent'); await mkdir(agentDir);
@@ -61,10 +66,19 @@ try {
   browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, protocolTimeout: 90_000 });
   page = await eventually(async () => (await browser.pages()).find(page => page.url().startsWith('http://127.0.0.1:1420')));
   await page.waitForFunction(() => Boolean(window.__TAURI_INTERNALS__), { timeout: 15_000 });
-  const testwin = child('source', 'clarity-bench.exe', ['testwin', '--mode', 'clock', '--size', '800x600', ...(traceSource ? ['--trace-paint'] : [])]);
-  if (traceSource) {
+  const testwin = child('source', 'clarity-bench.exe', ['testwin', '--mode', 'clock', '--size', sourceOptions.size,
+    ...(sourceOptions.mode !== 'gdi' ? [sourceOptions.mode === 'layered' ? '--layered-clock' : '--cached-clock', '--source-fps', String(sourceOptions.fps)] : []),
+    ...(traceSource ? ['--trace-paint'] : [])]);
+  ownedSourcePid = testwin.pid;
+  {
     const sourceLines = createInterface({ input: testwin.stdout });
     sourceLines.on('line', line => {
+      if (line.startsWith('RD_SOURCE_CONFIG=')) {
+        try { sourceConfiguration = JSON.parse(line.slice('RD_SOURCE_CONFIG='.length)); sourceConfigurationCount++; }
+        catch { sourcePaintParseErrors++; }
+        return;
+      }
+      if (!traceSource) return;
       if (!line.startsWith('RD_SOURCE_PAINT=')) return;
       try {
         const record = JSON.parse(line.slice('RD_SOURCE_PAINT='.length));
@@ -73,8 +87,35 @@ try {
       } catch { sourcePaintParseErrors++; }
     });
   }
+  await eventually(() => { if (testwin.exitCode !== null) throw new Error('Source exited; rebuild clarity-bench'); return sourceConfiguration; });
+  if (sourceConfigurationCount !== 1 || sourceConfiguration.sourceMode !== sourceOptions.mode
+    || sourceConfiguration.targetFps !== sourceOptions.fps
+    || sourceConfiguration.width !== sourceOptions.width || sourceConfiguration.height !== sourceOptions.height
+    || sourceConfiguration.timerKind !== (sourceOptions.mode !== 'gdi' ? 'high-resolution-waitable' : 'legacy-wm-timer-16ms')) {
+    throw new Error(`Native source configuration differs from request: ${JSON.stringify(sourceConfiguration)}`);
+  }
+  const focusPreparation = await page.evaluate(async () => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    const before = { nativeVisible: await invoke('plugin:window|is_visible', { label: 'main' }),
+      nativeMinimized: await invoke('plugin:window|is_minimized', { label: 'main' }),
+      nativeFocused: await invoke('plugin:window|is_focused', { label: 'main' }),
+      documentVisibility: document.visibilityState, documentHasFocus: document.hasFocus() };
+    const error = await invoke('plugin:window|set_focus', { label: 'main' }).then(() => null, error => String(error));
+    return { before, error };
+  });
+  const readOsControllerState = async name => {
+    const inspector = child(name, 'clarity-bench.exe', ['window-state', String(controller.pid)]);
+    let stdout = ''; inspector.stdout.on('data', data => { stdout += data.toString(); });
+    await new Promise((resolve, reject) => { inspector.once('error', reject); inspector.once('close', resolve); });
+    const line = stdout.split(/\r?\n/).find(line => line.startsWith('RD_CONTROLLER_STATE='));
+    if (inspector.exitCode !== 0 || !line) throw new Error('Native controller state inspector failed');
+    const state = JSON.parse(line.slice('RD_CONTROLLER_STATE='.length));
+    if (state.expectedProcessId !== controller.pid) throw new Error('Controller state belongs to a different process');
+    return state;
+  };
+  const osControllerBefore = await readOsControllerState('controller-state-before');
   console.log(JSON.stringify({ output, agentPid: agent.pid, controllerPid: controller.pid, sourcePid: testwin.pid, samplesRequested: requested }));
-  finalResult = await page.evaluate(async ({ address, sourcePid, requested }) => {
+  finalResult = await page.evaluate(async ({ address, sourcePid, requested, sourceFps, focusPreparation, expectedWidth, expectedHeight, opticalReadback }) => {
     const devices = await import('/src/api/devices.ts');
     const windows = await import('/src/api/windows.ts');
     const session = await import('/src/api/session.ts');
@@ -83,6 +124,13 @@ try {
     const { readLatencyCode } = await import('/src/video/latencyCode.ts');
     const { call, isTauriRuntime } = await import('/src/api/bridge.ts');
     if (!isTauriRuntime()) throw new Error('Native Tauri bridge missing; refusing mock evidence');
+    const readControllerState = async () => ({
+      nativeVisible: await call('plugin:window|is_visible', { label: 'main' }),
+      nativeMinimized: await call('plugin:window|is_minimized', { label: 'main' }),
+      nativeFocused: await call('plugin:window|is_focused', { label: 'main' }),
+      documentVisibility: document.visibilityState, documentHasFocus: document.hasFocus(),
+      screenWidth: screen.width, screenHeight: screen.height, dpr: devicePixelRatio,
+    });
     const start = performance.now();
     await devices.setDecodeCaps({ h264Baseline420: true, h264High444: false, hevc: false, av1: false });
     const device = await devices.pairDevice(address, '123456', 'isolated optical probe');
@@ -97,32 +145,54 @@ try {
     if (!source) throw new Error(`Owned source window pid ${sourcePid} was not enumerated; windows=${JSON.stringify(observed.map(window => ({ pid: window.pid, process: window.process, sourceTitle: window.title.includes('clarity') ? window.title : '<other>' })))}`);
     await call('frame_trace', { deviceId: device.id, windowId: source.id, action: 'start', maxSamples: 4096 });
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'max-width:100%;height:auto';
+    canvas.dataset.rdLatencySource = 'true';
     const stage = document.createElement('section');
+    stage.dataset.sourceWindowId = source.id; stage.dataset.sourcePid = String(sourcePid); stage.dataset.deviceId = device.id;
     stage.style.cssText = 'position:fixed;inset:0;background:#111;z-index:99999;display:grid;place-items:center';
     stage.append(canvas); document.body.append(stage);
+    const controllerBefore = await readControllerState();
     const context = canvas.getContext('2d', { alpha: false, desynchronized: true });
     if (!context) throw new Error('No Canvas context');
+    // A distinct diagnostic mode. Never set willReadFrequently on the production render canvas.
+    const roi = document.createElement('canvas'); roi.width = 200; roi.height = 120;
+    const opticalEnabled = opticalReadback !== 'off';
+    const usesRoi = opticalReadback === 'roi' || opticalReadback === 'roi-gpu';
+    const roiContext = usesRoi ? roi.getContext('2d', { alpha: false, willReadFrequently: opticalReadback === 'roi' }) : null;
+    if (usesRoi && !roiContext) throw new Error('No ROI readback context');
+    const readbackRecords = []; let readbackDropped = 0;
     const samples = []; const seenCodes = new Set(); let decoder; let latestStats; let warmup = 0; let rejected = 0; let duplicate = 0;
     const clockBefore = Date.now() - (performance.timeOrigin + performance.now());
     let resolveDone, rejectDone;
     const done = new Promise((resolve, reject) => { resolveDone = resolve; rejectDone = reject; });
-    const timer = setTimeout(() => rejectDone(new Error(`Only ${samples.length}/${requested} valid optical samples; rejected=${rejected}; diagnostics=${JSON.stringify(decoder?.diagnostics())}`)), 60_000);
+    const timer = setTimeout(() => rejectDone(new Error(`Only ${samples.length}/${requested} ${opticalEnabled ? 'valid optical samples' : 'Canvas submits (optical OFF)'}; rejected=${rejected}; canvas=${canvas.width}x${canvas.height}; diagnostics=${JSON.stringify(decoder?.diagnostics())}`)), 60_000);
     const makeDecoder = codec => new H264Decoder(canvas, stats => { latestStats = stats; }, codec, () => { void session.requestKeyframe(device.id, source.id); }, ack => {
       void session.reportFrameAck(device.id, source.id, ack.lastRenderedSeq, ack.decodeQueue, ack.decodeMs, ack.renderMs).catch(rejectDone);
     }, timing => {
       try {
         if (samples.length >= requested) return;
+        if (canvas.width !== expectedWidth || canvas.height !== expectedHeight) {
+          rejectDone(new Error(`Actual decoded size ${canvas.width}x${canvas.height} differs from source ${expectedWidth}x${expectedHeight}`));
+          return;
+        }
         const drawnAt = timing.drawnUnixMs; // drawImage completed, before optical readback
-        const code = readLatencyCode(context);
-        if (!code) { rejected++; return; }
-        const key = `${code.unixMs}:${code.frame}`; if (seenCodes.has(key)) { duplicate++; return; } seenCodes.add(key);
-        const latencyMs = drawnAt - code.unixMs;
-        if (latencyMs < -3 || latencyMs > 10_000) { rejectDone(new Error(`Invalid same-host clock delta ${latencyMs}`)); return; }
+        let code = null;
+        if (opticalEnabled) {
+          const readbackStart = performance.now();
+          if (roiContext) roiContext.drawImage(canvas, 0, canvas.height - 120, 200, 120, 0, 0, 200, 120);
+          code = readLatencyCode(roiContext ?? context);
+          if (readbackRecords.length < 16384) readbackRecords.push({ renderedSeq: timing.header.seq,
+            elapsedMs: performance.now() - readbackStart, validCode: code !== null });
+          else readbackDropped++;
+          if (!code) { rejected++; return; }
+          const key = `${code.unixMs}:${code.frame}`; if (seenCodes.has(key)) { duplicate++; return; } seenCodes.add(key);
+        }
+        const latencyMs = code ? drawnAt - code.unixMs : null;
+        if (latencyMs !== null && (latencyMs < -3 || latencyMs > 10_000)) { rejectDone(new Error(`Invalid same-host clock delta ${latencyMs}`)); return; }
         if (warmup++ < 10) return;
         const senderMs = Number(timing.header.ptsUs) / 1000;
         const nativeMs = timing.header.nativeReceivedUnixUs === undefined ? null : Number(timing.header.nativeReceivedUnixUs) / 1000;
-        samples.push({ sourceUnixMs: code.unixMs, sourceFrame: code.frame, renderedSeq: timing.header.seq, senderPtsUs: String(timing.header.ptsUs), drawnUnixMs: timing.drawnUnixMs, latencyMs,
-          sourceToSenderMs: senderMs - code.unixMs,
+        samples.push({ sourceUnixMs: code?.unixMs ?? null, sourceFrame: code?.frame ?? null, renderedSeq: timing.header.seq, senderPtsUs: String(timing.header.ptsUs), drawnUnixMs: timing.drawnUnixMs, latencyMs,
+          sourceToSenderMs: code ? senderMs - code.unixMs : null,
           senderToNativeMs: nativeMs === null ? null : nativeMs - senderMs,
           nativeToWebViewMs: nativeMs === null ? null : timing.receivedUnixMs - nativeMs,
           webViewToDrawMs: timing.drawnUnixMs - timing.receivedUnixMs });
@@ -141,7 +211,7 @@ try {
       for (const sample of samples) {
         const frame = bySeq.get(sample.renderedSeq);
         sample.trace = frame ?? null;
-        sample.captureClockValid = Boolean(frame && frame.compositorUnixUs !== null && frame.callbackUnixUs !== null && !frame.reusedCapture && frame.calibrationErrorUs <= 1000
+        sample.captureClockValid = Boolean(opticalEnabled && frame && frame.compositorUnixUs !== null && frame.callbackUnixUs !== null && !frame.reusedCapture && frame.calibrationErrorUs <= 1000
           && String(frame.ptsUs) === sample.senderPtsUs
           && frame.callbackUnixUs / 1000 >= sample.sourceUnixMs - 3);
         if (frame) {
@@ -157,28 +227,41 @@ try {
         sample.sourceToCallbackMs = frame.callbackUnixUs / 1000 - sample.sourceUnixMs;
       }
       const clockAfter = Date.now() - (performance.timeOrigin + performance.now());
+      const controllerAfter = await readControllerState();
       if (Math.abs(clockAfter - clockBefore) > 3) throw new Error('Host wall clock changed during measurement');
-      const values = samples.map(sample => sample.latencyMs).sort((a, b) => a - b);
-      const percentile = p => values[Math.round((values.length - 1) * p)];
+      const values = samples.map(sample => sample.latencyMs).filter(value => typeof value === 'number').sort((a, b) => a - b);
+      const percentile = p => values.length ? values[Math.round((values.length - 1) * p)] : null;
       const stageSummary = field => {
         const values = samples.map(sample => sample[field]).filter(value => typeof value === 'number' && Number.isFinite(value)).sort((a,b) => a-b);
         if (values.length !== samples.length) return { samples: values.length, p50: null, p95: null, p99: null };
         const at = p => values[Math.round((values.length - 1) * p)];
         return { samples: values.length, p50: at(.5), p95: at(.95), p99: at(.99) };
       };
+      const readbackTimes = readbackRecords.map(record => record.elapsedMs).sort((a,b) => a-b);
+      const readbackAt = p => readbackTimes.length ? readbackTimes[Math.round((readbackTimes.length-1)*p)] : null;
       if (samples.some(sample => sample.nativeToWebViewMs === null)) throw new Error('Native timing trailer missing; rebuild the debug controller');
       return {
         sourceWindowId: source.id,
+        opticalObserver: { mode: opticalReadback, scope: opticalEnabled ? 'CPU time for optional ROI copy plus optical getImageData and CRC; after the measured Canvas-submit endpoint' : 'No optical observation during measurement; native-to-Canvas diagnostic only',
+          affectsFollowingFrames: opticalEnabled, renderContextAttributes: context.getContextAttributes(),
+          readbackContextAttributes: opticalEnabled ? (roiContext ?? context).getContextAttributes() : null,
+          samples: readbackRecords.length, dropped: readbackDropped,
+          elapsedMs: { p50: readbackAt(.5), p95: readbackAt(.95), p99: readbackAt(.99), max: readbackTimes.at(-1) ?? null }, records: readbackRecords },
+        decodedExtent: [[8,8],[canvas.width-8,8],[8,canvas.height-8],[canvas.width-8,canvas.height-8]]
+          .map(([x,y]) => ({x,y,rgb:Array.from(context.getImageData(x,y,1,1).data).slice(0,3)})),
+        decodedPng: canvas.toDataURL('image/png'),
+        controllerEnvironment: { beforeFocusRequest: focusPreparation.before, before: controllerBefore,
+          after: controllerAfter, focusRequestError: focusPreparation.error },
         decodedWhitePatch: Array.from(context.getImageData(Math.floor(canvas.width / 2), canvas.height - 150, 1, 1).data).slice(0,3),
-        scope: 'same-host-source-GDI-marker-to-controller-Canvas-submit', stages: ['GDI source paint', 'WGC', 'encoder', 'QUIC', 'Tauri raw Channel', 'WebCodecs', 'Canvas drawImage'],
-        sampling: 'first appearance of each unique optical code, observed on every successful draw; independent of throttled FrameAck',
+        scope: opticalEnabled ? 'same-host-source-GDI-marker-to-controller-Canvas-submit' : 'native-IPC-to-controller-Canvas-submit-NO-optical-source-latency', stages: ['GDI source paint', 'WGC', 'encoder', 'QUIC', 'Tauri raw Channel', 'WebCodecs', 'Canvas drawImage'],
+        sampling: opticalEnabled ? 'first appearance of each unique optical code, observed on every successful draw; independent of throttled FrameAck' : 'every successful Canvas-submit; no source timecode or unique-source-content claim',
         excluded: ['monitor scan-out', 'cross-host clock synchronization', '4K/144Hz acceptance'],
         nativeBridge: true, requestedFps: 144, width: canvas.width, height: canvas.height, codec: ack.codec,
-        uniqueOpticalSamples: samples.length, rejectedCodes: rejected, duplicateCodes: duplicate, warmupSamples: Math.min(warmup, 10),
-        observedUniqueCodeHz: (samples.length - 1) * 1000 / (samples.at(-1).sourceUnixMs - samples[0].sourceUnixMs),
-        sourceTimerTargetHz: 60, elapsedMs: performance.now() - start, clockBeforeMs: clockBefore, clockAfterMs: clockAfter,
+        uniqueOpticalSamples: opticalEnabled ? samples.length : 0, renderedSamples: samples.length, rejectedCodes: rejected, duplicateCodes: duplicate, warmupSamples: Math.min(warmup, 10),
+        observedUniqueCodeHz: opticalEnabled ? (samples.length - 1) * 1000 / (samples.at(-1).sourceUnixMs - samples[0].sourceUnixMs) : null,
+        sourceTimerTargetHz: sourceFps, elapsedMs: performance.now() - start, clockBeforeMs: clockBefore, clockAfterMs: clockAfter,
         latencyMs: { p50: percentile(.5), p95: percentile(.95), p99: percentile(.99) },
-        acceptance: { baselineP95LimitMs: 25, baselinePassed: samples.length >= 300 && percentile(.95) <= 25 && samples.every(sample => sample.captureClockValid) },
+        acceptance: { baselineP95LimitMs: 25, baselinePassed: opticalEnabled && samples.length >= 300 && percentile(.95) <= 25 && samples.every(sample => sample.captureClockValid) },
         stageLatencyMs: Object.fromEntries(['sourceToSenderMs','senderToNativeMs','nativeToWebViewMs','webViewToDrawMs','captureReadbackMs','captureQueueMs','encodeCallMs','callbackToDrawMs','sourceToCallbackMs'].map(field => [field, stageSummary(field)])),
         compositorPhaseMs: {
           interpretation: 'WGC SystemRelativeTime projected from QPC. Observed ahead of callback on this host; signed phase offsets, NOT elapsed stage latency or an acceptance gate.',
@@ -190,7 +273,29 @@ try {
         decoder: decoder.diagnostics(), latestStats, samples,
       };
     } finally { clearTimeout(timer); decoder.close(); }
-  }, { address, sourcePid: testwin.pid, requested });
+  }, { address, sourcePid: testwin.pid, requested, sourceFps: sourceConfiguration.targetFps,
+    expectedWidth: sourceConfiguration.width, expectedHeight: sourceConfiguration.height, focusPreparation, opticalReadback });
+  finalResult.sourceConfiguration = sourceConfiguration;
+  await writeFile(join(output, 'decoded.png'), Buffer.from(finalResult.decodedPng.split(',')[1], 'base64'));
+  delete finalResult.decodedPng; finalResult.decodedImage = 'decoded.png';
+  const extentValid = sourceExtentValid(finalResult.decodedExtent, sourceConfiguration.width, sourceConfiguration.height);
+  finalResult.acceptance.sourceExtentValid = extentValid;
+  if (!extentValid) {
+    await writeFile(join(output, 'partial.json'), JSON.stringify(finalResult, null, 2));
+    throw new Error('Decoded source extent sentinel missing; refusing requested-resolution evidence');
+  }
+  const environment = finalResult.controllerEnvironment;
+  environment.osBefore = osControllerBefore;
+  environment.osAfter = await readOsControllerState('controller-state-after');
+  const environmentValid = environment.focusRequestError === null
+    && controllerReadyForMeasurement(environment.before, environment.osBefore, controller.pid)
+    && controllerReadyForMeasurement(environment.after, environment.osAfter, controller.pid);
+  finalResult.acceptance.controllerEnvironmentValid = environmentValid;
+  finalResult.acceptance.baselinePassed = finalResult.acceptance.baselinePassed && environmentValid;
+  if (finalResult.width !== sourceConfiguration.width || finalResult.height !== sourceConfiguration.height) {
+    await writeFile(join(output, 'partial.json'), JSON.stringify(finalResult, null, 2));
+    throw new Error('Actual decoded size differs from the native source; refusing requested-resolution evidence');
+  }
   if (traceSource) {
     finalResult.sourcePaintTrace = summarizeSourcePaint(sourcePaintRecords, finalResult.samples,
       { parseErrors: sourcePaintParseErrors, dropped: sourcePaintDropped });
@@ -208,6 +313,7 @@ try {
   await writeFile(join(output, 'result.json'), JSON.stringify(finalResult, null, 2));
   if (process.argv.includes('--gate') && !finalResult.acceptance.baselinePassed) process.exitCode = 2;
   const summary = { ...finalResult, samples: `[${finalResult.samples.length} records in result.json]` };
+  summary.opticalObserver = { ...finalResult.opticalObserver, records: `[${finalResult.opticalObserver.records.length} records in result.json]` };
   if (summary.sourcePaintTrace) summary.sourcePaintTrace = {
     ...summary.sourcePaintTrace, records: `[${summary.sourcePaintTrace.recorded} records in result.json]`,
   };
@@ -216,6 +322,26 @@ try {
   await page.screenshot({ path: join(output, 'controller.png') });
 } catch (error) {
   await writeFile(join(output, 'error.txt'), String(error.stack ?? error));
+  if (page && ownedSourcePid) {
+    try {
+      const failure = await page.evaluate(async expectedPid => {
+        const canvas = document.querySelector('canvas[data-rd-latency-source="true"]');
+        if (!canvas) return null;
+        const stage = canvas.parentElement;
+        if (Number(stage.dataset.sourcePid) !== expectedPid) throw new Error('Failure canvas is not the owned source');
+        const windows = await window.__TAURI_INTERNALS__.invoke('list_windows', { deviceId: stage.dataset.deviceId });
+        const source = windows.find(window => window.pid === expectedPid && window.id === stage.dataset.sourceWindowId);
+        return { canvasWidth: canvas.width, canvasHeight: canvas.height, sourceWindowId: stage.dataset.sourceWindowId,
+          source: source ? { id: source.id, pid: source.pid, w: source.w, h: source.h, minimized: source.minimized } : null };
+      }, ownedSourcePid);
+      await writeFile(join(output, 'failure.json'), JSON.stringify({ sourceConfiguration, failure }, null, 2));
+      await page.screenshot({ path: join(output, 'failed-controller.png') });
+      if (failure?.source) {
+        const reference = child('failed-source-capture', 'clarity-bench.exe', ['capture', `hwnd:${failure.sourceWindowId}`, join(output, 'failed-source.png')]);
+        await eventually(() => reference.exitCode !== null, 15_000);
+      }
+    } catch (inspectionError) { await writeFile(join(output, 'failure-inspection-error.txt'), String(inspectionError)); }
+  }
   console.error(`Native probe failed; evidence: ${output}\n${error.stack}`); process.exitCode = 1;
 } finally {
   if (page) await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('quit_app')).catch(() => undefined);

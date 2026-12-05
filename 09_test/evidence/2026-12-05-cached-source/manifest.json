@@ -1,0 +1,551 @@
+{
+  "date": "2026-12-05",
+  "purpose": "Real native chain evidence; no 4K/144Hz or stable-latency completion claim",
+  "baselineCommit": "76415a2f8af4e4447495ff609b1f3978ffa24a97",
+  "sourceHashCaveat": "Current CLI rebuilt for help text after 4K main/ROI/ROI-GPU runs. Current hash is not retroactive evidence of their exact executable; guarded 800x600 and optical-OFF runs used this rebuilt CLI. Runtime agent/controller unchanged. Probe evolved explicitly during diagnostics; raw result fields show each scope. Earlier runs without extent/OS guards are preliminary.",
+  "runs": [
+    {
+      "name": "cached-60-preliminary",
+      "originalDirectory": "target\\local-qa\\native-latency-GyLKsW",
+      "processExitCode": 2,
+      "note": ""
+    },
+    {
+      "name": "cached-144-preliminary",
+      "originalDirectory": "target\\local-qa\\native-latency-pBoYJZ",
+      "processExitCode": 0,
+      "note": ""
+    },
+    {
+      "name": "source-size-clamped",
+      "originalDirectory": "target\\local-qa\\native-latency-0ZpYJS",
+      "processExitCode": 1,
+      "note": ""
+    },
+    {
+      "name": "focus-api-pilot",
+      "originalDirectory": "target\\local-qa\\native-latency-TRRI7P",
+      "processExitCode": 0,
+      "note": "Exit 0 without eligible 300-code gate is diagnostic only"
+    },
+    {
+      "name": "cached-4k-missing-code-initial",
+      "originalDirectory": "target\\local-qa\\native-latency-Va3yX6",
+      "processExitCode": 1,
+      "note": ""
+    },
+    {
+      "name": "cached-4k-missing-code",
+      "originalDirectory": "target\\local-qa\\native-latency-m7h05K",
+      "processExitCode": 1,
+      "note": ""
+    },
+    {
+      "name": "layered-4k-pilot",
+      "originalDirectory": "target\\local-qa\\native-latency-Lx6XXi",
+      "processExitCode": 0,
+      "note": "Exit 0 without eligible 300-code gate is diagnostic only"
+    },
+    {
+      "name": "layered-4k-baseline",
+      "originalDirectory": "target\\local-qa\\native-latency-ruN7LD",
+      "processExitCode": 2,
+      "note": ""
+    },
+    {
+      "name": "vite-unavailable",
+      "originalDirectory": "target\\local-qa\\native-latency-EObkBw",
+      "processExitCode": 1,
+      "note": ""
+    },
+    {
+      "name": "layered-4k-observer-main",
+      "originalDirectory": "target\\local-qa\\native-latency-XTaq5W",
+      "processExitCode": 2,
+      "note": ""
+    },
+    {
+      "name": "layered-4k-observer-roi",
+      "originalDirectory": "target\\local-qa\\native-latency-W90N1p",
+      "processExitCode": 2,
+      "note": ""
+    },
+    {
+      "name": "layered-4k-observer-roi-gpu",
+      "originalDirectory": "target\\local-qa\\native-latency-KP777M",
+      "processExitCode": 2,
+      "note": ""
+    },
+    {
+      "name": "cached-144-guarded",
+      "originalDirectory": "target\\local-qa\\native-latency-UZhy6J",
+      "processExitCode": 0,
+      "note": ""
+    },
+    {
+      "name": "layered-4k-observer-off",
+      "originalDirectory": "target\\local-qa\\native-latency-E3PJuI",
+      "processExitCode": 0,
+      "note": "Exit 0 without eligible 300-code gate is diagnostic only"
+    }
+  ],
+  "currentBinarySha256": {
+    "clarity-bench.exe": "ffee156774f58c97a1dac04cfae0c1b9e60a7a8cfdf86234d124bca5c2742487",
+    "rd-agent.exe": "8d101860c126224bc9a3250d1bdbd8d20a1e79597d47c1cd19b3bd635d1b8b57",
+    "rd-controller.exe": "1c0102c92a29e13e4f30599ab6cbc76a531fc781eaaf259c3ffb9cec9f43a3c6"
+  },
+  "files": {
+    "cached-144-guarded/agent.log": {
+      "bytes": 12558,
+      "sha256": "f0fe614e99a7ca90f8cddcd010c34fe2030ae5ec9036697fe03a2250362248c4"
+    },
+    "cached-144-guarded/controller-state-after.log": {
+      "bytes": 142,
+      "sha256": "a146caf6fecb7fbbca699d1e420ab1b09924e406e3d91559aa61eca2d32d028c"
+    },
+    "cached-144-guarded/controller-state-before.log": {
+      "bytes": 142,
+      "sha256": "a146caf6fecb7fbbca699d1e420ab1b09924e406e3d91559aa61eca2d32d028c"
+    },
+    "cached-144-guarded/controller.log": {
+      "bytes": 10550,
+      "sha256": "ec64605c0c0a421c624ccb7ff8dc1de7a74aaae74c8db28974c42731665010b0"
+    },
+    "cached-144-guarded/controller.png": {
+      "bytes": 133806,
+      "sha256": "a120e721a3a9744046094ab1208853c13ca89cb6fbb644ca2f63696cb4b73132"
+    },
+    "cached-144-guarded/decoded.png": {
+      "bytes": 183469,
+      "sha256": "f59a4b97d1d7abe8730b831ec1a1b9a008901ba872aa9864363a760fc3c205a6"
+    },
+    "cached-144-guarded/result.json": {
+      "bytes": 664170,
+      "sha256": "9e1736e63cca9768fef918efb0adfc1e2dd4075a85b663f6c2aaf25b7e1c27fe"
+    },
+    "cached-144-guarded/source-capture.log": {
+      "bytes": 81,
+      "sha256": "8ec5b489eb97251c11e8a5b1696225ee3e4d385460780501fe10a00396da10bd"
+    },
+    "cached-144-guarded/source-configuration.txt": {
+      "bytes": 122,
+      "sha256": "86640d86101a738f25ac752d04dc1e5b44d917149960d8d61c7d5718b97766e4"
+    },
+    "cached-144-guarded/source.png": {
+      "bytes": 151841,
+      "sha256": "2c76d411419ea4262641c58de9cafdf6571e492c4414b2dbc4dc43e87b45dee0"
+    },
+    "cached-144-preliminary/agent.log": {
+      "bytes": 12558,
+      "sha256": "3d8d0cea23d56cf0d92b712737429a06077235a3ca7382b3d764b0358432dc86"
+    },
+    "cached-144-preliminary/controller.log": {
+      "bytes": 10550,
+      "sha256": "e854b8d2433bbdaa91d58a3e4efc7d5362d7c4e98571ad8f07a1600485e4c041"
+    },
+    "cached-144-preliminary/controller.png": {
+      "bytes": 134361,
+      "sha256": "d6c2eec0cfb452b48b1b3f9130fa8fc40790dd5f51e3610700fc754fa131acc0"
+    },
+    "cached-144-preliminary/result.json": {
+      "bytes": 589347,
+      "sha256": "fa4634ffd59d173eeb4a334b51dddd704a0840d20119e11bbdaa8312bd19577a"
+    },
+    "cached-144-preliminary/source-capture.log": {
+      "bytes": 81,
+      "sha256": "8ec5b489eb97251c11e8a5b1696225ee3e4d385460780501fe10a00396da10bd"
+    },
+    "cached-144-preliminary/source-configuration.txt": {
+      "bytes": 122,
+      "sha256": "86640d86101a738f25ac752d04dc1e5b44d917149960d8d61c7d5718b97766e4"
+    },
+    "cached-144-preliminary/source.png": {
+      "bytes": 151185,
+      "sha256": "c06211d79ae521a4fb86f6689eeeaedcc08d537559143fc07a87ccc46f42f8c6"
+    },
+    "cached-4k-missing-code/agent.log": {
+      "bytes": 12558,
+      "sha256": "f7a21ac97721ca10c55a8cc792c2137a96bbca841aeb0afa0fbef64604586448"
+    },
+    "cached-4k-missing-code/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "8c58d68d77e68a882d81d9055a6001fbc3fedbd32fcf002b63193888dd3f66d5"
+    },
+    "cached-4k-missing-code/controller.log": {
+      "bytes": 10550,
+      "sha256": "99dcc129e51697aa752f2cb8e13d1793f53e2e1f3a5fdf8a77adc85130034e79"
+    },
+    "cached-4k-missing-code/error.txt": {
+      "bytes": 1965,
+      "sha256": "6ba2082f4cc204ee0ab9d4cda7c7861c09eac70b52ac25dccf3e1d1eb478e156"
+    },
+    "cached-4k-missing-code/failed-controller.png": {
+      "bytes": 15142,
+      "sha256": "3d36d80f217353b850f6858f634da1f0d7f616f059b37765053c0b0b88055185"
+    },
+    "cached-4k-missing-code/failed-source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "cached-4k-missing-code/failed-source.png": {
+      "bytes": 254304,
+      "sha256": "100eecb0c309af17f2da97f4fd431afe9002599c9c4efbe38f6e2b37538a1f5d"
+    },
+    "cached-4k-missing-code/failure.json": {
+      "bytes": 397,
+      "sha256": "5d7c7882f6e978d10351d2e06f34758a5ae0264cb577b6137441ab135f12dbe6"
+    },
+    "cached-4k-missing-code/source-configuration.txt": {
+      "bytes": 124,
+      "sha256": "59baf48199157a144330ede9ad72aa4e76ef1b1d3472d35b7415e299713fc41f"
+    },
+    "cached-4k-missing-code-initial/agent.log": {
+      "bytes": 12692,
+      "sha256": "6655ef6540826faeaa9237888688ba526cef6b26df3039e75f9ac3168a258beb"
+    },
+    "cached-4k-missing-code-initial/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "d74f0d15ebe5ada5987c562c3068ea794f6280e16e55453bb7b18b660432f871"
+    },
+    "cached-4k-missing-code-initial/controller.log": {
+      "bytes": 10550,
+      "sha256": "d9d2109ab39c5cfa8589c06ba2af29f4be2a42720f2ee5915a3aa6d20c12bead"
+    },
+    "cached-4k-missing-code-initial/error.txt": {
+      "bytes": 1949,
+      "sha256": "ba11d90a047cf2b980b31e5b1599df9a34a781ce17bb4b7aba41e33845dd60c2"
+    },
+    "cached-4k-missing-code-initial/source-configuration.txt": {
+      "bytes": 124,
+      "sha256": "59baf48199157a144330ede9ad72aa4e76ef1b1d3472d35b7415e299713fc41f"
+    },
+    "cached-60-preliminary/agent.log": {
+      "bytes": 12558,
+      "sha256": "82fa0718628e5c7824d45c60fc22c726837e5730a028a98f6803011cd1735c4e"
+    },
+    "cached-60-preliminary/controller.log": {
+      "bytes": 10550,
+      "sha256": "3d6b5f0bb183396e756a37bd34529cad46b4eb7e3f1fb8647d990db32335bc49"
+    },
+    "cached-60-preliminary/controller.png": {
+      "bytes": 133649,
+      "sha256": "b9236d7baeca6bc892fe2848f95b357ec00aa0d0af03e42773e8e2345d6e9cc9"
+    },
+    "cached-60-preliminary/result.json": {
+      "bytes": 467592,
+      "sha256": "b9c0eb87ea781b592a947748c5b996a2e2e420f4f0004375e0068b19c044b88b"
+    },
+    "cached-60-preliminary/source-capture.log": {
+      "bytes": 81,
+      "sha256": "8ec5b489eb97251c11e8a5b1696225ee3e4d385460780501fe10a00396da10bd"
+    },
+    "cached-60-preliminary/source-configuration.txt": {
+      "bytes": 121,
+      "sha256": "298f0fb9f1267922e3a5aa32b9cac33f72ceafe824668ee9b1d6fe514e06ffbd"
+    },
+    "cached-60-preliminary/source.png": {
+      "bytes": 151397,
+      "sha256": "02cf47a466a11a5b589279d712660854082150fb83d19e49114f7294a5152f46"
+    },
+    "cached-source-build.log": {
+      "bytes": 341,
+      "sha256": "ab0dd4371c946b878d3ee2d737d277a2b91e2cd7a0bcdbcc26ebdb2f4a12beee"
+    },
+    "cached-source-clippy.log": {
+      "bytes": 445,
+      "sha256": "b30a5067aa741ab061cb724e0ddef2e71499416fa51c7d9694e8ca81b58d19a8"
+    },
+    "cached-source-node-tests.log": {
+      "bytes": 2178,
+      "sha256": "9007e88785789b7a6c653986c9e3b0e5fa9f8a049e69a819160b17b0f6f00215"
+    },
+    "cached-source-tests.log": {
+      "bytes": 1535,
+      "sha256": "00b808660ed7a9f05863e90bba228edd922d25ef39e04253560483b7eb1c6d4d"
+    },
+    "focus-api-pilot/agent.log": {
+      "bytes": 12558,
+      "sha256": "e92d2ef39cc537f7b9a10b279089d09f75cb5ee41478012f9de079eb17a8f5f4"
+    },
+    "focus-api-pilot/controller.log": {
+      "bytes": 10550,
+      "sha256": "c43885909965719b20cbe900a1700c99f9091dd2d59a5f0805b804df9ddb87b4"
+    },
+    "focus-api-pilot/controller.png": {
+      "bytes": 147771,
+      "sha256": "992403863b26e148be4f50daccf30aaddc01f9d5ec47f1f458d86ddcdc92eb7c"
+    },
+    "focus-api-pilot/result.json": {
+      "bytes": 160569,
+      "sha256": "7f176908c0644ec37629874b0f2174f065891cb93e0528874a5da81bba5a6ed2"
+    },
+    "focus-api-pilot/source-capture.log": {
+      "bytes": 81,
+      "sha256": "8ec5b489eb97251c11e8a5b1696225ee3e4d385460780501fe10a00396da10bd"
+    },
+    "focus-api-pilot/source-configuration.txt": {
+      "bytes": 122,
+      "sha256": "86640d86101a738f25ac752d04dc1e5b44d917149960d8d61c7d5718b97766e4"
+    },
+    "focus-api-pilot/source.png": {
+      "bytes": 151223,
+      "sha256": "8f07fee32dc30ab964ab2315fe3898f699a826b462ab983f9d64b0fdde62fcb5"
+    },
+    "layered-4k-baseline/agent.log": {
+      "bytes": 12558,
+      "sha256": "30ebba4f801c4b5bd926843a2ab429d6164b81b7fa8519d684323cf7c3caacd0"
+    },
+    "layered-4k-baseline/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "b7930306797668bebb0383d59a2b77b8bb032ee332ad6a1e6f97b272b4a31e7c"
+    },
+    "layered-4k-baseline/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "b7930306797668bebb0383d59a2b77b8bb032ee332ad6a1e6f97b272b4a31e7c"
+    },
+    "layered-4k-baseline/controller.log": {
+      "bytes": 10550,
+      "sha256": "dd966de02abe8a835e480357827df09620df981b1cec90b5b50c6ad1850f7b56"
+    },
+    "layered-4k-baseline/controller.png": {
+      "bytes": 17791,
+      "sha256": "8d25daf12634410fabcc36310d3c6dc6aedddf559f35694b6d09f1b6c4b428c4"
+    },
+    "layered-4k-baseline/decoded.png": {
+      "bytes": 431962,
+      "sha256": "8a2537645bca40af1e423c308d5042a3e001735766b7a27830aa3b8b03eef502"
+    },
+    "layered-4k-baseline/result.json": {
+      "bytes": 551404,
+      "sha256": "0af93f50d25b6c551a054c6e9f29d9488457a9a5c35be5855f9f8471b48c509b"
+    },
+    "layered-4k-baseline/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "layered-4k-baseline/source-configuration.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "layered-4k-baseline/source.png": {
+      "bytes": 274817,
+      "sha256": "7db5f0cf20889afccdc0a11be47571861baa1783e991ea01a32dcd9457bd38a4"
+    },
+    "layered-4k-observer-main/agent.log": {
+      "bytes": 12558,
+      "sha256": "de73f1af47d360ef932226f85a5bef90cc2311a4b8d7ec19cde0ff3f252f43c3"
+    },
+    "layered-4k-observer-main/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "c54043bc6cb09c785eae3c5d5a663eea11ec69fe89896aa69bcdd24250e4af71"
+    },
+    "layered-4k-observer-main/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "c54043bc6cb09c785eae3c5d5a663eea11ec69fe89896aa69bcdd24250e4af71"
+    },
+    "layered-4k-observer-main/controller.log": {
+      "bytes": 10550,
+      "sha256": "d963dcaa29d51baaeeee4650579afa442f2484cca3ee953c285ae0fc3f029902"
+    },
+    "layered-4k-observer-main/controller.png": {
+      "bytes": 17871,
+      "sha256": "9ef62370982567368cc65a5f5191395343298c8bd777ef6ef42e19caa44c80df"
+    },
+    "layered-4k-observer-main/decoded.png": {
+      "bytes": 432823,
+      "sha256": "d450f9a360e8d8223cc41a3dfe857ad80fb5f237fc917352e7378ae241c9f789"
+    },
+    "layered-4k-observer-main/result.json": {
+      "bytes": 592015,
+      "sha256": "cf27b8158f30ba2e1c9aec08a8500cefda7985dfbe76f93f8b70625ffa54f68e"
+    },
+    "layered-4k-observer-main/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "layered-4k-observer-main/source-configuration.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "layered-4k-observer-main/source.png": {
+      "bytes": 273982,
+      "sha256": "cb5f1322a0f5f1c62dc92420acb46a442d4db5a7567631747fcf5d8c7c9aa345"
+    },
+    "layered-4k-observer-off/agent.log": {
+      "bytes": 12558,
+      "sha256": "81647af6f1cf2a467f0b0a0d37dde34a8a1739b945d75a6c6075bb9063d1d4d8"
+    },
+    "layered-4k-observer-off/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "a5012f2ed32f4c75b748692e15a78293ccfc67aa5ba6a4117a54c75a59755d9f"
+    },
+    "layered-4k-observer-off/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "a5012f2ed32f4c75b748692e15a78293ccfc67aa5ba6a4117a54c75a59755d9f"
+    },
+    "layered-4k-observer-off/controller.log": {
+      "bytes": 10550,
+      "sha256": "82a85a626532d7cbf2fcd1eb23895d065653d9215eebdd20a8b256897aa652c5"
+    },
+    "layered-4k-observer-off/controller.png": {
+      "bytes": 17829,
+      "sha256": "83ef66d410851db573e360e9fa26281a79e958032020a21ef53b88a75b52cd97"
+    },
+    "layered-4k-observer-off/decoded.png": {
+      "bytes": 433035,
+      "sha256": "2b9161e45e2e7f4a935eb615f55f9152ffc9c4d8170d63e9ea1fb01ea960559e"
+    },
+    "layered-4k-observer-off/result.json": {
+      "bytes": 264230,
+      "sha256": "d0695f8338fee3569e0ec43f20e19d29cf17a958490d01105645c7a07838079f"
+    },
+    "layered-4k-observer-off/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "layered-4k-observer-off/source-configuration.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "layered-4k-observer-off/source.png": {
+      "bytes": 275765,
+      "sha256": "bcdcae3dd720109e4cba17a0462535ec667f12923e2ddd538d4408a4528eab44"
+    },
+    "layered-4k-observer-roi/agent.log": {
+      "bytes": 12558,
+      "sha256": "569deefe522dc711d810d5f395b9054a951a4ffc015b3dab2713cd17ff3dd667"
+    },
+    "layered-4k-observer-roi/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "84f77e2ffe16e12356abe2a597918fb9e27ed005cf718fbed7758f774fa67519"
+    },
+    "layered-4k-observer-roi/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "84f77e2ffe16e12356abe2a597918fb9e27ed005cf718fbed7758f774fa67519"
+    },
+    "layered-4k-observer-roi/controller.log": {
+      "bytes": 10550,
+      "sha256": "d4302b1604144a143ed029883d44e686dfcc0235789805b418bf4566709826b8"
+    },
+    "layered-4k-observer-roi/controller.png": {
+      "bytes": 16792,
+      "sha256": "c84500ad07345d9aa4e7428affa7edcdffd6949b20cdc54bc96b1277f99277d5"
+    },
+    "layered-4k-observer-roi/decoded.png": {
+      "bytes": 402610,
+      "sha256": "4ca38568d7ab0085f2a47fb18201f1204119abc18781139eaa433aa13bc09be1"
+    },
+    "layered-4k-observer-roi/result.json": {
+      "bytes": 581563,
+      "sha256": "c01e00b8b239fafff10ed2fdc93ded40314d6449e25be4832e9ed2a72fdd8ab9"
+    },
+    "layered-4k-observer-roi/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "layered-4k-observer-roi/source-configuration.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "layered-4k-observer-roi/source.png": {
+      "bytes": 274032,
+      "sha256": "ceb7b5b2f19b504b7e33dfcb8abded929084e7487c88aa8f9de001d9a699be7e"
+    },
+    "layered-4k-observer-roi-gpu/agent.log": {
+      "bytes": 12625,
+      "sha256": "e70ffde42c5b74566df80f50cd9bd38a2cbc7500a064c0061a02c7382a852afe"
+    },
+    "layered-4k-observer-roi-gpu/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "f43aef47a83cbaebeea13a827de547ae6360a6949644311f8f5202bfb91b0eda"
+    },
+    "layered-4k-observer-roi-gpu/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "f43aef47a83cbaebeea13a827de547ae6360a6949644311f8f5202bfb91b0eda"
+    },
+    "layered-4k-observer-roi-gpu/controller.log": {
+      "bytes": 10550,
+      "sha256": "6233ad9c3951f90adb279d2dc90a2adf87285a7695a19b3e6d81a9fdadeeed35"
+    },
+    "layered-4k-observer-roi-gpu/controller.png": {
+      "bytes": 17796,
+      "sha256": "e5b97b9f26ec210f7d6c2b129ff4552165fe3f1b0ea463acd48a15ee1e4a4302"
+    },
+    "layered-4k-observer-roi-gpu/decoded.png": {
+      "bytes": 431452,
+      "sha256": "1919a168f5954fc2854f1b5bf4fddeebb12b929693c772dcbdca54ba48270b75"
+    },
+    "layered-4k-observer-roi-gpu/result.json": {
+      "bytes": 605030,
+      "sha256": "95804be772d8d752cd48ec2ca0f3c710430e15d4da467f400548c987a22f06d5"
+    },
+    "layered-4k-observer-roi-gpu/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "layered-4k-observer-roi-gpu/source-configuration.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "layered-4k-observer-roi-gpu/source.png": {
+      "bytes": 275745,
+      "sha256": "0ac5893048652c488384018d0635284c5919c20b83b8348b23b11f7d82976aa8"
+    },
+    "layered-4k-pilot/agent.log": {
+      "bytes": 12558,
+      "sha256": "cb36677f09cd9f96cb5d934ac634df22cd7b3ec27090c97cbc5807d02aa46251"
+    },
+    "layered-4k-pilot/controller-state-after.log": {
+      "bytes": 143,
+      "sha256": "6e44bcfea96924af0c3dd5bb1f41506c34d520648913bb55329ebc63b9d2ddcf"
+    },
+    "layered-4k-pilot/controller-state-before.log": {
+      "bytes": 143,
+      "sha256": "6e44bcfea96924af0c3dd5bb1f41506c34d520648913bb55329ebc63b9d2ddcf"
+    },
+    "layered-4k-pilot/controller.log": {
+      "bytes": 10550,
+      "sha256": "1e0bd3e34ab8a7cd69b5a538d1c9db2482eec9a71a3e3d5863bfce5f00cce52b"
+    },
+    "layered-4k-pilot/controller.png": {
+      "bytes": 18556,
+      "sha256": "7ce426407196dc3e2bd746bc91ef99d7766320a8de5844246f329cabe673dccc"
+    },
+    "layered-4k-pilot/result.json": {
+      "bytes": 126892,
+      "sha256": "e24015bbf91ec8487a7a92aa697e96481ffc5becc2e9492955164c2b8be9e94e"
+    },
+    "layered-4k-pilot/source-capture.log": {
+      "bytes": 85,
+      "sha256": "b15cdbd0bfff4208306ddb90563caae9f532a587097527fec1a834892680ee4b"
+    },
+    "layered-4k-pilot/source-configuration.txt": {
+      "bytes": 125,
+      "sha256": "de45087732ce289e0408239d570e734511129e6d2180c023bad6473f9b791c53"
+    },
+    "layered-4k-pilot/source.png": {
+      "bytes": 274825,
+      "sha256": "c2e1ebfb6dc5af45675e3ef3ea97ce4362a884081f5c9d422b4fa6a65d7b9df9"
+    },
+    "source-size-clamped/agent.log": {
+      "bytes": 10143,
+      "sha256": "2d33b67ae7bd05d09de38c88f42d3682b0c2875ed963bf1c04c38ca2fa4a2e13"
+    },
+    "source-size-clamped/controller.log": {
+      "bytes": 6298,
+      "sha256": "4b289ba8d9cb82db7be87aa01e33b320e24c3f1a993c90700e0a22b23bb3f468"
+    },
+    "source-size-clamped/error.txt": {
+      "bytes": 262,
+      "sha256": "0898bfa4939a3abb5ba13558f773ae0e5775cb4192a258255fbc09eddf56dfc1"
+    },
+    "source-size-clamped/source-configuration.txt": {
+      "bytes": 124,
+      "sha256": "ab13d420f86f46bd5327408029d4f3989fd75581568bc0746e1cbc7cd944a4fb"
+    },
+    "vite-unavailable/error.txt": {
+      "bytes": 260,
+      "sha256": "303b63218d244761dd3ec58fbfc70552cb1a7bc02e80335bd8afcae13fc3d975"
+    }
+  }
+}
