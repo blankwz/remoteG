@@ -5,13 +5,15 @@
 //! - 文字块：9/10/11/12/14/16 pt，ClearType 与灰度各一行，中英文混排；
 //! - 彩色字配彩色背景（红/蓝/绿组合）；
 //! - 1 px 细线（间距 1/2/3）与 1 px 网格；
-//! - `clock` 模式右上角毫秒时间码 + 帧计数，约 60 fps；
+//! - `clock` 模式计时器目标约60Hz；实际源绘制速率需用时间码/帧号核对；
 //! - `scroll` 模式文字区每帧滚动 1 px；
 //! - 左键点击计数与坐标同时写入窗口标题 `clarity-bench clicks=<n> last=<x>,<y>`；
 //! - 右键弹出 3 项上下文菜单（TrackPopupMenu，供 T-025 用例）。
 
 use anyhow::{bail, Context, Result};
 use std::cell::RefCell;
+use std::io::Write;
+use std::time::Instant;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -55,19 +57,23 @@ pub struct TestwinOptions {
     pub width: i32,
     /// 客户区高（物理像素）。
     pub height: i32,
+    /// Opt-in CPU paint telemetry; never changes marker time or flush policy.
+    pub trace_paint: bool,
 }
 
 impl TestwinOptions {
-    /// 解析 `testwin [--mode static|scroll|clock] [--size WxH]`。
+    /// 解析 `testwin [--mode static|scroll|clock] [--size WxH] [--trace-paint]`。
     pub fn parse(args: &[String]) -> Result<Self> {
         let mut opts = Self {
             mode: Mode::Static,
             width: 1280,
             height: 800,
+            trace_paint: false,
         };
         let mut i = 0;
         while i < args.len() {
             match args[i].as_str() {
+                "--trace-paint" => opts.trace_paint = true,
                 "--mode" => {
                     i += 1;
                     opts.mode = match args.get(i).map(String::as_str) {
@@ -127,7 +133,7 @@ struct AppState {
 thread_local! {
     static STATE: RefCell<AppState> = const {
         RefCell::new(AppState {
-            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800 },
+            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false },
             frame: 0,
             clicks: 0,
             last_click: None,
@@ -217,6 +223,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 }
 
 unsafe fn paint(hwnd: HWND) {
+    let paint_started = Instant::now();
     let mut ps = PAINTSTRUCT::default();
     let hdc = BeginPaint(hwnd, &mut ps);
     let (w, h) = STATE.with(|s| {
@@ -231,12 +238,32 @@ unsafe fn paint(hwnd: HWND) {
     let mem = CreateCompatibleDC(Some(hdc));
     let bmp = CreateCompatibleBitmap(hdc, w, h);
     let old = SelectObject(mem, bmp.into());
-    draw_scene(mem, w, h);
+    let marker = draw_scene(mem, w, h);
+    let blit_started = Instant::now();
     let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
+    let blit_finished = Instant::now();
     let _ = SelectObject(mem, old);
     let _ = DeleteObject(bmp.into());
     let _ = DeleteDC(mem);
     let _ = EndPaint(hwnd, &ps);
+    let paint_finished = Instant::now();
+    if let (true, Some(marker)) = (STATE.with(|s| s.borrow().opts.trace_paint), marker) {
+        // Log only after EndPaint. These are CPU API intervals, not GPU
+        // completion, compositor presentation, or physical scan-out.
+        let _ = writeln!(
+            std::io::stdout().lock(),
+            "RD_SOURCE_PAINT={}",
+            serde_json::json!({
+                "sourceUnixMs": marker.unix_ms,
+                "sourceFrame": marker.frame,
+                "sceneUs": blit_started.duration_since(paint_started).as_micros(),
+                "markerToBlitUs": blit_started.duration_since(marker.generated).as_micros(),
+                "bitBltUs": blit_finished.duration_since(blit_started).as_micros(),
+                "markerToEndPaintUs": paint_finished.duration_since(marker.generated).as_micros(),
+                "paintUs": paint_finished.duration_since(paint_started).as_micros(),
+            })
+        );
+    }
 }
 
 unsafe fn advance_frame(hwnd: HWND) {
@@ -516,7 +543,13 @@ unsafe fn draw_click_info(hdc: HDC, h: i32, dpi: i32, clicks: u32, last: Option<
     let _ = draw_text(hdc, 48, h - 56, &text, 14, [0, 0, 0], true, dpi, None);
 }
 
-unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) {
+struct SourceMarker {
+    unix_ms: u64,
+    frame: u16,
+    generated: Instant,
+}
+
+unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) -> Option<SourceMarker> {
     let dpi = GetDeviceCaps(Some(hdc), LOGPIXELSY);
     fill_rect(hdc, 0, 0, w, h, rgb(255, 255, 255));
     draw_markers(hdc, w, h);
@@ -543,6 +576,7 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) {
     }
     draw_click_info(hdc, h, dpi, clicks, last);
     if mode == Mode::Clock && w >= 200 && h >= 120 {
+        let generated = Instant::now();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -563,5 +597,11 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) {
                 color,
             );
         }
+        return Some(SourceMarker {
+            unix_ms: now,
+            frame: frame as u16,
+            generated,
+        });
     }
+    None
 }

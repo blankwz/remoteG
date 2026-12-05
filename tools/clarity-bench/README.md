@@ -17,13 +17,14 @@ cargo build -p clarity-bench --release
 ### 1. testwin — 被控端测试窗口
 
 ```bash
-clarity-bench testwin [--mode static|scroll|clock] [--size 1280x800]
+clarity-bench testwin [--mode static|scroll|clock] [--size 1280x800] [--trace-paint]
 ```
 
 - `--mode static`（默认）：静止画面，用于清晰度基准。
 - `--mode scroll`：文字区每帧滚动 1 px（循环），用于运动清晰度参考。
-- `--mode clock`：静止画面 + 右上角大号毫秒时间码 + 帧计数（约 60 fps），用于延迟基准。
+- `--mode clock`：静止画面 + 右上角大号毫秒时间码 + 帧计数，计时器目标约60Hz；实际独立码速率需测量，不保证60fps。
 - `--size WxH`：客户区尺寸（物理像素），默认 `1280x800`。
+- `--trace-paint`：输出源CPU绘制区间及时间码，用于原生探针的 `--trace-source` 关联。区间不代表GPU完成或DWM呈现，输出可能扰动调度；与无追踪基线分开报告。见[测量方法](../../docs/latency-measurement.md)。
 
 窗口内容（PerMonitorV2 DPI 感知，GDI 绘制，各 DPI 下按实际 DPI 缩放）：
 

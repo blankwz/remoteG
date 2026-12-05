@@ -11,12 +11,15 @@ import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
+import { summarizeSourcePaint } from './lib/source-paint-trace.mjs';
 
 if (process.platform !== 'win32') throw new Error('This WGC/WebView2 probe requires Windows.');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outputBase = join(root, 'target', 'local-qa'); await mkdir(outputBase, { recursive: true });
 const output = await mkdtemp(join(outputBase, 'native-latency-'));
 const requested = Number(process.argv[2] ?? 300);
+const traceSource = process.argv.includes('--trace-source');
+const sourcePaintRecords = []; let sourcePaintParseErrors = 0; let sourcePaintDropped = 0;
 if (!Number.isInteger(requested) || requested < 30 || requested > 1200) throw new Error('Sample count must be 30..1200');
 if (process.argv.includes('--gate') && requested < 300) throw new Error('Acceptance requires at least 300 unique optical samples');
 const require = createRequire(join(root, 'apps/rd-controller/package.json'));
@@ -58,7 +61,18 @@ try {
   browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, protocolTimeout: 90_000 });
   page = await eventually(async () => (await browser.pages()).find(page => page.url().startsWith('http://127.0.0.1:1420')));
   await page.waitForFunction(() => Boolean(window.__TAURI_INTERNALS__), { timeout: 15_000 });
-  const testwin = child('source', 'clarity-bench.exe', ['testwin', '--mode', 'clock', '--size', '800x600']);
+  const testwin = child('source', 'clarity-bench.exe', ['testwin', '--mode', 'clock', '--size', '800x600', ...(traceSource ? ['--trace-paint'] : [])]);
+  if (traceSource) {
+    const sourceLines = createInterface({ input: testwin.stdout });
+    sourceLines.on('line', line => {
+      if (!line.startsWith('RD_SOURCE_PAINT=')) return;
+      try {
+        const record = JSON.parse(line.slice('RD_SOURCE_PAINT='.length));
+        if (sourcePaintRecords.length < 4096) sourcePaintRecords.push(record);
+        else sourcePaintDropped++;
+      } catch { sourcePaintParseErrors++; }
+    });
+  }
   console.log(JSON.stringify({ output, agentPid: agent.pid, controllerPid: controller.pid, sourcePid: testwin.pid, samplesRequested: requested }));
   finalResult = await page.evaluate(async ({ address, sourcePid, requested }) => {
     const devices = await import('/src/api/devices.ts');
@@ -177,6 +191,14 @@ try {
       };
     } finally { clearTimeout(timer); decoder.close(); }
   }, { address, sourcePid: testwin.pid, requested });
+  if (traceSource) {
+    finalResult.sourcePaintTrace = summarizeSourcePaint(sourcePaintRecords, finalResult.samples,
+      { parseErrors: sourcePaintParseErrors, dropped: sourcePaintDropped });
+    if (!finalResult.sourcePaintTrace.complete) {
+      await writeFile(join(output, 'partial.json'), JSON.stringify(finalResult, null, 2));
+      throw new Error('Source paint trace incomplete or ambiguous; see partial.json');
+    }
+  }
   await writeFile(join(output, 'result.json'), JSON.stringify(finalResult, null, 2));
   const capture = child('source-capture', 'clarity-bench.exe', ['capture', `hwnd:${finalResult.sourceWindowId}`, join(output, 'source.png')]);
   let captureOutput = ''; capture.stdout.on('data', data => { captureOutput += data.toString(); });
@@ -185,7 +207,11 @@ try {
   finalResult.sourceCapture = capture.exitCode === 0 && sampleLine ? JSON.parse(sampleLine.slice('RD_CAPTURE_SAMPLE='.length)) : { error: 'Independent raw WGC reference failed; see source-capture.log' };
   await writeFile(join(output, 'result.json'), JSON.stringify(finalResult, null, 2));
   if (process.argv.includes('--gate') && !finalResult.acceptance.baselinePassed) process.exitCode = 2;
-  console.log(JSON.stringify({ ...finalResult, samples: `[${finalResult.samples.length} records in result.json]` }, null, 2));
+  const summary = { ...finalResult, samples: `[${finalResult.samples.length} records in result.json]` };
+  if (summary.sourcePaintTrace) summary.sourcePaintTrace = {
+    ...summary.sourcePaintTrace, records: `[${summary.sourcePaintTrace.recorded} records in result.json]`,
+  };
+  console.log(JSON.stringify(summary, null, 2));
   // Capture only this owned test window; all source pixels are generated fixtures.
   await page.screenshot({ path: join(output, 'controller.png') });
 } catch (error) {

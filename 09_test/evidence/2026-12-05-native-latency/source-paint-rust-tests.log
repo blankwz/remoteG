@@ -1,0 +1,22 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling clarity-bench v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\tools\clarity-bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.13s
+     Running unittests src\main.rs (target\debug\build\clarity-bench/782d735462d25406\out\clarity_bench-782d735462d25406.exe)
+
+running 1 test
+test latency_code::tests::wire_vector ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\compare.rs (target\debug\build\clarity-bench/7c4074664b36481f\out\compare-7c4074664b36481f.exe)
+
+running 4 tests
+test identical_image_is_100_percent ... ok
+test png_roundtrip_preserves_pixels ... ok
+test shift_by_3px_aligns_successfully ... ok
+test blur_3x3_sharply_reduces_ratio ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

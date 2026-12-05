@@ -66,6 +66,8 @@ node scripts/native-latency-probe.mjs 300 --gate
 
 脚本创建 `target/local-qa/native-latency-*`，将日志、原始WGC参考图、解码截图和全部样本保存为 `result.json`。默认采样300个有效独立时间码，跳过前10码预热，限定60秒。30样本可用于调试；`--gate` 至少要求300样本、总耗时P95≤25ms且每个采集追踪匹配有效，否则非零退出并保留证据；没有该参数时正常退出不代表性能达标。原始WGC与解码图的固定白色块也记录RGB用于范围诊断。
 
+可附加 `--trace-source`，要求重建最新 `clarity-bench`。测试源额外输出CPU绘制、BitBlt和EndPaint区间，探针按光学时间码与帧号关联，写入 `sourcePaintTrace`。最多4096条；缺失、歧义、非法或丢弃不算完整证据。没有重排光学时间码位置或增加呈现刷新；这些区间不表示GPU/DWM完成。追踪输出可能扰动调度，须与关闭追踪的基线分开报告，不能从总延迟扣除源绘制耗时。2026-12-05连续基线与开关结果见[延迟复核与源绘制追踪](../09_test/2026-12-05-延迟复核与源绘制追踪.md)；单轮过线不表示稳定或4K/144Hz达标。
+
 脚本通过 CDP 附着自己启动的原生 WebView2，调用实际项目 API 和生产解码器，检查 `isTauriRuntime`，拒绝浏览器 mock。使用独立的配置、身份、信任及 WebView 目录；debug 专属 `RD_TEST_CONFIG_DIR` 必须是绝对路径，release 忽略该覆盖；隔离测试实例不触发用户实例的单实例回调。退出时关闭自己创建的进程，不按进程名全局终止。源窗口作为可见测试工具启动，避免隐藏启动标志使首次 `ShowWindow` 不显示；参见 [Microsoft ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)。
 
 仅跑编码/传输部分可使用：
