@@ -35,6 +35,8 @@ test('DXGI submission keeps CPU timing boundaries and rejects unknown APIs', () 
   const result = summarizeSourcePaint([gpu], sample);
   assert.equal(result.complete, true);
   assert.deepEqual(result.presentationApis, ['DXGI Present(0)']);
+  const synchronized=summarizeSourcePaint([{...gpu,presentationApi:'DXGI Present(1)'}],sample);
+  assert.equal(synchronized.complete,true);assert.deepEqual(synchronized.presentationApis,['DXGI Present(1)']);
   assert.equal(result.summaryUs.presentApiUs.p95, 3);
   assert.equal(summarizeSourcePaint([{...gpu,presentationApi:'unknown'}],sample).complete,false);
 });

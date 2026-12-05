@@ -86,6 +86,19 @@ pub struct GpuSurface {
 }
 
 impl GpuSurface {
+    pub(crate) fn from_lease(
+        device: ID3D11Device,
+        context: ID3D11DeviceContext,
+        texture: Arc<ID3D11Texture2D>,
+        crop_rect: Rect,
+    ) -> Self {
+        Self {
+            device,
+            context,
+            texture,
+            crop_rect,
+        }
+    }
     /// Submit all reads on `context` before releasing this surface. The capture
     /// pool cannot overwrite the texture while any surface clone is held.
     pub fn texture(&self) -> &ID3D11Texture2D {

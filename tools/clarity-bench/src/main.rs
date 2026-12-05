@@ -142,7 +142,7 @@ fn print_usage() {
          \x20   [--origin X,Y] [--fullscreen（GPU且精确覆盖指定显示器）]\n\
          \x20 clarity-bench capture <窗口标题> <out.png>\n\
          \x20 clarity-bench window-state <自建控制端PID>\n\
-         \x20 clarity-bench gpu-source-probe --apply 60|144 [window|monitor]\n\
+         \x20 clarity-bench gpu-source-probe --apply 60|144 [window|monitor|duplication] [immediate|vsync]\n\
          \x20 clarity-bench compare <source.png> <received.png> [--json] [--text-region x,y,w,h]\n\
          \n\
          示例:\n\

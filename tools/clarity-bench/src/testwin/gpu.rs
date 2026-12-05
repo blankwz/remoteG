@@ -16,9 +16,19 @@ pub(super) struct GpuClock {
     background: ID3D11Texture2D,
     width: i32,
     height: i32,
+    sync_interval: u32,
+    stats: bool,
+    submissions: std::cell::Cell<u64>,
 }
 impl GpuClock {
-    pub(super) unsafe fn new(hwnd: HWND, width: i32, height: i32, bgra: &[u8]) -> Result<Self> {
+    pub(super) unsafe fn new(
+        hwnd: HWND,
+        width: i32,
+        height: i32,
+        bgra: &[u8],
+        sync_interval: u32,
+        stats: bool,
+    ) -> Result<Self> {
         ensure!(
             bgra.len() == width as usize * height as usize * 4,
             "GPU背景尺寸不符"
@@ -106,6 +116,9 @@ impl GpuClock {
             background: background.context("GPU源背景为空")?,
             width,
             height,
+            sync_interval,
+            stats,
+            submissions: std::cell::Cell::new(0),
         })
     }
     pub(super) fn matches(&self, width: i32, height: i32) -> bool {
@@ -142,11 +155,29 @@ impl GpuClock {
     }
     pub(super) unsafe fn present(&self) -> Result<()> {
         // DXGI may discard queued frames. Caller must count actual captured codes.
-        let status = self.swap.Present(0, DXGI_PRESENT(0));
+        let status = self.swap.Present(self.sync_interval, DXGI_PRESENT(0));
         ensure!(
             status == windows::core::HRESULT(0),
             "GPU源Present返回{status:?}（遮挡也不当成功）"
         );
+        let count = self.submissions.get() + 1;
+        self.submissions.set(count);
+        if self.stats && (count == 1 || count.is_multiple_of(144)) {
+            let mut statistics = DXGI_FRAME_STATISTICS::default();
+            let result = self.swap.GetFrameStatistics(&mut statistics);
+            let unix_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_millis() as u64;
+            println!(
+                "RD_SOURCE_PRESENT_STATS={}",
+                serde_json::json!({"sourceUnixMs":unix_ms,"submissions":count,
+                "syncInterval":self.sync_interval,"scope":"DXGI statistics are diagnostic and can be unreliable on multiple monitors; not physical scan-out proof",
+                "error":result.as_ref().err().map(|e|e.to_string()),
+                "statistics":result.ok().map(|_|serde_json::json!({"presentCount":statistics.PresentCount,
+                    "presentRefreshCount":statistics.PresentRefreshCount,"syncRefreshCount":statistics.SyncRefreshCount,
+                    "syncQpcTime":statistics.SyncQPCTime}))})
+            );
+        }
         Ok(())
     }
 }

@@ -1,4 +1,5 @@
-//! WGC SystemRelativeTime is QPC time in 100ns units, not Unix time.
+//! Capture QPC timestamps are not Unix time. WGC supplies 100ns units;
+//! Desktop Duplication supplies raw ticks, normalized before projection.
 //! Bracket a wall-clock read with QPC samples; retain calibration uncertainty.
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
@@ -68,16 +69,44 @@ pub(crate) fn sample(frame_100ns: i64) -> Option<CaptureClock> {
                 before,
                 after,
                 frequency,
-                "WGC clock projection rejected; capture timing remains unavailable"
+                "Capture clock projection rejected; capture timing remains unavailable"
             );
         }
     }
     projected
 }
 
+/// DXGI LastPresentTime is raw QPC ticks, unlike WGC's 100ns timestamp.
+pub(crate) fn sample_ticks(ticks: i64) -> Option<CaptureClock> {
+    static FREQUENCY: std::sync::OnceLock<Option<i64>> = std::sync::OnceLock::new();
+    let frequency = (*FREQUENCY.get_or_init(|| {
+        let mut value = 0;
+        unsafe { QueryPerformanceFrequency(&mut value) }
+            .ok()
+            .map(|_| value)
+    }))?;
+    sample(ticks_to_100ns(ticks, frequency)?)
+}
+fn ticks_to_100ns(ticks: i64, frequency: i64) -> Option<i64> {
+    if ticks <= 0 || frequency <= 0 {
+        return None;
+    }
+    (i128::from(ticks) * 10_000_000 / i128::from(frequency))
+        .try_into()
+        .ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dxgi_ticks_use_the_actual_frequency_and_reject_invalid_values() {
+        assert_eq!(ticks_to_100ns(24_000_000, 24_000_000), Some(10_000_000));
+        assert_eq!(ticks_to_100ns(24_000_024, 24_000_000), Some(10_000_010));
+        for (ticks, freq) in [(0, 24_000_000), (-1, 24_000_000), (1, 0), (i64::MAX, 1)] {
+            assert_eq!(ticks_to_100ns(ticks, freq), None);
+        }
+    }
     #[test]
     fn handles_non_ten_megahertz_qpc_and_subtraction_without_float_loss() {
         let time = project(

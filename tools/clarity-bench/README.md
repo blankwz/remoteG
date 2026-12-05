@@ -163,9 +163,25 @@ target/debug/clarity-bench.exe gpu-source-probe --apply 144 monitor
 
 早期整屏失败已确认包含系统任务栏遮挡和启动过渡；修正全屏源及预热后，整屏测量阶段的CRC和四角可全有效，144Hz模式仍约60码/秒，速率未过。旧失败保留于 [首轮报告](../../09_test/2026-12-05-GPU测试源与高刷捕获验证.md)，复核见 [遮挡与供帧诊断](../../09_test/2026-12-05-整屏遮挡与供帧诊断.md)。
 
-`display-path.json` 是 [QueryDisplayConfig](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-querydisplayconfig) 的所选屏只读路径/目标时序；不是实际帧率。`wgc-session-interval.json` 保留可选接口读回或不支持错误。捕获计数器通过 `WindowCapture::enable_counters()` 单次开启，默认关闭，无逐帧日志、不改节流；`captureCounters` 区分回调、取帧、节流、投递、处理失败和纹理池占用，边界快照允许在途回调造成一帧偏差。
+`display-path.json` 是 [QueryDisplayConfig](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-querydisplayconfig) 的所选屏只读路径/目标时序；不是实际帧率。`capture-backend.json` 保留实际后端、时钟单位和接口结果（旧版文件名为 `wgc-session-interval.json`）。WGC计数器通过 `WindowCapture::enable_counters()` 单次开启，默认关闭，无逐帧日志、不改节流；`captureCounters` 区分回调、取帧、节流、投递、处理失败和纹理池占用，边界快照允许在途回调造成一帧偏差。
 
 测试源使用 [MarkFullscreenWindow](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist2-markfullscreenwindow) 标记自己，不修改系统任务栏设置；激活未成功或被遮挡时仍按实际像素门禁判断。默认 `testwin` 保持原行为，独立 `--fullscreen` 仅允许GPU源、显式坐标及精确匹配的显示器尺寸。
+
+### Desktop Duplication 整屏对照
+
+同一探针可显式选择独立的 DXGI 后端，作用于被控侧捕获；模块为 `crates/rd-capture-win/src/desktop_duplication.rs`，出处是微软 [Desktop Duplication API](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api)。仅探针启动时选择，尚未接入Agent生产路径，产品仍使用WGC。
+
+```powershell
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 monitor immediate
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 duplication immediate
+target/debug/clarity-bench.exe gpu-source-probe --apply 144 duplication vsync
+```
+
+第四参数可选：不传则保持 `Present(0)` 且不采样呈现统计；`immediate` 为 `Present(0)`、`vsync` 为 `Present(1)`，两者均显式开启低频统计。单独启动GPU源可用 `--present-sync-interval 0|1 --present-stats`。这些参数只用于源端实验，不能把提交成功或统计计数称为实际视频帧率。`RD_SOURCE_PRESENT_STATS` 原样保留统计错误；微软说明 [GetFrameStatistics](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-getframestatistics) 在多显示器等情况下可能不可靠，不能用它证明物理扫描。
+
+DD按明确HMONITOR选择所属适配器，不改捕其他屏；每次轮询最多等待50ms。只投递真实桌面更新，指针独立更新不充当视频帧。自有四张GPU纹理在消费者及缓存克隆仍持有时不复用；无空闲槽返回背压。DXGI原始QPC ticks按系统频率换算，WGC本身已是100ns单位。DD计数器为实际轮询/取得/超时/指针/池忙/投递数，不冒充WGC回调数。光标独立形状尚未合成；旋转、受保护内容、访问丢失及运行中换档不属于已完成兼容性，调用者须处理明确错误并重建原目标。
+
+DD探针额外在测量前实际占满四张GPU纹理，验证缓存克隆背压、释放恢复及持有纹理内容不变，写入 `desktop-dup-lease-check.json`。该检查通过也不能代替随后的五秒像素及速率门禁。`measurement-diagnostics.json` 保存测量计数，即使不足30个有效独立码而无法生成速率。所有失败保留；阶段实现及实测边界见 [ADR-0001](../../docs/adr/0001-windows-desktop-capture-backends.md) 和 [对照报告](../../09_test/2026-12-06-DesktopDuplication对照验证.md)。
 
 完整原生链路需先在另一个终端进入 `apps/rd-controller` 运行 `npm run dev`，再在仓库根目录执行：
 

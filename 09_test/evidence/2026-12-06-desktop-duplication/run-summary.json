@@ -1,0 +1,127 @@
+[
+  {
+    "folder": "gpu-source-1796486579262370",
+    "mode": "duplication",
+    "hz": 144,
+    "presentation": null,
+    "integrity": true,
+    "ratePassed": false,
+    "codesPerSecond": 59.302165659182116,
+    "sourceSubmissionsPerSecond": 143.6,
+    "invalidCrc": 0,
+    "invalidCorners": 0,
+    "error": null
+  },
+  {
+    "folder": "gpu-source-1796486921756137",
+    "mode": "duplication",
+    "hz": 144,
+    "presentation": {
+      "statisticsEnabled": true,
+      "syncInterval": 1
+    },
+    "integrity": false,
+    "ratePassed": false,
+    "codesPerSecond": 7.39806392667039,
+    "sourceSubmissionsPerSecond": 60.02014098690836,
+    "invalidCrc": 263,
+    "invalidCorners": 263,
+    "error": null
+  },
+  {
+    "folder": "gpu-source-1796487057954690",
+    "mode": "monitor",
+    "hz": 144,
+    "presentation": {
+      "statisticsEnabled": true,
+      "syncInterval": 0
+    },
+    "integrity": true,
+    "ratePassed": false,
+    "codesPerSecond": 60.00790629085609,
+    "sourceSubmissionsPerSecond": 143.6265709156194,
+    "invalidCrc": 0,
+    "invalidCorners": 0,
+    "error": null
+  },
+  {
+    "folder": "gpu-source-1796487071088764",
+    "mode": "duplication",
+    "hz": 144,
+    "presentation": {
+      "statisticsEnabled": true,
+      "syncInterval": 0
+    },
+    "integrity": false,
+    "ratePassed": false,
+    "codesPerSecond": 43.47370974267174,
+    "sourceSubmissionsPerSecond": 130.1137497505488,
+    "invalidCrc": 71,
+    "invalidCorners": 71,
+    "error": null
+  },
+  {
+    "folder": "gpu-source-1796487080686865",
+    "mode": "duplication",
+    "hz": 144,
+    "presentation": {
+      "statisticsEnabled": true,
+      "syncInterval": 1
+    },
+    "integrity": true,
+    "ratePassed": false,
+    "codesPerSecond": 60.14909702217207,
+    "sourceSubmissionsPerSecond": 60.00401364639775,
+    "invalidCrc": 0,
+    "invalidCorners": 0,
+    "error": null
+  },
+  {
+    "folder": "gpu-source-1796487694195559",
+    "mode": "duplication",
+    "hz": 60,
+    "presentation": {
+      "statisticsEnabled": true,
+      "syncInterval": 0
+    },
+    "integrity": false,
+    "ratePassed": false,
+    "codesPerSecond": null,
+    "sourceSubmissionsPerSecond": null,
+    "invalidCrc": null,
+    "invalidCorners": null,
+    "error": "替换帧角点无效"
+  },
+  {
+    "folder": "gpu-source-1796487983589157",
+    "mode": "duplication",
+    "hz": 60,
+    "presentation": {
+      "statisticsEnabled": true,
+      "syncInterval": 0
+    },
+    "integrity": false,
+    "ratePassed": false,
+    "codesPerSecond": null,
+    "sourceSubmissionsPerSecond": null,
+    "invalidCrc": null,
+    "invalidCorners": null,
+    "error": "不足30个独立CRC码，不能测量源速率"
+  },
+  {
+    "folder": "gpu-source-1796488122086190",
+    "mode": "duplication",
+    "hz": 144,
+    "presentation": {
+      "statisticsEnabled": true,
+      "syncInterval": 1
+    },
+    "integrity": false,
+    "ratePassed": false,
+    "codesPerSecond": null,
+    "sourceSubmissionsPerSecond": null,
+    "invalidCrc": null,
+    "invalidCorners": null,
+    "error": "实际4K四角标记失败，保留角点和遮挡诊断"
+  }
+]

@@ -11,6 +11,8 @@ pub mod clock;
 #[cfg(windows)]
 pub mod crop;
 #[cfg(windows)]
+pub mod desktop_duplication;
+#[cfg(windows)]
 pub mod wgc;
 
 #[cfg(windows)]

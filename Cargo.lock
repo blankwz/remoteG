@@ -924,6 +924,7 @@ name = "clarity-bench"
 version = "0.4.7"
 dependencies = [
  "anyhow",
+ "crossbeam-channel",
  "png 0.17.16",
  "rd-capture-win",
  "rd-vdisplay",

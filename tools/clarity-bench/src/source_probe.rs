@@ -1,8 +1,9 @@
 //! Isolated owned virtual display -> owned GPU source -> real WGC/CRC probe.
 //! Measures source/capture only, never encoding/network/controller/scan-out.
+mod backend;
 mod display_path;
 use anyhow::{ensure, Context, Result};
-use rd_capture_win::{CaptureOptions, GpuSurface, WindowCapture};
+use rd_capture_win::GpuSurface;
 use rd_vdisplay::{
     DisplayInfo, DisplayOptions, Monitor, ScreenFit, VDisplay, VDisplayBackend, WindowsBackend,
 };
@@ -41,13 +42,14 @@ fn snapshot(backend: &mut WindowsBackend) -> Result<(Vec<Monitor>, Vec<DisplayIn
 }
 pub fn run(args: &[String]) -> Result<()> {
     ensure!(
-        (args.len() == 2 || args.len() == 3)
+        (2..=4).contains(&args.len())
             && args[0] == "--apply"
             && ["60", "144"].contains(&args[1].as_str())
             && args
                 .get(2)
-                .is_none_or(|v| ["window", "monitor"].contains(&v.as_str())),
-        "用法: gpu-source-probe --apply 60|144 [window|monitor]（临时4K虚拟屏，GPU源目标144fps）"
+                .is_none_or(|v| ["window", "monitor", "duplication"].contains(&v.as_str()))
+            && args.get(3).is_none_or(|v|["immediate","vsync"].contains(&v.as_str())),
+        "用法: gpu-source-probe --apply 60|144 [window|monitor|duplication] [immediate|vsync]（第四参数同时启用可选呈现统计）"
     );
     let hz: u32 = args[1].parse()?;
     unsafe {
@@ -71,7 +73,9 @@ pub fn run(args: &[String]) -> Result<()> {
         serde_json::to_vec_pretty(&display_path::read(&info.device_name))?,
     )?;
     let capture_mode = args.get(2).map(String::as_str).unwrap_or("window");
-    let operation = measure(&info, &folder, capture_mode);
+    let sync_interval = u32::from(args.get(3).is_some_and(|v| v == "vsync"));
+    let present_stats = args.len() == 4;
+    let operation = measure(&info, &folder, capture_mode, sync_interval, present_stats);
     let close_error = display.close().err().map(|e| e.to_string());
     drop(display);
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -92,8 +96,9 @@ pub fn run(args: &[String]) -> Result<()> {
             .as_f64()
             .is_some_and(|fps| fps >= f64::from(hz) * 0.95)
     });
-    let result = json!({"scope":"GPU source and WGC CRC only; no encode/network/controller/physical scan-out",
+    let result = json!({"scope":"GPU source and real capture CRC only; no encode/network/controller/physical scan-out",
         "captureMode":capture_mode,
+        "sourcePresentation":{"syncInterval":sync_interval,"statisticsEnabled":present_stats},
         "integrityPassed":integrity_passed,"ratePassed":rate_passed,"rateThresholdFraction":0.95,
         "requestedModeHz":hz,"observedModeHz":info.refresh_rate_hz,
         "operationError":operation.as_ref().err().map(|e|format!("{e:#}")),"measurement":operation.as_ref().ok(),
@@ -116,7 +121,13 @@ pub fn run(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serde_json::Value> {
+fn measure(
+    info: &DisplayInfo,
+    folder: &Path,
+    capture_mode: &str,
+    sync_interval: u32,
+    present_stats: bool,
+) -> Result<serde_json::Value> {
     let log = File::create(folder.join("source.log"))?;
     let mut child = OwnedChild(
         Command::new(std::env::current_exe()?)
@@ -134,6 +145,13 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
             ])
             .arg("--origin")
             .arg(format!("{},{}", info.position.0, info.position.1))
+            .arg("--present-sync-interval")
+            .arg(sync_interval.to_string())
+            .args(if present_stats {
+                vec!["--present-stats"]
+            } else {
+                Vec::new()
+            })
             .stdout(Stdio::from(log.try_clone()?))
             .stderr(Stdio::from(log))
             .spawn()?,
@@ -176,6 +194,17 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
         "GPU源在放置后退出；查看source.log"
     );
     let source_log = std::fs::read_to_string(folder.join("source.log"))?;
+    let config: serde_json::Value = serde_json::from_str(
+        source_log
+            .lines()
+            .find_map(|l| l.strip_prefix("RD_SOURCE_CONFIG="))
+            .context("源配置缺失")?,
+    )?;
+    ensure!(
+        config["presentSyncInterval"] == sync_interval
+            && config["presentStatisticsEnabled"] == present_stats,
+        "源呈现配置与请求不符"
+    );
     ensure!(
         source_log
             .lines()
@@ -201,20 +230,20 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
     )?;
     let capture_deadline = Instant::now() + Duration::from_secs(10);
     let mut startup_errors = Vec::new();
-    let (capture, frames) = loop {
-        let attempt = if capture_mode == "monitor" {
+    let mut capture = loop {
+        let attempt = if capture_mode != "window" {
             // Re-enumerate this exact geometry after a transient topology error;
             // do not keep retrying a stale HMONITOR or select the primary screen.
             match rd_capture_win::list_monitors().into_iter().find(|m| {
                 (m.x, m.y, m.width, m.height) == (info.position.0, info.position.1, 3840, 2160)
             }) {
                 Some(monitor) => {
-                    WindowCapture::start_monitor(monitor.hmonitor, CaptureOptions { max_fps: 144 })
+                    backend::Backend::start(capture_mode, window.hwnd, Some(monitor.hmonitor))
                 }
                 None => Err(anyhow::anyhow!("本次虚拟屏HMONITOR暂未就绪")),
             }
         } else {
-            WindowCapture::start(window.hwnd, CaptureOptions { max_fps: 144 })
+            backend::Backend::start(capture_mode, window.hwnd, None)
         };
         match attempt {
             Ok(value) => break value,
@@ -227,7 +256,7 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
                 if Instant::now() >= capture_deadline {
                     return Err(error);
                 }
-                ensure!(child.0.try_wait()?.is_none(), "等待WGC时源退出");
+                ensure!(child.0.try_wait()?.is_none(), "等待捕获初始化时源退出");
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
@@ -242,15 +271,13 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
         "description":String::from_utf16_lossy(&adapter.Description).trim_end_matches('\0'),
         "luid":{"high":adapter.AdapterLuid.HighPart,"low":adapter.AdapterLuid.LowPart}}))?,
     )?;
-    let interval = capture.min_update_interval_100ns();
     std::fs::write(
-        folder.join("wgc-session-interval.json"),
-        serde_json::to_vec_pretty(&json!({
-        "minUpdateInterval100ns":interval.as_ref().ok(),"readError":interval.err().map(|e|e.to_string())}))?,
+        folder.join("capture-backend.json"),
+        serde_json::to_vec_pretty(&capture.interval_info())?,
     )?;
     let mut corner_attempts = Vec::new();
     let first = loop {
-        let frame = frames.recv_timeout(Duration::from_secs(10))?;
+        let frame = capture.recv_timeout(Duration::from_secs(10))?;
         std::fs::write(
             folder.join("first-frame-dimensions.json"),
             serde_json::to_vec_pretty(&json!({"width":frame.width,"height":frame.height}))?,
@@ -351,7 +378,7 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
     let mut valid_since = None;
     let mut warmup = Vec::new();
     loop {
-        let frame = frames.recv_timeout(Duration::from_secs(2))?;
+        let frame = capture.recv_timeout(Duration::from_secs(2))?;
         ensure!((frame.width, frame.height) == (3840, 2160), "预热尺寸改变");
         if let Some(gpu) = frame.gpu.as_ref() {
             let observation = unsafe { read_marker(gpu, &staging) }?;
@@ -382,6 +409,15 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
         folder.join("warmup.json"),
         serde_json::to_vec_pretty(&warmup)?,
     )?;
+    if let backend::Backend::Duplication(duplication) = &mut capture {
+        let lease_check = check_duplication_leases(duplication, &staging);
+        std::fs::write(
+            folder.join("desktop-dup-lease-check.json"),
+            serde_json::to_vec_pretty(&json!({
+            "result":lease_check.as_ref().ok(),"error":lease_check.as_ref().err().map(|e|format!("{e:#}"))}))?,
+        )?;
+        lease_check?;
+    }
     let start = Instant::now();
     let counters_before = capture.counters();
     let wall_start_ms = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
@@ -391,7 +427,7 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
     let mut invalid_observations = Vec::new();
     while start.elapsed() < Duration::from_secs(5) {
         ensure!(child.0.try_wait()?.is_none(), "测量中GPU源退出");
-        let frame = frames.recv_timeout(Duration::from_secs(2))?;
+        let frame = capture.recv_timeout(Duration::from_secs(2))?;
         ensure!(
             (frame.width, frame.height) == (3840, 2160),
             "测量中捕获尺寸改变"
@@ -437,6 +473,13 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
     std::fs::write(
         folder.join("samples.json"),
         serde_json::to_vec_pretty(&rows)?,
+    )?;
+    // Preserve counts even when insufficient valid codes prevent a rate result.
+    std::fs::write(
+        folder.join("measurement-diagnostics.json"),
+        serde_json::to_vec_pretty(&json!({"durationSeconds":elapsed,
+        "crcValidCodes":rows.len(),"uniqueCrcCodes":unique,"invalidCrcCodes":invalid,
+        "invalidCornerFrames":invalid_corners,"captureCounters":counters_after.since(counters_before)}))?,
     )?;
     ensure!(unique >= 30, "不足30个独立CRC码，不能测量源速率");
     let first = rows.first().context("无样本")?;
@@ -484,13 +527,7 @@ fn measure(info: &DisplayInfo, folder: &Path, capture_mode: &str) -> Result<serd
         "sourcePlacement":[rect.left,rect.top,rect.right,rect.bottom],"cornerRgb":corners,
         "durationSeconds":elapsed,"validCapturedCodes":rows.len(),"invalidCrcCodes":invalid,"uniqueCodes":unique,
         "invalidCornerFrames":invalid_corners,"warmupObservedFrames":warmup.len(),"warmupDurationMs":warmup_ms,
-        "captureCounters":{"scope":"relaxed boundary snapshots; an in-flight callback may cross the boundary",
-            "callbacks":counters_after.callbacks.saturating_sub(counters_before.callbacks),
-            "framesDrained":counters_after.frames_drained.saturating_sub(counters_before.frames_drained),
-            "throttled":counters_after.throttled.saturating_sub(counters_before.throttled),
-            "delivered":counters_after.delivered.saturating_sub(counters_before.delivered),
-            "processingFailed":counters_after.processing_failed.saturating_sub(counters_before.processing_failed),
-            "gpuPoolBusy":counters_after.gpu_pool_busy.saturating_sub(counters_before.gpu_pool_busy)},
+        "captureCounters":counters_after.since(counters_before),
         "captureStartupErrors":startup_errors,"sourcePaintTrace":true,
         "captureMode":capture_mode,"sourceSubmissionsInMeasurementWindow":paint.len(),
         "sourceSubmissionsPerSecond":(paint.len()-1) as f64*1000./paint_span as f64,
@@ -535,6 +572,71 @@ fn source_visibility(hwnd: HWND, info: &DisplayInfo) -> serde_json::Value {
             "markerSystemTaskbar":taskbar_at((96,2114)),
             "bottomCornerSystemTaskbar":([(8,2152),(3832,2152)].map(taskbar_at))})
     }
+}
+
+fn check_duplication_leases(
+    capture: &mut rd_capture_win::desktop_duplication::DesktopDuplication,
+    staging: &ID3D11Texture2D,
+) -> Result<serde_json::Value> {
+    let next=|capture:&mut rd_capture_win::desktop_duplication::DesktopDuplication|->Result<rd_capture_win::CapturedFrame>{
+        let deadline=Instant::now()+Duration::from_secs(2);
+        loop {
+            if let Some(frame)=capture.acquire_next(Duration::from_millis(50))? {return Ok(frame);}
+            ensure!(Instant::now()<deadline,"等待租约测试的新帧超时");
+        }
+    };
+    let mut retained = Vec::new();
+    for _ in 0..4 {
+        let frame = next(capture)?;
+        let gpu = frame.gpu.context("租约测试缺少GPU帧")?;
+        let observed = unsafe { read_marker(&gpu, staging) }?;
+        ensure!(observed.corners_valid(), "租约测试初始角点无效");
+        let code = observed.code.context("租约测试初始CRC无效")?;
+        retained.push((gpu, code));
+    }
+    let mut cached = Some(retained[1].0.clone());
+    let expect_busy =
+        |capture: &mut rd_capture_win::desktop_duplication::DesktopDuplication| -> Result<()> {
+            let before = capture.counters().pool_busy;
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while capture.counters().pool_busy == before {
+                ensure!(
+                    capture.acquire_next(Duration::from_millis(50))?.is_none(),
+                    "纹理仍被持有时不应投递新帧"
+                );
+                ensure!(Instant::now() < deadline, "未观测到租约池背压");
+            }
+            Ok(())
+        };
+    expect_busy(capture)?;
+    retained.remove(1);
+    expect_busy(capture)?;
+    drop(cached.take());
+    let replacement = next(capture)?;
+    let replacement_gpu = replacement.gpu.context("释放租约后没有GPU替换帧")?;
+    let replacement_observed = unsafe { read_marker(&replacement_gpu, staging) }?;
+    ensure!(
+        replacement_observed.corners_valid(),
+        "替换帧角点无效: {:?}, CRC={:?}",
+        replacement_observed.corners,
+        replacement_observed.code
+    );
+    let new_code = replacement_observed.code.context("替换帧CRC无效")?;
+    for (gpu, expected) in &retained {
+        let observed = unsafe { read_marker(gpu, staging) }?;
+        ensure!(
+            observed.corners_valid() && observed.code == Some(*expected),
+            "仍持有的GPU纹理在后续采集时被覆盖"
+        );
+    }
+    ensure!(
+        retained.iter().all(|(_, code)| *code != new_code),
+        "替换帧未推进"
+    );
+    Ok(
+        json!({"fourLeasesBlockReuse":true,"cachedCloneBlocksReuse":true,"releasedSlotResumesCapture":true,
+        "retainedTexturesUnchanged":true,"retainedCodes":retained.iter().map(|(_,code)|*code).collect::<Vec<_>>(),"replacementCode":new_code}),
+    )
 }
 
 struct MarkerObservation {

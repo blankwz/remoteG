@@ -71,6 +71,8 @@ pub struct TestwinOptions {
     pub source_fps: u32,
     pub origin: Option<(i32, i32)>,
     pub fullscreen: bool,
+    pub present_sync_interval: u32,
+    pub present_stats: bool,
 }
 
 impl TestwinOptions {
@@ -87,11 +89,21 @@ impl TestwinOptions {
             source_fps: 60,
             origin: None,
             fullscreen: false,
+            present_sync_interval: 0,
+            present_stats: false,
         };
         let mut i = 0;
         while i < args.len() {
             match args[i].as_str() {
                 "--trace-paint" => opts.trace_paint = true,
+                "--present-stats" => opts.present_stats = true,
+                "--present-sync-interval" => {
+                    i += 1;
+                    opts.present_sync_interval = args
+                        .get(i)
+                        .context("--present-sync-interval需要0或1")?
+                        .parse()?;
+                }
                 "--fullscreen" => opts.fullscreen = true,
                 "--cached-clock" => opts.cached_clock = true,
                 "--gpu-clock" => {
@@ -162,6 +174,18 @@ impl TestwinOptions {
         if opts.fullscreen && (!opts.gpu_clock || opts.origin.is_none()) {
             bail!("--fullscreen 需要--gpu-clock和显式--origin");
         }
+        if !opts.gpu_clock
+            && args
+                .iter()
+                .any(|arg| matches!(arg.as_str(), "--present-stats" | "--present-sync-interval"))
+        {
+            bail!("呈现控制/统计参数只适用于GPU源");
+        }
+        if opts.present_sync_interval > 1
+            || ((opts.present_sync_interval != 0 || opts.present_stats) && !opts.gpu_clock)
+        {
+            bail!("GPU源只允许present sync interval为0/1；呈现统计也需要GPU源");
+        }
         if !opts.cached_clock && opts.source_fps != 60 {
             bail!("自定义源帧率需要--cached-clock、--layered-clock或--gpu-clock；原GDI模式保持16ms计时器");
         }
@@ -200,7 +224,7 @@ struct AppState {
 thread_local! {
     static STATE: RefCell<AppState> = const {
         RefCell::new(AppState {
-            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, gpu_clock: false, source_fps: 60, origin: None, fullscreen:false },
+            opts: TestwinOptions { mode: Mode::Static, width: 1280, height: 800, trace_paint: false, cached_clock: false, layered_clock: false, gpu_clock: false, source_fps: 60, origin: None, fullscreen:false,present_sync_interval:0,present_stats:false },
             frame: 0,
             clicks: 0,
             last_click: None,
@@ -318,6 +342,7 @@ pub fn run(opts: TestwinOptions) -> Result<()> {
             "sourceMode": if opts.gpu_clock { "gpu" } else if opts.layered_clock { "layered" } else if opts.cached_clock { "cached" } else { "gdi" },
                 "timerKind": if opts.cached_clock { "high-resolution-waitable" } else { "legacy-wm-timer-16ms" },
                 "targetFps": opts.source_fps, "width": client.right - client.left, "height": client.bottom - client.top,
+                "presentSyncInterval":opts.present_sync_interval,"presentStatisticsEnabled":opts.present_stats,
             })
         );
 
@@ -627,6 +652,8 @@ unsafe fn paint_gpu_clock(hwnd: HWND) -> Result<()> {
             w,
             h,
             &background.background_bgra()?,
+            STATE.with(|s| s.borrow().opts.present_sync_interval),
+            STATE.with(|s| s.borrow().opts.present_stats),
         )?);
     }
     let gpu = gpu.expect("GPU source initialized above");
@@ -650,7 +677,11 @@ unsafe fn paint_gpu_clock(hwnd: HWND) -> Result<()> {
         present_start,
         present_end,
         Instant::now(),
-        "DXGI Present(0)",
+        if STATE.with(|s| s.borrow().opts.present_sync_interval) == 0 {
+            "DXGI Present(0)"
+        } else {
+            "DXGI Present(1)"
+        },
     );
     Ok(())
 }
@@ -1011,6 +1042,35 @@ mod options_tests {
     use super::*;
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|s| s.to_string()).collect()
+    }
+    #[test]
+    fn presentation_experiments_are_explicit_and_gpu_only() {
+        let parsed = TestwinOptions::parse(&args(&[
+            "--mode",
+            "clock",
+            "--gpu-clock",
+            "--present-sync-interval",
+            "1",
+            "--present-stats",
+        ]))
+        .unwrap();
+        assert_eq!(parsed.present_sync_interval, 1);
+        assert!(parsed.present_stats);
+        assert_eq!(TestwinOptions::parse(&[]).unwrap().present_sync_interval, 0);
+        for invalid in [
+            args(&["--present-stats"]),
+            args(&["--present-sync-interval", "1"]),
+            args(&["--present-sync-interval", "0"]),
+            args(&[
+                "--mode",
+                "clock",
+                "--gpu-clock",
+                "--present-sync-interval",
+                "2",
+            ]),
+        ] {
+            assert!(TestwinOptions::parse(&invalid).is_err());
+        }
     }
     #[test]
     fn fullscreen_requires_explicit_unambiguous_signed_monitor_origin() {

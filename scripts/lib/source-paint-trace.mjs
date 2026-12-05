@@ -9,7 +9,7 @@ function normalize(record) {
 }
 function validNormalized(record) {
   return record && Number.isSafeInteger(record.sourceUnixMs) && record.sourceUnixMs > 0
-    && ['BitBlt', 'UpdateLayeredWindow', 'DXGI Present(0)'].includes(record.presentationApi)
+    && ['BitBlt', 'UpdateLayeredWindow', 'DXGI Present(0)', 'DXGI Present(1)'].includes(record.presentationApi)
     && Number.isInteger(record.sourceFrame) && record.sourceFrame >= 0 && record.sourceFrame <= 65535
     && fields.every(field => Number.isSafeInteger(record[field]) && record[field] >= 0)
     && record.sceneUs + 2 >= record.markerToPresentUs
