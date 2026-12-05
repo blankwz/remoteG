@@ -1521,6 +1521,7 @@ async fn start_pipeline(ctx: &Arc<SessionCtx>, mut spec: PipeSpec) -> anyhow::Re
             au_tx,
             tile_tx: tile_out_tx,
             state: Arc::clone(&ctx.state),
+            trace_store: Arc::clone(&ctx.frame_traces),
             fps: spec.fps,
             kbps: spec.kbps,
             refine: spec.refine,
@@ -2052,6 +2053,7 @@ struct PipeRun {
     au_tx: mpsc::Sender<(u32, EncodedAu)>,
     tile_tx: mpsc::Sender<(u32, TileOut)>,
     state: Arc<AgentState>,
+    trace_store: Arc<crate::frame_trace::FrameTraces>,
     fps: u32,
     kbps: u32,
     refine: bool,
@@ -2120,6 +2122,7 @@ fn encode_loop(run: PipeRun) {
         au_tx,
         tile_tx,
         state,
+        trace_store,
         fps,
         kbps,
         refine,
@@ -2142,6 +2145,8 @@ fn encode_loop(run: PipeRun) {
     let mut applied_kbps = kbps;
     let mut applied_gen = lab_state().config_gen.load(Ordering::Relaxed);
     let mut frame_seq: u32 = 0;
+    let mut trace = crate::frame_trace::Recorder::new(trace_store, window_id);
+    let mut last_capture_times = crate::frame_trace::CaptureTimes::default();
     // 最近一帧（瓦片 tick 与静止屏幕 IDR 重编共用）
     let mut last: Option<(u32, RawFrame)> = None;
     #[cfg(windows)]
@@ -2278,7 +2283,23 @@ fn encode_loop(run: PipeRun) {
                     }
                     continue;
                 }
+                #[cfg(windows)]
+                let capture_times = crate::frame_trace::CaptureTimes {
+                    compositor: frame
+                        .clock
+                        .map(|clock| clock.compositor_unix_us)
+                        .unwrap_or(0),
+                    callback: frame.clock.map(|clock| clock.callback_unix_us).unwrap_or(0),
+                    ready: frame.capture_ready_unix_us,
+                    error_us: frame
+                        .clock
+                        .map(|clock| clock.calibration_error_us)
+                        .unwrap_or(0),
+                };
+                #[cfg(not(windows))]
+                let capture_times = crate::frame_trace::CaptureTimes::default();
                 let dirty = dirty_rects(frame.dirty);
+                trace.begin(raw.pts_us, capture_times, false);
                 #[cfg(windows)]
                 let process_res =
                     pipe.process_with_gpu(&raw, gpu_surface.as_ref(), dirty.as_deref(), now);
@@ -2286,6 +2307,7 @@ fn encode_loop(run: PipeRun) {
                 let process_res = pipe.process(&raw, dirty.as_deref(), now);
                 match process_res {
                     Ok(step) => {
+                        last_capture_times = capture_times;
                         // 首帧或重建后同步 WGC 零拷贝模式：零拷贝激活则跳过常规 CPU 读回，
                         // 回退 CPU 编码器时立即关闭零拷贝以免后续帧缺少像素数据。
                         #[cfg(windows)]
@@ -2307,6 +2329,7 @@ fn encode_loop(run: PipeRun) {
                         }
                         if let Some(au) = step.au {
                             frame_seq = frame_seq.wrapping_add(1);
+                            trace.finish(frame_seq, au.pts_us);
                             frames.fetch_add(1, Ordering::Relaxed);
                             last_encode = Some(now);
                             in_flight_frames.fetch_add(1, Ordering::AcqRel);
@@ -2370,6 +2393,8 @@ fn encode_loop(run: PipeRun) {
                     continue;
                 }
                 pipe.force_key = true;
+                let repeat_pts = unix_us();
+                trace.begin(repeat_pts, last_capture_times, true);
                 #[cfg(windows)]
                 let idr_res = if pipe.is_zero_copy() {
                     if let Some((gw, gh, ref g)) = last_gpu {
@@ -2377,7 +2402,7 @@ fn encode_loop(run: PipeRun) {
                             width: gw,
                             height: gh,
                             stride: (gw * 4) as i32,
-                            pts_us: unix_us(),
+                            pts_us: repeat_pts,
                             data: Vec::new(),
                         };
                         Some(pipe.process_with_gpu(&stub, Some(g), None, now))
@@ -2386,7 +2411,7 @@ fn encode_loop(run: PipeRun) {
                     }
                 } else if let Some((_, ref raw_cached)) = last {
                     let mut cloned = raw_cached.clone();
-                    cloned.pts_us = unix_us();
+                    cloned.pts_us = repeat_pts;
                     Some(pipe.process_with_gpu(&cloned, None, None, now))
                 } else {
                     None
@@ -2394,7 +2419,7 @@ fn encode_loop(run: PipeRun) {
                 #[cfg(not(windows))]
                 let idr_res = if let Some((_, ref raw_cached)) = last {
                     let mut cloned = raw_cached.clone();
-                    cloned.pts_us = unix_us();
+                    cloned.pts_us = repeat_pts;
                     Some(pipe.process(&cloned, None, now))
                 } else {
                     None
@@ -2402,6 +2427,7 @@ fn encode_loop(run: PipeRun) {
                 if let Some(Ok(step)) = idr_res {
                     if let Some(au) = step.au {
                         frame_seq = frame_seq.wrapping_add(1);
+                        trace.finish(frame_seq, au.pts_us);
                         frames.fetch_add(1, Ordering::Relaxed);
                         last_encode = Some(now);
                         in_flight_frames.fetch_add(1, Ordering::AcqRel);
@@ -2740,7 +2766,7 @@ impl FramePipeline {
         let au = if enc.supports_gpu_input() {
             if let Some(g) = gpu {
                 let gf = rd_encode::GpuFrame {
-                    texture: g.texture.clone(),
+                    texture: g.texture().clone(),
                     crop: (
                         g.crop_rect.x.max(0) as u32,
                         g.crop_rect.y.max(0) as u32,

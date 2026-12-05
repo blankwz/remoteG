@@ -7,6 +7,8 @@
 //! 执行（线程级临时切换，不影响进程 DPI 设置）。
 
 #[cfg(windows)]
+pub mod clock;
+#[cfg(windows)]
 pub mod crop;
 #[cfg(windows)]
 pub mod wgc;

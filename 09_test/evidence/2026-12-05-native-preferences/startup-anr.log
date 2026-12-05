@@ -1,0 +1,4 @@
+--------- beginning of events
+12-05 09:02:44.132   696  2217 I am_anr  : [0,977,com.android.systemui,550026765,executing service com.android.systemui/.SystemUIService, waited 20104ms]
+12-05 09:02:47.542   696  2284 I am_anr  : [0,1597,com.google.android.as,818658885,No response to onStartJob]
+12-05 09:02:56.645   696  2284 I am_anr  : [0,1264,com.google.android.gms.persistent,-1597325755,Broadcast of Intent { act=android.intent.action.SIM_STATE_CHANGED flg=0x15000010 xflg=0x4 cmp=com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver (has extras) }]

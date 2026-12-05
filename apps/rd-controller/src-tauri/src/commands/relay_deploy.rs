@@ -1,25 +1,25 @@
 //! SSH 一键上传并部署自建中转服务器（宪法 #3）。
 //!
-//! 用户在控制端 UI 填写 SSH 主机/端口/用户名（可选私钥路径）后，本模块通过
+//! 用户在控制端 UI 核对主机身份并选择密钥/密码后，本模块通过
 //! 本机 OpenSSH（Windows 10/11、macOS、Linux 均自带 `ssh`）执行：
 //! 1. 智能归一化输入（支持 `host:port`、`user@host:port`、`[ipv6]:port`、带引号私钥路径）并严格防注入；
 //! 2. 自动处理 Windows 私钥文件 NTFS 继承权限过宽（`bad permissions`）问题，生成受限临时副本并在结束后即刻销毁；
-//! 3. 连通性探测（`BatchMode=yes`），若遇到本机 TUN/代理虚拟网卡拦截 22 端口导致握手被重置，自动枚举物理网卡 IPv4 直连重试；
+//! 3. rd-ssh固定主机公钥，密码仅经内存askpass通道，流式I/O有界且可超时停止；握手重置时可绑定物理网卡重试；
 //! 4. 优先通过 SSH 流式原子上传本地预编译 Linux `rd-relay` 二进制（避免 `scp` 缺 sftp 或覆盖运行中进程报 `Text file busy`），无预编译产物时自动上传内嵌 `rd-relay` 源码在远端编译；
 //! 5. 远端配置 `systemd` 守护、放行系统防火墙端口、校验服务状态，并从本机实测 UDP 中继端口连通性（提示云安全组放行）。
 
 use std::net::{IpAddr, SocketAddr};
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::path::PathBuf;
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 const EMBEDDED_RELAY_MAIN_RS: &str = include_str!("../../../../../crates/rd-relay/src/main.rs");
 const EMBEDDED_RELAY_LIB_RS: &str = include_str!("../../../../../crates/rd-relay/src/lib.rs");
+const EMBEDDED_RELAY_NODE: &str =
+    include_str!("../../../../../switchboard/deploy/rd-relay/node/relay.mjs");
 const EMBEDDED_RELAY_CARGO_TOML: &str = r#"[package]
 name = "rd-relay"
-version = "0.4.6"
+version = "0.4.7"
 edition = "2021"
 
 [dependencies]
@@ -31,7 +31,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 "#;
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SshDeployRequest {
     /// 服务器 IP 或域名（支持 `1.2.3.4`、`1.2.3.4:22`、`root@1.2.3.4:22`）。
@@ -45,6 +45,13 @@ pub struct SshDeployRequest {
     /// 可选私钥文件路径（留空使用本机默认 ~/.ssh 密钥或 ssh-agent）。
     #[serde(default)]
     pub key_path: String,
+    #[serde(default = "default_auth_mode")]
+    pub auth_mode: String,
+    /// Never serialized, logged, or persisted. Passed through an in-memory broker.
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub host_key: Option<rd_ssh::HostKey>,
     /// 中继监听端口（默认 21118）。
     #[serde(default = "default_relay_port")]
     pub relay_port: u16,
@@ -71,6 +78,29 @@ fn default_relay_port() -> u16 {
 fn default_mode() -> String {
     "udp".into()
 }
+fn default_auth_mode() -> String {
+    "key".into()
+}
+
+fn known_host_files() -> Vec<PathBuf> {
+    let mut paths = vec![crate::platform::app_config_dir().join("ssh_known_hosts")];
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        paths.push(PathBuf::from(home).join(".ssh/known_hosts"));
+    }
+    paths
+}
+
+#[tauri::command]
+pub async fn inspect_ssh_host(host: String, port: u16) -> Result<rd_ssh::HostInspection, String> {
+    let (host, port, _) = parse_ssh_endpoint(&host, port, "root")?;
+    let files = known_host_files();
+    rd_ssh::inspect_host(
+        &host,
+        port,
+        &files.iter().map(PathBuf::as_path).collect::<Vec<_>>(),
+    )
+    .await
+}
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,6 +114,7 @@ pub struct SshDeployResult {
 
 /// Windows GUI 模式下隐藏子进程控制台黑框闪烁（宪法 #4：按 `cfg(windows)` 隔离）。
 fn configure_hidden_cmd(cmd: &mut Command) {
+    cmd.kill_on_drop(true);
     #[cfg(windows)]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -251,8 +282,20 @@ async fn prepare_ssh_key(raw_key_path: &str, log: &mut String) -> Result<Prepare
     };
 
     let tmp_path = std::env::temp_dir().join(format!("rd-ssh-key-{}.pem", uuid::Uuid::new_v4()));
-    std::fs::write(&tmp_path, &normalized_bytes)
-        .map_err(|e| format!("创建受限临时私钥副本失败：{e}"))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(&tmp_path)
+        .map_err(|e| format!("创建临时私钥文件失败：{e}"))?;
+    let prepared = PreparedSshKey {
+        effective_path: Some(tmp_path.clone()),
+        temp_copy: Some(tmp_path.clone()),
+    };
 
     #[cfg(unix)]
     {
@@ -265,7 +308,7 @@ async fn prepare_ssh_key(raw_key_path: &str, log: &mut String) -> Result<Prepare
         let user_grant = std::env::var("USERNAME")
             .ok()
             .filter(|u| !u.trim().is_empty())
-            .map(|u| format!("{u}:(R)"));
+            .map(|u| format!("{u}:(F)"));
         let mut cmd = Command::new("icacls");
         configure_hidden_cmd(&mut cmd);
         cmd.arg(&tmp_path)
@@ -305,10 +348,10 @@ async fn prepare_ssh_key(raw_key_path: &str, log: &mut String) -> Result<Prepare
         }
     }
 
-    Ok(PreparedSshKey {
-        effective_path: Some(tmp_path.clone()),
-        temp_copy: Some(tmp_path),
-    })
+    // Only place key material in the file after its permissions are restricted.
+    std::fs::write(&tmp_path, &normalized_bytes)
+        .map_err(|e| format!("写入受限临时私钥失败：{e}"))?;
+    Ok(prepared)
 }
 
 /// 枚举本机物理网卡 IPv4 地址（排除回环、Clash/Mihomo TUN `198.18.0.0/15`、链路本地、WSL/虚拟网卡）。
@@ -379,36 +422,16 @@ fn candidate_physical_ipv4s(target_host: &str) -> Vec<String> {
     primary
 }
 
-fn ssh_base_args(port: u16, key_path: Option<&Path>, bind_addr: Option<&str>) -> Vec<String> {
-    let mut args = vec![
-        "-o".into(),
-        "BatchMode=yes".into(),
-        "-o".into(),
-        "ConnectTimeout=10".into(),
-        "-o".into(),
-        "StrictHostKeyChecking=accept-new".into(),
-        "-o".into(),
-        "PubkeyAcceptedAlgorithms=+ssh-rsa".into(),
-        "-p".into(),
-        port.to_string(),
-    ];
-    if let Some(bind) = bind_addr {
-        args.push("-o".into());
-        args.push(format!("BindAddress={bind}"));
-    }
-    if let Some(k) = key_path {
-        args.push("-i".into());
-        args.push(k.to_string_lossy().into_owned());
-    }
-    args
-}
-
 fn diagnose_ssh_error(stderr: &str) -> String {
     let lc = stderr.to_ascii_lowercase();
     if lc.contains("bad permissions") || lc.contains("unprotected private key file") {
         "SSH 私钥文件权限过宽被系统 OpenSSH 拒绝，请检查私钥文件访问权限。".into()
+    } else if lc.contains("host key verification failed")
+        || lc.contains("remote host identification has changed")
+    {
+        "SSH主机身份不匹配，已停止发送登录信息。请重新检查服务器指纹。".into()
     } else if lc.contains("permission denied") {
-        "SSH 认证被服务器拒绝（Permission denied）：请确认用户名正确，且该私钥对应的公钥已写入服务器 ~/.ssh/authorized_keys。".into()
+        "SSH认证被拒绝：请检查用户名、密码或私钥，并确认服务器允许所选登录方式。".into()
     } else if lc.contains("kex_exchange_identification") || lc.contains("connection reset") {
         "SSH 握手阶段连接被中断（常见于本机代理/TUN 拦截了 22 端口或服务器 sshd 限制连接频率）。"
             .into()
@@ -418,7 +441,7 @@ fn diagnose_ssh_error(stderr: &str) -> String {
         "SSH 私钥格式无法识别：请确认使用的是标准 PEM / OpenSSH 私钥（而非 PuTTY .ppk 格式）。"
             .into()
     } else {
-        "SSH 连接失败：请确认已配置免密密钥（ssh-copy-id）或指定正确的私钥路径、IP 与端口。".into()
+        "SSH连接失败：请检查主机身份、地址、端口及所选登录方式。".into()
     }
 }
 
@@ -545,13 +568,18 @@ cat > Caddyfile <<'EOF'
     reverse_proxy relay:8080
 }}
 EOF
+cat > relay.mjs <<'RD_NODE_RELAY_EOF'
+{EMBEDDED_RELAY_NODE}
+RD_NODE_RELAY_EOF
 cat > docker-compose.yml <<'EOF'
 services:
   relay:
     image: node:20-alpine
     restart: unless-stopped
     working_dir: /app
-    command: ["node", "-e", "const http=require('http');http.createServer((q,s)=>{{if(q.url==='/healthz'){{s.end('ok');return;}}s.statusCode=426;s.end('rd-relay');}}).listen(8080)"]
+    command: ["node", "relay.mjs", "8080"]
+    volumes:
+      - ./relay.mjs:/app/relay.mjs:ro
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -566,7 +594,9 @@ echo "[2/4] 启动容器..."
 docker compose up -d
 echo "[3/4] 放行 80/443 端口..."
 if command -v ufw >/dev/null 2>&1; then ufw allow 80/tcp >/dev/null 2>&1 || true; ufw allow 443/tcp >/dev/null 2>&1 || true; fi
-echo "[4/4] 部署完成: https://{domain}"
+echo "[4/4] 检查 HTTPS 健康端点..."
+curl -fsS --connect-timeout 5 --max-time 60 --retry 6 --retry-delay 3 --retry-connrefused https://{domain}/healthz | grep -q '"edition":"node"'
+echo "RD_DOCKER_DEPLOY_OK"
 "#
         )
     } else {
@@ -732,9 +762,10 @@ async fn probe_remote_udp_relay(
         for _ in 0..2 {
             let _ = sock.send_to(&pkt, remote).await;
             let mut buf = [0u8; 64];
-            if let Ok(Ok((n, _))) =
+            if let Ok(Ok((n, source))) =
                 tokio::time::timeout(Duration::from_millis(900), sock.recv_from(&mut buf)).await
                 && n >= 10
+                && source == remote
                 && buf[..8] == [0u8; 8]
                 && buf[8] == 8
             {
@@ -747,12 +778,36 @@ async fn probe_remote_udp_relay(
 
 /// 一键 SSH 上传并部署自建中转服务器。
 #[tauri::command]
-pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, String> {
+pub async fn deploy_relay_ssh(mut req: SshDeployRequest) -> Result<SshDeployResult, String> {
     let (host, port, user) = parse_ssh_endpoint(&req.host, req.port, &req.user)?;
+    if !matches!(req.auth_mode.as_str(), "key" | "password") {
+        return Err("SSH登录方式无效".into());
+    }
+    let host_key = match req.host_key.take() {
+        Some(key) => key,
+        None => {
+            let identity = inspect_ssh_host(host.clone(), port).await?;
+            if identity.status != "known" {
+                return Err("请先核对服务器SSH指纹，再继续部署".into());
+            }
+            identity.selected
+        }
+    };
+    let password = (req.auth_mode == "password").then(|| std::mem::take(&mut req.password));
+    let connection = rd_ssh::Connection::new(
+        &host,
+        port,
+        &user,
+        host_key,
+        password,
+        &std::env::current_exe().map_err(|e| e.to_string())?,
+    )
+    .await?;
     let mode = match req.mode.as_str() {
         "docker" => "docker",
         "easytier" => "easytier",
-        _ => "udp",
+        "udp" => "udp",
+        _ => return Err("中继部署模式无效".into()),
     };
     let relay_port = if mode == "easytier" {
         if req.relay_port == 0 || req.relay_port == 21118 {
@@ -777,13 +832,12 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
     // 1. 探测本机 ssh 可用性
     let mut ver_cmd = Command::new("ssh");
     configure_hidden_cmd(&mut ver_cmd);
-    let ver = ver_cmd
-        .arg("-V")
-        .output()
+    ver_cmd.arg("-V");
+    let ver = rd_ssh::run_command(ver_cmd, &[], Duration::from_secs(5))
         .await
-        .map_err(|e| format!("未检测到本机 OpenSSH 客户端（ssh 命令不可用）：{e}"))?;
-    let ver_str = String::from_utf8_lossy(&ver.stderr);
-    let ver_out = String::from_utf8_lossy(&ver.stdout);
+        .map_err(|e| format!("本机OpenSSH不可用：{e}"))?;
+    let ver_str = ver.stderr;
+    let ver_out = ver.stdout;
     let banner = if ver_str.trim().is_empty() {
         ver_out.trim()
     } else {
@@ -792,7 +846,16 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
     log.push_str(&format!("[本机] {banner}\n"));
 
     // 2. 准备受限私钥副本（规避 Windows ACL 继承导致 OpenSSH 报 bad permissions）
-    let prepared_key = match prepare_ssh_key(&req.key_path, &mut log).await {
+    let prepared_key = match prepare_ssh_key(
+        if req.auth_mode == "key" {
+            &req.key_path
+        } else {
+            ""
+        },
+        &mut log,
+    )
+    .await
+    {
         Ok(k) => k,
         Err(msg) => {
             log.push_str(&format!("[✗] {msg}\n"));
@@ -814,27 +877,21 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
     let mut remote_arch = String::new();
     let mut last_stderr = String::new();
 
-    let mut default_probe = Command::new("ssh");
-    configure_hidden_cmd(&mut default_probe);
-    let mut probe_args = ssh_base_args(port, key_ref, None);
-    probe_args.push(target.clone());
-    probe_args.push(probe_remote_cmd.into());
-    let probe = default_probe
-        .args(&probe_args)
-        .output()
-        .await
-        .map_err(|e| format!("执行 ssh 失败：{e}"))?;
+    let probe = connection
+        .run(
+            key_ref,
+            None,
+            probe_remote_cmd,
+            &[],
+            Duration::from_secs(20),
+        )
+        .await?;
 
-    if probe.status.success() {
+    if probe.success && probe.stdout.lines().any(|line| line == "RD_SSH_OK") {
         probe_ok = true;
-        remote_arch = String::from_utf8_lossy(&probe.stdout)
-            .lines()
-            .last()
-            .unwrap_or("")
-            .trim()
-            .to_string();
+        remote_arch = probe.stdout.lines().last().unwrap_or("").trim().to_string();
     } else {
-        last_stderr = String::from_utf8_lossy(&probe.stderr).to_string();
+        last_stderr = probe.stderr;
         let stderr_lc = last_stderr.to_ascii_lowercase();
         let worth_retrying_direct_nic = stderr_lc.contains("kex_exchange_identification")
             || stderr_lc.contains("connection closed")
@@ -847,27 +904,26 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
                 log.push_str(&format!(
                     "[…] 默认路由 SSH 握手被重置，尝试绑定本机物理网卡 {nic_ip} 直连 {target}:{port}...\n"
                 ));
-                let mut retry_cmd = Command::new("ssh");
-                configure_hidden_cmd(&mut retry_cmd);
-                let mut retry_args = ssh_base_args(port, key_ref, Some(&nic_ip));
-                retry_args.push(target.clone());
-                retry_args.push(probe_remote_cmd.into());
-                if let Ok(out) = retry_cmd.args(&retry_args).output().await {
-                    if out.status.success() {
+                if let Ok(out) = connection
+                    .run(
+                        key_ref,
+                        Some(&nic_ip),
+                        probe_remote_cmd,
+                        &[],
+                        Duration::from_secs(20),
+                    )
+                    .await
+                {
+                    if out.success && out.stdout.lines().any(|line| line == "RD_SSH_OK") {
                         probe_ok = true;
                         chosen_bind = Some(nic_ip.clone());
-                        remote_arch = String::from_utf8_lossy(&out.stdout)
-                            .lines()
-                            .last()
-                            .unwrap_or("")
-                            .trim()
-                            .to_string();
+                        remote_arch = out.stdout.lines().last().unwrap_or("").trim().to_string();
                         log.push_str(&format!(
                             "[✓] 已绕过虚拟网卡/代理干扰，通过物理网卡 {nic_ip} 直连成功\n"
                         ));
                         break;
                     } else {
-                        last_stderr = String::from_utf8_lossy(&out.stderr).to_string();
+                        last_stderr = out.stderr;
                     }
                 }
             }
@@ -883,6 +939,12 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
             summary: diagnose_ssh_error(&last_stderr),
             log,
         });
+    }
+    if let Err(error) = rd_ssh::remember_host(&known_host_files()[0], &host, port, connection.key())
+    {
+        log.push_str(&format!(
+            "[提示] SSH主机身份已验证，但本机保存失败：{error}\n"
+        ));
     }
     log.push_str(&format!(
         "[✓] SSH 连接 {target}:{port} 成功（远端架构：{remote_arch}）\n"
@@ -900,34 +962,32 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
             bin.display(),
             bin_bytes.len() / 1024
         ));
-        let mut up_args = ssh_base_args(port, key_ref, chosen_bind.as_deref());
-        up_args.push(target.clone());
-        up_args.push(
-            "mkdir -p /opt/rd-relay && cat > /opt/rd-relay/rd-relay.new && chmod +x /opt/rd-relay/rd-relay.new && mv -f /opt/rd-relay/rd-relay.new /opt/rd-relay/rd-relay".into(),
+        let upload = "mkdir -p /opt/rd-relay && cat > /opt/rd-relay/rd-relay.new && chmod +x /opt/rd-relay/rd-relay.new && mv -f /opt/rd-relay/rd-relay.new /opt/rd-relay/rd-relay";
+        let upload = format!(
+            "if [ \"$(id -u)\" = 0 ]; then sh -c '{upload}'; else sudo -n sh -c '{upload}'; fi"
         );
-        let mut up_cmd = Command::new("ssh");
-        configure_hidden_cmd(&mut up_cmd);
-        if let Ok(mut up_child) = up_cmd
-            .args(&up_args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        match connection
+            .run(
+                key_ref,
+                chosen_bind.as_deref(),
+                &upload,
+                &bin_bytes,
+                Duration::from_secs(120),
+            )
+            .await
         {
-            if let Some(mut stdin) = up_child.stdin.take() {
-                let _ = stdin.write_all(&bin_bytes).await;
-            }
-            if let Ok(up_out) = up_child.wait_with_output().await {
-                if up_out.status.success() {
+            Ok(up_out) => {
+                if up_out.success {
                     uploaded_prebuilt = true;
                     log.push_str("[✓] 预编译二进制上传完成\n");
                 } else {
                     log.push_str(&format!(
                         "[警告] 预编译二进制流式上传返回非零：{}，将回退远端编译\n",
-                        String::from_utf8_lossy(&up_out.stderr).trim()
+                        up_out.stderr.trim()
                     ));
                 }
             }
+            Err(error) => log.push_str(&format!("[提示] 二进制上传失败：{error}，尝试远端编译\n")),
         }
     }
 
@@ -949,9 +1009,7 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         String::new()
     };
     if !effective_secret.is_empty() {
-        log.push_str(
-            "[✓] 已自动启用 HMAC-SHA256 防白嫖限时鉴权（RD_RELAY_SECRET 已写入远端 systemd）\n",
-        );
+        log.push_str("[准备] 已生成中继鉴权配置，将随安装脚本写入systemd；远端部署成功后生效。\n");
     }
     let script = build_remote_script(
         relay_port,
@@ -960,37 +1018,20 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         !uploaded_prebuilt,
         &effective_secret,
     );
-    let mut run_args = ssh_base_args(port, key_ref, chosen_bind.as_deref());
-    run_args.push(target.clone());
-    run_args.push("bash -s".into());
+    let out = connection
+        .run(
+            key_ref,
+            chosen_bind.as_deref(),
+            "if [ \"$(id -u)\" = 0 ]; then bash -s; else sudo -n bash -s; fi",
+            script.as_bytes(),
+            Duration::from_secs(1200),
+        )
+        .await?;
 
-    let mut run_cmd = Command::new("ssh");
-    configure_hidden_cmd(&mut run_cmd);
-    let mut child = run_cmd
-        .args(&run_args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("启动远端部署脚本失败：{e}"))?;
-
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(script.as_bytes())
-            .await
-            .map_err(|e| format!("写入远端脚本失败：{e}"))?;
-    }
-    let out = child
-        .wait_with_output()
-        .await
-        .map_err(|e| format!("等待远端部署结束失败：{e}"))?;
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    log.push_str(&stdout);
-    if !stderr.trim().is_empty() {
+    log.push_str(&out.stdout);
+    if !out.stderr.trim().is_empty() {
         log.push_str("\n[stderr]\n");
-        log.push_str(&stderr);
+        log.push_str(&out.stderr);
     }
 
     let relay_addr = if mode == "docker" {
@@ -1003,11 +1044,23 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
         }
     } else if host.contains(':') {
         format!("[{host}]:{relay_port}")
-    } else {
+    } else if host.parse::<IpAddr>().is_ok() {
         format!("{host}:{relay_port}")
+    } else {
+        tokio::net::lookup_host((host.as_str(), relay_port))
+            .await
+            .map_err(|e| format!("解析中继域名失败：{e}"))?
+            .next()
+            .ok_or("中继域名没有可用IP")?
+            .to_string()
     };
 
-    if out.status.success() {
+    let success_marker = match mode {
+        "docker" => "RD_DOCKER_DEPLOY_OK",
+        "easytier" => "RD_EASYTIER_DEPLOY_OK",
+        _ => "RD_RELAY_DEPLOY_OK",
+    };
+    if out.success && out.stdout.lines().any(|line| line == success_marker) {
         let summary = if mode == "easytier" {
             let tcp_ok = tokio::time::timeout(
                 Duration::from_secs(3),
@@ -1029,7 +1082,11 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
                 )
             }
         } else if mode == "udp" {
-            if probe_remote_udp_relay(&host, relay_port, chosen_bind.as_deref()).await {
+            let health_host = rd_transport::relay::parse_relay_addr(&relay_addr)
+                .map_err(|e| e.to_string())?
+                .ip()
+                .to_string();
+            if probe_remote_udp_relay(&health_host, relay_port, chosen_bind.as_deref()).await {
                 log.push_str(&format!(
                     "[✓] 本机 → {relay_addr} UDP 控制报往返实测通过！\n"
                 ));
@@ -1060,7 +1117,7 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
             relay_secret: String::new(),
             summary: format!(
                 "远端部署未完成（退出码 {:?}），请查看下方日志排查。",
-                out.status.code()
+                out.code
             ),
             log,
         })
@@ -1070,6 +1127,34 @@ pub async fn deploy_relay_ssh(req: SshDeployRequest) -> Result<SshDeployResult, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn prepared_key_is_normalized_and_removed_on_drop() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("fixture.pem");
+        std::fs::write(
+            &source,
+            "-----BEGIN PRIVATE KEY-----\r\nfixture\r\n-----END PRIVATE KEY-----\r\n",
+        )
+        .unwrap();
+        let prepared = prepare_ssh_key(source.to_str().unwrap(), &mut String::new())
+            .await
+            .unwrap();
+        let path = prepared.effective_path.as_ref().unwrap().clone();
+        assert_ne!(path, source);
+        assert!(!std::fs::read_to_string(&path).unwrap().contains('\r'));
+        drop(prepared);
+        assert!(!path.exists());
+        assert!(source.exists());
+    }
+    #[test]
+    fn docker_deploy_embeds_real_websocket_relay_and_requires_health() {
+        let script = build_remote_script(21118, "docker", "relay.example.com", false, "");
+        assert!(script.contains("server.on(\"upgrade\""));
+        assert!(script.contains("node\", \"relay.mjs\", \"8080"));
+        assert!(script.contains("https://relay.example.com/healthz"));
+        assert!(script.contains("RD_DOCKER_DEPLOY_OK"));
+        assert!(!script.contains("s.statusCode=426"));
+    }
 
     #[test]
     fn validate_host_accepts_ip_and_domain() {
@@ -1135,9 +1220,13 @@ mod tests {
             port: 22,
             user,
             key_path,
+            auth_mode: "key".into(),
+            password: String::new(),
+            host_key: None,
             relay_port: 21118,
             mode: "udp".into(),
             domain: String::new(),
+            relay_secret: String::new(),
         })
         .await
         .expect("deploy_relay_ssh call");

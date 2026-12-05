@@ -50,6 +50,7 @@ import {
   type DecodeStats,
 } from "../../video/decoder";
 import styles from "../Lab.module.css";
+import { LearningGuide } from "./LearningGuide";
 
 interface GeekTuningDeckProps {
   deviceId: string | null;
@@ -245,11 +246,13 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
   const [abResult, setAbResult] = useState<LabAbResultDto | null>(null);
   const [allBenchRunning, setAllBenchRunning] = useState(false);
   const [allBenchResult, setAllBenchResult] = useState<LabAllRoutesBenchDto | null>(null);
+  const [sandboxError, setSandboxError] = useState<string | null>(null);
+  const [hasRealFrames, setHasRealFrames] = useState(false);
   const [decodeStats, setDecodeStats] = useState<DecodeStats>({
-    fps: 60,
-    decodeMs: 1.1,
-    width: 640,
-    height: 360,
+    fps: 0,
+    decodeMs: 0,
+    width: 0,
+    height: 0,
   });
 
   const [rttHist, setRttHist] = useState<number[]>([]);
@@ -350,6 +353,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
     try {
       decoder = new H264Decoder(videoEl, (st) => {
         hasRealFramesRef.current = true;
+        setHasRealFrames(true);
         tileLayer.setSize(st.width, st.height);
         setDecodeStats(st);
         refreshMagnifier();
@@ -358,6 +362,8 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
       decoder = null;
     }
 
+    let sandboxActive = true;
+    setSandboxError(null);
     void labStartSandbox((buf) => {
       if (buf.byteLength < 1 + TILE_HEADER_LEN) return;
       const type = new Uint8Array(buf)[0] ?? 0;
@@ -376,7 +382,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
         const hdr = parseTileHeader(buf, 1);
         tileLayer.handleInvalidate(hdr);
       }
-    });
+    }).catch(error => { if (sandboxActive) setSandboxError(String(error)); });
 
     let tick = 0;
     const anim = window.setInterval(() => {
@@ -388,6 +394,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
     }, 80);
 
     return () => {
+      sandboxActive = false;
       window.clearInterval(anim);
       decoder?.close();
       void labStopSandbox();
@@ -496,6 +503,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
       codec,
     };
     setAbRunning(true);
+    setAbResult(null);
     try {
       const res = await labRunAbBench(pA, pB);
       setAbResult(res);
@@ -510,6 +518,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
   const handleBenchmarkAll = useCallback(async () => {
     if (profiles.length === 0) return;
     setAllBenchRunning(true);
+    setAllBenchResult(null);
     try {
       const res = await labBenchmarkAllRoutes(profiles);
       setAllBenchResult(res);
@@ -557,7 +566,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
           使用说明与原理教学（编码与传输调优）
         </strong>
         <div>
-          • <b>改哪一端、何时生效：</b>下方码率 / 帧率 / 4:4:4 / QOI 无损瓦片 / FEC 参数实时写入<b>本机被控端（rd-agent）</b>，别人连你这台电脑时立刻生效；若要调节观看别人屏幕的亮度/护眼，请使用会话页右上角「控制中心 → 画面色彩」。
+          • <b>改哪一端、何时生效：</b>编码参数写入本机内嵌被控端，并发送给选中或首个活跃远端；接收方支持并处理后才生效。选路 / 拥塞 / 媒体模式会触发重新连接。观看色彩仍在会话「控制中心 → 画面色彩」调整。
         </div>
         <div>
           • <b>保存预设放哪用：</b>点「保存为新预设」会持久化到本地配置，方便在「局域网 4K@144Hz」「弱网保流畅」「代码阅读 QOI 无损」等不同场景间一键切换，也可在下方 A/B 压测中对比不同预设效果。
@@ -566,6 +575,8 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
           开源出处与可复用模块：GPU 零拷贝（Sunshine · <code>rd-encode/d3d11_zero_copy.rs</code>）· 静止 QOI 无损瓦片（Xpra · <code>rd-encode/tiles.rs</code>）· 帧级反压（FreeRDP · <code>window_session.rs</code>）· 延迟基线码控（TigerVNC · <code>rd-encode/rate.rs</code>）· RS-FEC（crossdesk · <code>switchboard-mod-fec-rs</code>）。
         </div>
       </div>
+
+      <LearningGuide kind="tuning" />
 
       {/* 顶部预设与 Panic Reset 栏 */}
       <div className={styles.tuningHeaderBar}>
@@ -846,6 +857,10 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
           <h2 className={styles.knobTitle}>
             1:1 微距像素检视镜（400% 最近邻 · {decodeStats.fps} fps）
           </h2>
+          <p className={styles.stepHint} role="status">
+            {hasRealFrames ? "已收到本机沙盒解码帧；此处不是远端桌面性能验收。" : "当前为本地合成标尺预览，尚无实际解码帧；不计为压测结果。"}
+            {sandboxError && ` 本机沙盒未启动：${sandboxError}`}
+          </p>
           <div className={styles.magWrap}>
             <div className={styles.stageBox}>
               <canvas
@@ -860,7 +875,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
         </div>
 
         <div className={styles.knobCard}>
-          <h2 className={styles.knobTitle}>60Hz 实时链路示波器</h2>
+          <h2 className={styles.knobTitle}>链路趋势（每350ms采样）</h2>
           <div className={styles.oscBlock}>
             <span className={styles.metricLabel}>RTT 延迟趋势 (ms)</span>
             <OscilloscopeLine data={rttHist} color="#58a6ff" />
@@ -884,6 +899,7 @@ export function GeekTuningDeck({ deviceId, drawer = false, onToast }: GeekTuning
       {/* A/B 矩阵对决台 */}
       <div className={styles.knobCard}>
         <h2 className={styles.knobTitle}>⚔️ 真协议栈 A/B 矩阵对决台</h2>
+        <p className={styles.stepHint}>桌面本机编码与回环对比；帧率由目标上限与投递比例估算，PSNR和文字质量为模型估算，P99包含故障注入模型，不代表双机端到端延迟。移动端本机压测尚不支持。</p>
         <div className={styles.abControls}>
           <select
             className={styles.select}

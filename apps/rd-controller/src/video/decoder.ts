@@ -3,11 +3,12 @@
  *
  * - 帧格式：25 字节视频帧头 + H.264 Annex-B AU（05_api/协议契约.md §3，小端）；
  * - configure 不传 description → WebCodecs 按 Annex-B 解析输入；
- * - 首帧必须是 keyframe，之前的 delta 帧丢弃（M0 只记日志，不回发 IDR 请求）；
+ * - 首帧必须是 keyframe，之前的 delta 帧丢弃并节流请求 IDR；
  * - 输出 VideoFrame 用 drawImage 画到 canvas 后立即 close（释放 GPU 资源）。
  */
 
 import { subscribeAppResume } from "../mobile/ios";
+import { FrameMetrics, type FramePipelineSnapshot } from "./frameMetrics";
 
 /** 视频帧头长度：u64 window_id + u32 seq + u64 pts_us + u8 flags + u32 len。 */
 export const VIDEO_HEADER_LEN = 25;
@@ -46,6 +47,8 @@ export interface VideoFrameHeader {
   ptsUs: bigint;
   keyframe: boolean;
   payloadLen: number;
+  /** Optional native IPC diagnostic trailer; controller clock, not sender clock. */
+  nativeReceivedUnixUs?: bigint;
 }
 
 /** 解析 25 字节视频帧头（支持 byteOffset 零拷贝视图）；过短抛错。 */
@@ -60,18 +63,27 @@ export function parseVideoHeader(
     );
   }
   const view = new DataView(buf, byteOffset, VIDEO_HEADER_LEN);
-  return {
+  const header: VideoFrameHeader = {
     windowId: view.getBigUint64(0, true),
     seq: view.getUint32(8, true),
     ptsUs: view.getBigUint64(12, true),
     keyframe: (view.getUint8(20) & 0x01) !== 0,
     payloadLen: view.getUint32(21, true),
   };
+  const trailer = byteOffset + VIDEO_HEADER_LEN + header.payloadLen;
+  if (trailer + 12 <= buf.byteLength) {
+    const trace = new DataView(buf, trailer, 12);
+    if (trace.getUint32(0, true) === 0x53544452) header.nativeReceivedUnixUs = trace.getBigUint64(4, true);
+  }
+  return header;
 }
 
 /** 解码统计（HUD 展示）。 */
 export interface DecodeStats {
+  /** Successful Canvas draw submissions per second; not monitor scan-out rate. */
   fps: number;
+  decodedFps?: number;
+  pipeline?: FramePipelineSnapshot;
   decodeMs: number;
   width: number;
   height: number;
@@ -115,6 +127,10 @@ export interface FrameAckPayload {
   renderMs: number;
 }
 
+interface SubmittedFrame { header: VideoFrameHeader; receivedAt: number; submittedAt: number }
+interface DecodedFrame { frame: VideoFrame; submitted: SubmittedFrame; outputAt: number }
+export interface DrawTiming { header: VideoFrameHeader; receivedUnixMs: number; drawnUnixMs: number }
+
 export class H264Decoder {
   private decoder: VideoDecoder;
   private readonly canvas: HTMLCanvasElement;
@@ -122,6 +138,7 @@ export class H264Decoder {
   private readonly onStats: (stats: DecodeStats) => void;
   private readonly onNeedKeyframe?: () => void;
   private readonly onFrameAck?: (ack: FrameAckPayload) => void;
+  private readonly onFrameDrawn?: (timing: DrawTiming) => void;
   private readonly codec: string;
   private hwAccel: HardwareAcceleration = "prefer-hardware";
   private recoverCount = 0;
@@ -135,9 +152,13 @@ export class H264Decoder {
   /** 上次主动请求关键帧的时间戳（ms，防风暴节流）。 */
   private lastKeyframeReqAt = 0;
   /** 按 timestamp 记录 push 起始时刻，output 时精确匹配求解码耗时（防跳帧错位）。 */
-  private readonly decodeStarts = new Map<number, number>();
+  private readonly decodeStarts = new Map<number, SubmittedFrame>();
+  private readonly metrics = new FrameMetrics();
+  private decoderGeneration = 0;
+  private drawnTiming: DrawTiming | null = null;
   /** fps 滑动窗口内的 output 时间戳。 */
   private outputTimes: number[] = [];
+  private paintTimes: number[] = [];
   /** 最近一次解码耗时（ms）。 */
   private lastDecodeMs = 0;
   /** 最近一帧的色彩空间标签。 */
@@ -146,8 +167,9 @@ export class H264Decoder {
   private latestHeader: VideoFrameHeader | null = null;
   private lastStatsEmit = 0;
   private closed = false;
+  private disposed = false;
   /** Moonlight-qt 风格零缓冲丢旧保新槽：同一微任务内突发多帧时仅绘制最新帧并立即释放旧帧。 */
-  private pendingFrame: VideoFrame | null = null;
+  private pendingFrame: DecodedFrame | null = null;
   private paintScheduled = false;
   private rafId: number | null = null;
   private unsubResume: (() => void) | null = null;
@@ -163,12 +185,14 @@ export class H264Decoder {
     codec: string = H264_CODEC_420,
     onNeedKeyframe?: () => void,
     onFrameAck?: (ack: FrameAckPayload) => void,
+    onFrameDrawn?: (timing: DrawTiming) => void,
   ) {
     this.canvas = canvas;
     this.onStats = onStats;
     this.codec = codec;
     this.onNeedKeyframe = onNeedKeyframe;
     this.onFrameAck = onFrameAck;
+    this.onFrameDrawn = onFrameDrawn;
     this.decoder = this.createRawDecoder();
     this.configureDecoder();
     // iOS 切后台/锁屏会回收 VideoToolbox 硬件会话；回到前台自动重建解码器并请求 IDR 关键帧
@@ -186,11 +210,14 @@ export class H264Decoder {
   }
 
   private createRawDecoder(): VideoDecoder {
+    const generation = ++this.decoderGeneration;
     return new VideoDecoder({
       output: (frame) => {
+        if (generation !== this.decoderGeneration) { frame.close(); return; }
         this.onOutput(frame);
       },
       error: (err) => {
+        if (generation !== this.decoderGeneration || this.closed) return;
         // 解码器致命错误：记录并尝试自愈重建（硬件失败自动降级到 no-preference），
         // 避免 GPU 驱动偶发异常后永久黑屏；不 emitStats 防止上报 300x150 假尺寸。
         console.error("VideoDecoder error", err);
@@ -205,13 +232,9 @@ export class H264Decoder {
       codec: this.codec,
       optimizeForLatency: true,
       hardwareAcceleration: this.hwAccel,
-      // 码流未携带 VUI 时按 BT.709 Full 还原；码流带 VUI 时浏览器优先尊从码流 VUI
-      colorSpace: {
-        primaries: "bt709",
-        transfer: "bt709",
-        matrix: "bt709",
-        fullRange: true,
-      },
+      // Keep the stream's VUI authoritative. WebCodecs config.colorSpace
+      // overrides in-band values; forcing Full here turns limited-range white
+      // (235) gray. Both limited- and full-range encoders are supported.
     };
   }
 
@@ -254,6 +277,8 @@ export class H264Decoder {
     this.seenKeyframe = false;
     this.droppedBeforeKey = 0;
     this.decodeStarts.clear();
+    this.clearPendingFrame();
+    this.metrics.resets += 1;
     try {
       this.decoder = this.createRawDecoder();
       this.configureDecoder();
@@ -268,6 +293,7 @@ export class H264Decoder {
   /** 推入一帧完整数据（25B 帧头 + AU），支持 byteOffset 零拷贝视图。 */
   push(buf: ArrayBuffer, byteOffset = 0): void {
     if (this.closed) return;
+    const receivedAt = performance.now();
     let header: VideoFrameHeader;
     try {
       header = parseVideoHeader(buf, byteOffset);
@@ -283,9 +309,11 @@ export class H264Decoder {
       );
       return;
     }
+    this.metrics.received += 1;
     if (!this.seenKeyframe) {
       if (!header.keyframe) {
         this.droppedBeforeKey += 1;
+        this.metrics.droppedBeforeKey += 1;
         console.warn(
           `waiting for keyframe, dropped seq=${header.seq} (total ${this.droppedBeforeKey})`,
         );
@@ -305,10 +333,13 @@ export class H264Decoder {
         this.decoder.reset();
         this.decoder.configure(this.decoderConfig());
         this.decodeStarts.clear();
+        this.clearPendingFrame();
+        this.metrics.resets += 1;
       } catch {
         // reset/configure 不支持时忽略，照常送入
       }
     } else if (!header.keyframe && this.decoder.decodeQueueSize >= 4) {
+      this.metrics.droppedForBacklog += 1;
       this.seenKeyframe = false;
       this.requestKeyframeThrottled(false);
       return;
@@ -323,8 +354,9 @@ export class H264Decoder {
         this.decodeStarts.delete(oldest);
       }
     }
-    this.decodeStarts.set(ts, performance.now());
+    this.decodeStarts.set(ts, { header, receivedAt, submittedAt: performance.now() });
     try {
+      this.metrics.submitted += 1;
       this.decoder.decode(
         new EncodedVideoChunk({
           type: header.keyframe ? "key" : "delta",
@@ -343,6 +375,10 @@ export class H264Decoder {
     return this.latestHeader;
   }
 
+  /** Bounded real decoder/draw timings; missing measurements remain null. */
+  diagnostics(): FramePipelineSnapshot { return this.metrics.snapshot(); }
+  lastDrawTiming(): DrawTiming | null { return this.drawnTiming; }
+
   /**
    * 重置关键帧等待状态（后台标签降流恢复用，P0-3）：跳帧期间参考链已断，
    * 之后到达的 delta 直到下一个 keyframe 都不可解——复用首帧等待逻辑，
@@ -354,6 +390,8 @@ export class H264Decoder {
     }
     this.seenKeyframe = false;
     this.droppedBeforeKey = 0;
+    this.clearPendingFrame();
+    this.decodeStarts.clear();
     this.requestKeyframeThrottled(true);
   }
 
@@ -370,6 +408,8 @@ export class H264Decoder {
     this.seenKeyframe = false;
     this.droppedBeforeKey = 0;
     this.decodeStarts.clear();
+    this.clearPendingFrame();
+    this.metrics.resets += 1;
     try {
       this.decoder = this.createRawDecoder();
       this.configureDecoder();
@@ -381,7 +421,8 @@ export class H264Decoder {
 
   /** 关闭解码器；重复调用安全。 */
   close(): void {
-    if (this.closed) return;
+    if (this.disposed) return;
+    this.disposed = true;
     this.closed = true;
     this.unsubResume?.();
     this.unsubResume = null;
@@ -389,10 +430,8 @@ export class H264Decoder {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-    if (this.pendingFrame !== null) {
-      this.pendingFrame.close();
-      this.pendingFrame = null;
-    }
+    this.clearPendingFrame();
+    this.decodeStarts.clear();
     try {
       this.decoder.close();
     } catch {
@@ -405,11 +444,16 @@ export class H264Decoder {
       frame.close();
       return;
     }
-    const start = this.decodeStarts.get(frame.timestamp);
-    if (start !== undefined) {
-      this.decodeStarts.delete(frame.timestamp);
-      this.lastDecodeMs = performance.now() - start;
+    const outputAt = performance.now();
+    const submitted = this.decodeStarts.get(frame.timestamp);
+    this.metrics.decoded += 1;
+    if (submitted === undefined) {
+      this.metrics.unmatchedOutput += 1;
+      frame.close();
+      this.requestKeyframeThrottled(false);
+      return;
     }
+    this.decodeStarts.delete(frame.timestamp);
     const cs = formatColorSpace(frame.colorSpace);
     if (cs !== undefined) {
       this.lastColorSpace = cs;
@@ -425,9 +469,10 @@ export class H264Decoder {
     // 若同一事件循环内突发解码出多帧（如网络抖动集中到达或 60Hz 屏看 144fps 流），
     // 立即 close 尚未上屏的旧帧、只保留最新帧，并在微任务内（0ms 不等 vsync）直绘到 desynchronized 2D 画布。
     if (this.pendingFrame !== null) {
-      this.pendingFrame.close();
+      this.pendingFrame.frame.close();
+      this.metrics.replacedBeforeDraw += 1;
     }
-    this.pendingFrame = frame;
+    this.pendingFrame = { frame, submitted, outputAt };
     if (!this.paintScheduled) {
       this.paintScheduled = true;
       queueMicrotask(() => {
@@ -436,7 +481,7 @@ export class H264Decoder {
         this.pendingFrame = null;
         if (latest !== null) {
           if (this.closed) {
-            latest.close();
+            latest.frame.close();
           } else {
             this.paintFrame(latest);
           }
@@ -445,8 +490,17 @@ export class H264Decoder {
     }
   }
 
-  private paintFrame(frame: VideoFrame): void {
+  private clearPendingFrame(): void {
+    if (this.pendingFrame !== null) {
+      this.pendingFrame.frame.close();
+      this.pendingFrame = null;
+    }
+  }
+
+  private paintFrame(decoded: DecodedFrame): void {
+    const { frame, submitted, outputAt } = decoded;
     const paintStart = performance.now();
+    let painted = false;
     try {
       const { canvas } = this;
       if (
@@ -467,21 +521,38 @@ export class H264Decoder {
       }
       if (this.ctx) {
         this.ctx.drawImage(frame, 0, 0);
+        painted = true;
       }
+    } catch (error) {
+      console.error("VideoFrame canvas draw failed", error);
     } finally {
       frame.close();
     }
-    const renderMs = performance.now() - paintStart;
+    if (!painted) { this.metrics.drawFailures += 1; return; }
+    this.metrics.painted += 1;
+    const paintedAt = performance.now();
+    const renderMs = paintedAt - paintStart;
+    this.drawnTiming = { header: submitted.header, receivedUnixMs: performance.timeOrigin + submitted.receivedAt, drawnUnixMs: performance.timeOrigin + paintedAt };
+    if (this.onFrameDrawn) {
+      try { this.onFrameDrawn(this.drawnTiming); }
+      catch (error) { console.error("Frame draw observer failed", error); }
+    }
+    this.paintTimes.push(paintedAt);
+    this.paintTimes = this.paintTimes.filter(time => paintedAt - time <= FPS_WINDOW_MS);
+    if (submitted) {
+      this.lastDecodeMs = outputAt - submitted.submittedAt;
+      this.metrics.record({ decodeMs: this.lastDecodeMs, outputToDrawMs: paintStart - outputAt, drawMs: renderMs, receiveToDrawMs: paintedAt - submitted.receivedAt });
+    }
     this.emitStats(false);
     // FreeRDP 风格帧级反压节流上报：每 4 帧或 ≥ 40ms 回传一次最新已渲染序号与解码队列深度
-    if (this.onFrameAck && this.latestHeader !== null) {
+    if (this.onFrameAck && submitted !== undefined) {
       this.framesSinceAck += 1;
       const now = performance.now();
       if (this.framesSinceAck >= 4 || now - this.lastAckEmitAt >= 40) {
         this.framesSinceAck = 0;
         this.lastAckEmitAt = now;
         this.onFrameAck({
-          lastRenderedSeq: this.latestHeader.seq,
+          lastRenderedSeq: submitted.header.seq,
           decodeQueue: this.decoder.decodeQueueSize,
           decodeMs: Math.round(this.lastDecodeMs),
           renderMs: Math.round(renderMs),
@@ -495,7 +566,9 @@ export class H264Decoder {
     if (!force && now - this.lastStatsEmit < STATS_INTERVAL_MS) return;
     this.lastStatsEmit = now;
     this.onStats({
-      fps: this.outputTimes.length,
+      fps: this.paintTimes.filter(time => now - time <= FPS_WINDOW_MS).length,
+      decodedFps: this.outputTimes.filter(time => now - time <= FPS_WINDOW_MS).length,
+      pipeline: this.metrics.snapshot(),
       decodeMs: this.lastDecodeMs,
       width: this.canvas.width,
       height: this.canvas.height,

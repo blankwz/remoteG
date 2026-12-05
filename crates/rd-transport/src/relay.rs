@@ -33,6 +33,37 @@ use tokio::io::Interest;
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
+fn relay_secrets(
+) -> &'static Mutex<std::collections::HashMap<SocketAddr, zeroize::Zeroizing<String>>> {
+    static SECRETS: std::sync::OnceLock<
+        Mutex<std::collections::HashMap<SocketAddr, zeroize::Zeroizing<String>>>,
+    > = std::sync::OnceLock::new();
+    SECRETS.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+/// Configure a credential for one relay without mutating process environment.
+pub fn set_relay_secret(relay: SocketAddr, secret: Option<&str>) -> anyhow::Result<()> {
+    let mut secrets = relay_secrets()
+        .lock()
+        .map_err(|_| anyhow::anyhow!("relay credential lock unavailable"))?;
+    match secret.filter(|s| !s.is_empty()) {
+        Some(secret) => {
+            anyhow::ensure!(
+                secret.len() <= 512 && !secret.chars().any(char::is_control),
+                "中继共享密钥无效"
+            );
+            anyhow::ensure!(
+                secrets.len() < 32 || secrets.contains_key(&relay),
+                "中继凭据数量已达上限"
+            );
+            secrets.insert(relay, zeroize::Zeroizing::new(secret.into()));
+        }
+        None => {
+            secrets.remove(&relay);
+        }
+    }
+    Ok(())
+}
+
 use crate::conn::{self, Conn};
 use crate::direct::DirectUdpSocket;
 use crate::identity::{Fingerprint, Identity};
@@ -420,6 +451,7 @@ pub async fn bind_udp_bypassing_tun(remote: SocketAddr) -> std::io::Result<UdpSo
 }
 
 fn build_handshake_msgs(
+    relay: SocketAddr,
     fp: &Fingerprint,
     id: &Identity,
     role: Role,
@@ -446,6 +478,17 @@ fn build_handshake_msgs(
             ])
         }
         Role::Controller => {
+            if let Some(secret) = relay_secrets()
+                .lock()
+                .map_err(|_| anyhow::anyhow!("relay credential lock unavailable"))?
+                .get(&relay)
+            {
+                return Ok(vec![rd_relay::encode_dial_auth(
+                    &fp.0,
+                    secret,
+                    rd_relay::DIAL_AUTH_DEFAULT_TTL_SECS,
+                )]);
+            }
             if let Ok(secret) = std::env::var("RD_RELAY_SECRET") {
                 let sec = secret.trim();
                 if !sec.is_empty() {
@@ -480,7 +523,7 @@ async fn relay_handshake(
     candidates: &[SocketAddr],
     timeout: Duration,
 ) -> anyhow::Result<(u64, Vec<SocketAddr>)> {
-    let msgs = build_handshake_msgs(fp, id, role, candidates)?;
+    let msgs = build_handshake_msgs(relay, fp, id, role, candidates)?;
     relay_handshake_with_msgs(sock, relay, fp, role, &msgs, timeout).await
 }
 
@@ -573,7 +616,7 @@ async fn bind_and_relay_handshake(
     candidates: &[SocketAddr],
     timeout: Duration,
 ) -> anyhow::Result<(UdpSocket, u64, Vec<SocketAddr>, Vec<Vec<u8>>)> {
-    let msgs = build_handshake_msgs(fp, id, role, candidates)?;
+    let msgs = build_handshake_msgs(relay, fp, id, role, candidates)?;
     let started = Instant::now();
     for ip in preferred_physical_ipv4s_when_tun_active(relay) {
         if let Ok(sock) = UdpSocket::bind(SocketAddr::from((ip, 0))).await {
@@ -1627,6 +1670,63 @@ pub async fn punch_respond(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn configured_credential_authenticates_only_its_relay() -> anyhow::Result<()> {
+        let relay = rd_relay::spawn_with_secret(
+            "127.0.0.1:0".parse()?,
+            Some("fixture-relay-secret-only".into()),
+        )
+        .await?;
+        let identity = Identity::generate("credential-test")?;
+        let fp = identity.fingerprint();
+        let agent = UdpSocket::bind("127.0.0.1:0").await?;
+        relay_handshake(
+            &agent,
+            relay,
+            &fp,
+            &identity,
+            Role::Agent,
+            &[],
+            Duration::from_secs(2),
+        )
+        .await?;
+        set_relay_secret(relay, Some("fixture-relay-secret-only"))?;
+        let controller = UdpSocket::bind("127.0.0.1:0").await?;
+        relay_handshake(
+            &controller,
+            relay,
+            &fp,
+            &identity,
+            Role::Controller,
+            &[],
+            Duration::from_secs(2),
+        )
+        .await?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs();
+        let own = build_handshake_msgs(relay, &fp, &identity, Role::Controller, &[])?;
+        assert!(rd_relay::verify_dial_auth(
+            &own[0],
+            "fixture-relay-secret-only",
+            now
+        ));
+        let other: SocketAddr = "127.0.0.1:1".parse()?;
+        let other = build_handshake_msgs(other, &fp, &identity, Role::Controller, &[])?;
+        assert!(!rd_relay::verify_dial_auth(
+            &other[0],
+            "fixture-relay-secret-only",
+            now
+        ));
+        set_relay_secret(relay, None)?;
+        let removed = build_handshake_msgs(relay, &fp, &identity, Role::Controller, &[])?;
+        assert!(!rd_relay::verify_dial_auth(
+            &removed[0],
+            "fixture-relay-secret-only",
+            now
+        ));
+        Ok(())
+    }
     use crate::identity::Identity;
     use rd_proto::v0::{envelope, Hello};
     use rd_relay::spawn as relay_spawn;

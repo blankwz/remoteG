@@ -1,0 +1,2 @@
+12-05 09:37:43.758 I/am_anr  (  703): [0,972,com.android.systemui,550026765,executing service com.android.systemui/.keyguard.KeyguardService, waited 20049ms]
+12-05 09:37:50.495 I/am_anr  (  703): [0,1302,com.google.android.gms.persistent,-1597325755,Broadcast of Intent { act=android.intent.action.SIM_STATE_CHANGED flg=0x15000010 xflg=0x4 cmp=com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver (has extras) }]

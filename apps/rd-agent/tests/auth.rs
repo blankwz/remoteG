@@ -56,6 +56,7 @@ fn spawn_agent(dir: &std::path::Path) -> Result<(AgentProc, SocketAddr)> {
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .env("RUST_LOG", "debug")
+        .env("RD_TEST_SILENT_NOTIFY", "1")
         .spawn()
         .context("启动 rd-agent 子进程失败")?;
 
@@ -259,5 +260,433 @@ async fn pairing_succeeds_and_survives_reconnect() -> Result<()> {
         Some(other) => bail!("受信任重连应直接 HelloAck,实际 {other:?}"),
         None => bail!("收到空信封"),
     }
+
+    // The exact same authenticated control connection supports service access,
+    // without opening a desktop, terminal, or injecting input into the user's UI.
+    send(
+        &mut tx2,
+        &Envelope {
+            req_id: 20,
+            msg: Some(envelope::Msg::TunnelStatus(
+                rd_proto::v0::TunnelStatus::default(),
+            )),
+        },
+    )
+    .await?;
+    let status = tokio::time::timeout(RECV_TIMEOUT, async {
+        loop {
+            let response = recv(&mut rx2).await?;
+            if response.req_id == 20 {
+                return anyhow::Ok(response);
+            }
+        }
+    })
+    .await??;
+    assert!(
+        matches!(status.msg, Some(envelope::Msg::TunnelStatus(ref s)) if s.version == 1 && s.enabled)
+    );
+    let service = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let target = service.local_addr()?;
+    let echo = tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut stream, _) = service.accept().await?;
+        let mut data = [0; 12];
+        stream.read_exact(&mut data).await?;
+        assert_eq!(&data, b"paired-hello");
+        stream.write_all(b"paired-reply").await?;
+        anyhow::Ok(())
+    });
+    let mut forward = rd_tunnel::start(
+        conn2.raw_conn(),
+        "127.0.0.1:0".parse()?,
+        rd_tunnel::Request {
+            protocol: rd_tunnel::Protocol::Tcp,
+            target,
+        },
+    )
+    .await?;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut client = tokio::net::TcpStream::connect(forward.bound_addr).await?;
+    client.write_all(b"paired-hello").await?;
+    let mut reply = [0; 12];
+    tokio::time::timeout(RECV_TIMEOUT, client.read_exact(&mut reply)).await??;
+    assert_eq!(&reply, b"paired-reply");
+    echo.await??;
+    forward.stop().await;
+    exercise_selected_file_directory(&mut tx2, &mut rx2).await?;
+    exercise_remote_launcher(&mut tx2, &mut rx2).await?;
+    for (index, action) in ["start", "read", "stop"].into_iter().enumerate() {
+        let req_id = 80 + index as u32;
+        send(
+            &mut tx2,
+            &Envelope {
+                req_id,
+                msg: Some(envelope::Msg::FrameTraceRequest(
+                    rd_proto::v0::FrameTraceRequest {
+                        action: action.into(),
+                        window_id: 9,
+                        max_samples: 16,
+                    },
+                )),
+            },
+        )
+        .await?;
+        let reply = receive_matching(&mut rx2, |env| env.req_id == req_id).await?;
+        assert!(
+            matches!(reply.msg, Some(envelope::Msg::FrameTraceReply(ref trace)) if trace.version == 1 && trace.capacity == 16 && trace.samples.is_empty() && trace.recording == (action != "stop"))
+        );
+    }
+    Ok(())
+}
+
+async fn receive_matching(
+    rx: &mut ControlRx,
+    predicate: impl Fn(&Envelope) -> bool,
+) -> Result<Envelope> {
+    tokio::time::timeout(RECV_TIMEOUT, async {
+        loop {
+            let env = recv(rx).await?;
+            if predicate(&env) {
+                return Ok(env);
+            }
+        }
+    })
+    .await?
+}
+
+async fn launcher_request(
+    tx: &mut ControlTx,
+    rx: &mut ControlRx,
+    request: rd_proto::v0::LauncherRequest,
+) -> Result<Envelope> {
+    send(
+        tx,
+        &Envelope {
+            req_id: 70,
+            msg: Some(envelope::Msg::LauncherRequest(request)),
+        },
+    )
+    .await?;
+    receive_matching(rx, |env| env.req_id == 70).await
+}
+
+/// Real authenticated RPC, persistent catalog, and harmless background helper.
+async fn exercise_remote_launcher(tx: &mut ControlTx, rx: &mut ControlRx) -> Result<()> {
+    use rd_proto::v0::LauncherRequest;
+    let list = launcher_request(
+        tx,
+        rx,
+        LauncherRequest {
+            action: "list".into(),
+            ..Default::default()
+        },
+    )
+    .await?;
+    assert!(
+        matches!(list.msg, Some(envelope::Msg::LauncherReply(ref r)) if r.version == 1 && r.applications.is_empty())
+    );
+    let bad = launcher_request(
+        tx,
+        rx,
+        LauncherRequest {
+            action: "add".into(),
+            path: "cmd.exe /c must-not-run".into(),
+            ..Default::default()
+        },
+    )
+    .await?;
+    assert!(matches!(bad.msg, Some(envelope::Msg::Error(ref e)) if e.code == 60));
+    #[cfg(windows)]
+    {
+        let dir = tempfile::tempdir()?;
+        let marker = dir.path().join("remote-opened.txt");
+        let source = dir.path().join("helper.rs");
+        let exe = dir.path().join("远端测试 & '(app).exe");
+        std::fs::write(&source, format!("#![windows_subsystem = \"windows\"]\nfn main() {{ std::fs::write({:?}, b\"remote-opened\").unwrap(); }}", marker.display().to_string()))?;
+        let output = Command::new("rustc")
+            .arg(source)
+            .arg("-o")
+            .arg(&exe)
+            .output()?;
+        anyhow::ensure!(
+            output.status.success(),
+            "helper compile failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let added = launcher_request(
+            tx,
+            rx,
+            LauncherRequest {
+                action: "add".into(),
+                name: "远端无界面程序".into(),
+                path: exe.display().to_string(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        let Some(envelope::Msg::LauncherReply(added)) = added.msg else {
+            bail!("add did not return a catalog");
+        };
+        assert_eq!(added.applications.len(), 1);
+        let id = added.applications[0].id.clone();
+        let launched = launcher_request(
+            tx,
+            rx,
+            LauncherRequest {
+                action: "launch".into(),
+                id: id.clone(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        assert!(
+            matches!(launched.msg, Some(envelope::Msg::LauncherReply(ref r)) if r.launched_id == id)
+        );
+        let deadline = tokio::time::Instant::now() + RECV_TIMEOUT;
+        while !marker.exists() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(std::fs::read(marker)?, b"remote-opened");
+        let removed = launcher_request(
+            tx,
+            rx,
+            LauncherRequest {
+                action: "remove".into(),
+                id: id.clone(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        assert!(
+            matches!(removed.msg, Some(envelope::Msg::LauncherReply(ref r)) if r.applications.is_empty())
+        );
+        let stale = launcher_request(
+            tx,
+            rx,
+            LauncherRequest {
+                action: "launch".into(),
+                id,
+                ..Default::default()
+            },
+        )
+        .await?;
+        assert!(matches!(stale.msg, Some(envelope::Msg::Error(ref e)) if e.code == 60));
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unpaired_connection_cannot_read_or_launch_catalog() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (_agent, addr) = spawn_agent(dir.path())?;
+    let identity = Identity::generate("unpaired-launcher-client")?;
+    let conn = connect(addr, &identity, None).await?;
+    let (mut tx, mut rx) = conn.open_control().await?;
+    send(&mut tx, &hello_envelope()).await?;
+    assert!(matches!(recv(&mut rx).await?.msg, Some(envelope::Msg::Error(ref e)) if e.code == 1));
+    for action in ["list", "scan", "launch"] {
+        let rejected = launcher_request(
+            &mut tx,
+            &mut rx,
+            rd_proto::v0::LauncherRequest {
+                action: action.into(),
+                id: "path-is-not-an-id".into(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        assert!(matches!(rejected.msg, Some(envelope::Msg::Error(ref e)) if e.code == 1));
+    }
+    assert!(!dir.path().join("launcher/launcher.json").exists());
+    for action in ["start", "read", "stop"] {
+        send(
+            &mut tx,
+            &Envelope {
+                req_id: 90,
+                msg: Some(envelope::Msg::FrameTraceRequest(
+                    rd_proto::v0::FrameTraceRequest {
+                        action: action.into(),
+                        window_id: 9,
+                        max_samples: 16,
+                    },
+                )),
+            },
+        )
+        .await?;
+        let reply = receive_matching(&mut rx, |env| env.req_id == 90).await?;
+        assert!(matches!(reply.msg, Some(envelope::Msg::Error(ref error)) if error.code == 1));
+    }
+    conn.close(0, "auth test complete");
+    Ok(())
+}
+
+/// True paired Agent -> chosen directory -> deduped save -> pull roundtrip.
+async fn exercise_selected_file_directory(tx: &mut ControlTx, rx: &mut ControlRx) -> Result<()> {
+    use rd_proto::v0::{FileListReq, FileXferChunk, FileXferOffer};
+    send(
+        tx,
+        &Envelope {
+            req_id: 30,
+            msg: Some(envelope::Msg::FileListReq(FileListReq {
+                path: "__FILE_TRANSFER_INFO__".into(),
+            })),
+        },
+    )
+    .await?;
+    let info = receive_matching(rx, |e| e.req_id == 30).await?;
+    assert!(
+        matches!(info.msg, Some(envelope::Msg::FileListAck(ref a)) if a.entries.iter().any(|e| e.name == "destination_dir_v1"))
+    );
+    let root = tempfile::tempdir()?;
+    let selected = root.path().join("chosen");
+    send(
+        tx,
+        &Envelope {
+            req_id: 31,
+            msg: Some(envelope::Msg::FileListReq(FileListReq {
+                path: format!("__MKDIR__:{}", selected.display()),
+            })),
+        },
+    )
+    .await?;
+    let made = receive_matching(rx, |e| e.req_id == 31).await?;
+    assert!(matches!(made.msg, Some(envelope::Msg::FileListAck(_))));
+    std::fs::write(selected.join("same.bin"), b"keep-original")?;
+    let payload: Vec<u8> = (0..8192).map(|n| (n % 251) as u8).collect();
+    send(
+        tx,
+        &Envelope {
+            req_id: 0,
+            msg: Some(envelope::Msg::FileXferOffer(FileXferOffer {
+                xfer_id: 120,
+                name: "same.bin".into(),
+                size: payload.len() as u64,
+                pull: false,
+                remote_path: selected.display().to_string(),
+            })),
+        },
+    )
+    .await?;
+    send(
+        tx,
+        &Envelope {
+            req_id: 0,
+            msg: Some(envelope::Msg::FileXferChunk(FileXferChunk {
+                xfer_id: 120,
+                seq: 0,
+                data: payload.clone(),
+                eof: true,
+            })),
+        },
+    )
+    .await?;
+    let ack = receive_matching(
+        rx,
+        |e| matches!(e.msg, Some(envelope::Msg::FileXferAck(ref a)) if a.xfer_id == 120),
+    )
+    .await?;
+    let Some(envelope::Msg::FileXferAck(ack)) = ack.msg else {
+        bail!("missing file ack");
+    };
+    assert!(ack.ok, "{}", ack.message);
+    let saved = std::path::PathBuf::from(&ack.message);
+    assert_eq!(saved.parent().unwrap(), selected.canonicalize()?);
+    assert_eq!(std::fs::read(&saved)?, payload);
+    assert_eq!(std::fs::read(selected.join("same.bin"))?, b"keep-original");
+    send(
+        tx,
+        &Envelope {
+            req_id: 32,
+            msg: Some(envelope::Msg::FileListReq(FileListReq {
+                path: selected.display().to_string(),
+            })),
+        },
+    )
+    .await?;
+    let listing = receive_matching(rx, |e| e.req_id == 32).await?;
+    assert!(
+        matches!(listing.msg, Some(envelope::Msg::FileListAck(ref a)) if a.entries.len() == 2 && a.entries.iter().all(|e| e.modified_unix_secs > 0))
+    );
+    send(
+        tx,
+        &Envelope {
+            req_id: 0,
+            msg: Some(envelope::Msg::FileXferOffer(FileXferOffer {
+                xfer_id: 121,
+                pull: true,
+                remote_path: saved.display().to_string(),
+                ..Default::default()
+            })),
+        },
+    )
+    .await?;
+    let mut pulled = Vec::new();
+    loop {
+        let env = receive_matching(
+            rx,
+            |e| matches!(e.msg, Some(envelope::Msg::FileXferChunk(ref c)) if c.xfer_id == 121),
+        )
+        .await?;
+        let Some(envelope::Msg::FileXferChunk(chunk)) = env.msg else {
+            bail!("missing chunk");
+        };
+        pulled.extend_from_slice(&chunk.data);
+        if chunk.eof {
+            break;
+        }
+    }
+    assert_eq!(pulled, payload);
+    send(
+        tx,
+        &Envelope {
+            req_id: 0,
+            msg: Some(envelope::Msg::FileXferOffer(FileXferOffer {
+                xfer_id: 122,
+                name: "rejected.bin".into(),
+                remote_path: "relative/path".into(),
+                ..Default::default()
+            })),
+        },
+    )
+    .await?;
+    let rejected = receive_matching(
+        rx,
+        |e| matches!(e.msg, Some(envelope::Msg::FileXferAck(ref a)) if a.xfer_id == 122),
+    )
+    .await?;
+    assert!(matches!(rejected.msg, Some(envelope::Msg::FileXferAck(ref a)) if !a.ok));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unpaired_connection_cannot_reach_tunnel_target() -> Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let dir = tempfile::tempdir()?;
+    let (_agent, addr) = spawn_agent(dir.path())?;
+    let identity = Identity::generate("unpaired-tunnel-client")?;
+    let conn = connect(addr, &identity, None).await?;
+    let (mut tx, mut rx) = conn.open_control().await?;
+    send(&mut tx, &hello_envelope()).await?;
+    assert!(matches!(recv(&mut rx).await?.msg, Some(envelope::Msg::Error(ref e)) if e.code == 1));
+    let service = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let mut forward = rd_tunnel::start(
+        conn.raw_conn(),
+        "127.0.0.1:0".parse()?,
+        rd_tunnel::Request {
+            protocol: rd_tunnel::Protocol::Tcp,
+            target: service.local_addr()?,
+        },
+    )
+    .await?;
+    let mut client = tokio::net::TcpStream::connect(forward.bound_addr).await?;
+    client.write_all(b"must-not-reach-service").await?;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(500), service.accept())
+            .await
+            .is_err(),
+        "未配对连接不能访问目标端口"
+    );
+    forward.stop().await;
+    conn.close(0, "auth test complete");
     Ok(())
 }

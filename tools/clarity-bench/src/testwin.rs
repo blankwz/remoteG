@@ -542,4 +542,26 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) {
         }
     }
     draw_click_info(hdc, h, dpi, clicks, last);
+    if mode == Mode::Clock && w >= 200 && h >= 120 {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let data = crate::latency_code::encode(now, frame as u16);
+        let y0 = h - 16 - crate::latency_code::ROWS as i32 * crate::latency_code::CELL;
+        for bit in 0..96usize {
+            let on = data[bit / 8] & (1 << (7 - bit % 8)) != 0;
+            let color = if on { rgb(255, 255, 255) } else { rgb(0, 0, 0) };
+            let x = 16 + (bit % crate::latency_code::COLS) as i32 * crate::latency_code::CELL;
+            let y = y0 + (bit / crate::latency_code::COLS) as i32 * crate::latency_code::CELL;
+            fill_rect(
+                hdc,
+                x,
+                y,
+                x + crate::latency_code::CELL,
+                y + crate::latency_code::CELL,
+                color,
+            );
+        }
+    }
 }

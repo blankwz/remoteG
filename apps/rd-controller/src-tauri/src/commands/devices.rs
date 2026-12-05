@@ -129,6 +129,7 @@ pub(crate) fn collect_local_self_identity(
 /// 收集 1.5s 内的应答（发现 ≠ 信任，配对仍需被控端 6 位码；自动过滤本机卡片）。
 #[tauri::command]
 pub async fn discover_devices(app: AppHandle) -> Result<Vec<DiscoveredDeviceDto>, String> {
+    crate::commands::network::ensure_lan(&app).await?;
     use std::collections::{BTreeSet, HashMap};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
     use tokio::net::UdpSocket;
@@ -1522,6 +1523,7 @@ fn agent_config_file() -> std::path::PathBuf {
 #[serde(default)]
 struct AgentConfigSubset {
     relay_addr: Option<String>,
+    relay_secret: Option<String>,
     easytier: EasyTierSettingsDto,
 }
 
@@ -1540,7 +1542,11 @@ pub fn get_relay_addr() -> Result<Option<String>, String> {
 
 /// 写原生中继地址（空串 = 清除）；保留 agent.toml 其他字段，原子写，并立即为本机被控核心热注册中继（免重启上线 9 位 ID）。
 #[tauri::command]
-pub async fn set_relay_addr(relay: String, app: AppHandle) -> Result<(), String> {
+pub async fn set_relay_addr(
+    relay: String,
+    relay_secret: Option<String>,
+    app: AppHandle,
+) -> Result<(), String> {
     let trimmed = relay.trim().to_string();
     if !trimmed.is_empty() {
         rd_transport::parse_relay_endpoint(&trimmed).map_err(|e| format!("{e:#}"))?;
@@ -1552,13 +1558,30 @@ pub async fn set_relay_addr(relay: String, app: AppHandle) -> Result<(), String>
     let mut value: toml::Value = if path.exists() {
         let raw =
             std::fs::read_to_string(&path).map_err(|e| format!("读取 agent.toml 失败：{e}"))?;
-        toml::from_str(&raw).unwrap_or_else(|_| toml::Value::Table(Default::default()))
+        toml::from_str(&raw).map_err(|e| format!("agent.toml格式错误，未覆盖原配置：{e}"))?
     } else {
         toml::Value::Table(Default::default())
     };
+    let old_addr = value
+        .get("relay_addr")
+        .and_then(toml::Value::as_str)
+        .and_then(|addr| rd_transport::relay::parse_relay_addr(addr).ok());
     if let Some(table) = value.as_table_mut() {
+        if let Some(secret) = relay_secret {
+            if secret.len() > 512 || secret.chars().any(char::is_control) {
+                return Err("中继共享密钥无效".into());
+            }
+            if secret.is_empty() {
+                table.remove("relay_secret");
+            } else {
+                table.insert("relay_secret".into(), toml::Value::String(secret));
+            }
+        } else if table.get("relay_addr").and_then(toml::Value::as_str) != Some(trimmed.as_str()) {
+            table.remove("relay_secret");
+        }
         if trimmed.is_empty() {
             table.remove("relay_addr");
+            table.remove("relay_secret");
         } else {
             table.insert("relay_addr".into(), toml::Value::String(trimmed.clone()));
         }
@@ -1568,6 +1591,10 @@ pub async fn set_relay_addr(relay: String, app: AppHandle) -> Result<(), String>
     std::fs::write(&tmp, body).map_err(|e| format!("写入配置失败：{e}"))?;
     std::fs::rename(&tmp, &path).map_err(|e| format!("替换配置失败：{e}"))?;
 
+    if let Some(addr) = old_addr {
+        rd_transport::relay::set_relay_secret(addr, None).map_err(|e| e.to_string())?;
+    }
+    restore_relay_credential()?;
     // Windows / macOS 融合版：若本机被控核心在跑，立即切换（或清除）后台中继守护（含 15s 保活 + P2P 打洞响应器）
     #[cfg(any(windows, target_os = "macos"))]
     {
@@ -1736,6 +1763,18 @@ fn read_agent_config() -> Option<AgentConfigSubset> {
     let path = agent_config_file();
     let raw = std::fs::read_to_string(path).ok()?;
     toml::from_str(&raw).ok()
+}
+
+pub(crate) fn restore_relay_credential() -> Result<(), String> {
+    if let Some(cfg) = read_agent_config()
+        && let Some(addr) = cfg
+            .relay_addr
+            .and_then(|addr| rd_transport::relay::parse_relay_addr(&addr).ok())
+    {
+        rd_transport::relay::set_relay_secret(addr, cfg.relay_secret.as_deref())
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// 原子改写 agent.toml（读现有内容 → `edit` 闭包改根表 → tmp+rename 提交）。

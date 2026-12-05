@@ -88,6 +88,52 @@ struct IncomingXfer {
 /// - `path.starts_with("__LAUNCH__:")`：在被控端前台拉起指定程序（如资源管理器、终端、自定义 exe）。
 pub async fn list(ctx: &Arc<SessionCtx>, req_id: u32, m: FileListReq) -> anyhow::Result<()> {
     let trimmed = m.path.trim();
+    if trimmed == "__FILE_TRANSFER_INFO__" {
+        return match receive_dir() {
+            Ok(dir) => {
+                ctx.send(
+                    envelope::Msg::FileListAck(FileListAck {
+                        path: dir.display().to_string(),
+                        entries: vec![FileEntry {
+                            name: "destination_dir_v1".into(),
+                            ..Default::default()
+                        }],
+                    }),
+                    req_id,
+                )
+                .await
+            }
+            Err(e) => {
+                ctx.send(
+                    envelope::Msg::Error(error_msg(ERR_FILE, &format!("接收目录不可用：{e:#}"))),
+                    req_id,
+                )
+                .await
+            }
+        };
+    }
+    if let Some(path) = trimmed.strip_prefix("__MKDIR__:") {
+        let result = create_directory(Path::new(path));
+        return match result {
+            Ok(dir) => {
+                ctx.send(
+                    envelope::Msg::FileListAck(FileListAck {
+                        path: dir.display().to_string(),
+                        entries: Vec::new(),
+                    }),
+                    req_id,
+                )
+                .await
+            }
+            Err(e) => {
+                ctx.send(
+                    envelope::Msg::Error(error_msg(ERR_FILE, &format!("新建文件夹失败：{e:#}"))),
+                    req_id,
+                )
+                .await
+            }
+        };
+    }
     if trimmed == "__DRIVES__" {
         let entries = list_drives();
         ctx.send(
@@ -241,7 +287,7 @@ pub async fn on_chunk(ctx: &Arc<SessionCtx>, m: FileXferChunk) -> anyhow::Result
 /// 在被控端 `Downloads\rd接收\transfer_history.log` 追加持久化可读日志，方便被控端随时查阅历史收件记录。
 fn append_host_transfer_log(saved_path: &std::path::Path, peer: &str, name: &str, bytes: u64) {
     use std::io::Write as _;
-    let Some(dir) = saved_path.parent() else {
+    let Ok(dir) = receive_dir() else {
         return;
     };
     let log_path = dir.join("transfer_history.log");
@@ -264,6 +310,10 @@ fn append_host_transfer_log(saved_path: &std::path::Path, peer: &str, name: &str
 
 /// 被控端收到文件后在右下角弹出系统气泡通知（非阻塞，不打断当前操作）。
 fn notify_host_file_received(peer: &str, name: &str, bytes: u64) {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("RD_TEST_SILENT_NOTIFY").is_some() {
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -278,7 +328,7 @@ fn notify_host_file_received(peer: &str, name: &str, bytes: u64) {
         let safe_peer = peer.replace('\'', "");
         let safe_name = name.replace('\'', "");
         let ps = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(5000, 'RD 远程文件已接收', '收到来自 {safe_peer} 的文件：{safe_name} ({size_text})，已保存到 下载\\rd接收', [System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep -Seconds 6; $n.Dispose()"
+            "Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(5000, 'RD 远程文件已接收', '收到来自 {safe_peer} 的文件：{safe_name} ({size_text})，可在控制端查看接收路径', [System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep -Seconds 6; $n.Dispose()"
         );
         let _ = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
@@ -330,7 +380,7 @@ async fn start_push_recv(ctx: &Arc<SessionCtx>, m: FileXferOffer) -> anyhow::Res
         send_ack(ctx, m.xfer_id, false, "文件名不合法，已拒绝").await?;
         return Ok(());
     };
-    let dir = match receive_dir() {
+    let dir = match push_directory(&m.remote_path) {
         Ok(d) => d,
         Err(err) => {
             send_ack(ctx, m.xfer_id, false, &format!("接收目录不可用：{err:#}")).await?;
@@ -345,9 +395,8 @@ async fn start_push_recv(ctx: &Arc<SessionCtx>, m: FileXferOffer) -> anyhow::Res
         send_ack(ctx, m.xfer_id, false, "已有传输进行中，请稍后再试").await?;
         return Ok(());
     }
-    let target = dedupe_target(&dir, &name);
-    let file = match std::fs::File::create(&target) {
-        Ok(f) => f,
+    let (target, file) = match create_receive_file(&dir, &name) {
+        Ok(result) => result,
         Err(err) => {
             drop(guard);
             send_ack(ctx, m.xfer_id, false, &format!("无法创建文件：{err}")).await?;
@@ -544,6 +593,7 @@ fn list_drives() -> Vec<FileEntry> {
                     name: root,
                     dir: true,
                     size: 0,
+                    modified_unix_secs: 0,
                 });
             }
         }
@@ -555,6 +605,7 @@ fn list_drives() -> Vec<FileEntry> {
             name: "/".into(),
             dir: true,
             size: 0,
+            modified_unix_secs: 0,
         }]
     }
 }
@@ -707,6 +758,40 @@ pub fn dedupe_target(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{stem} (重复)"))
 }
 
+/// An explicitly selected destination must already exist and be absolute.
+fn push_directory(raw: &str) -> anyhow::Result<PathBuf> {
+    if raw.is_empty() {
+        return receive_dir();
+    }
+    let path = Path::new(raw);
+    anyhow::ensure!(path.is_absolute(), "接收目录必须是绝对路径");
+    let path = path.canonicalize()?;
+    anyhow::ensure!(path.is_dir(), "接收目标不是文件夹");
+    Ok(path)
+}
+
+fn create_directory(path: &Path) -> anyhow::Result<PathBuf> {
+    anyhow::ensure!(path.is_absolute(), "文件夹路径必须是绝对路径");
+    anyhow::ensure!(path.parent().is_some_and(Path::is_dir), "上级文件夹不存在");
+    std::fs::create_dir(path)?;
+    Ok(path.canonicalize()?)
+}
+
+fn create_receive_file(dir: &Path, name: &str) -> std::io::Result<(PathBuf, std::fs::File)> {
+    loop {
+        let path = dedupe_target(dir, name);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => return Ok((path, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// 列目录：目录在前、名称不分大小写排序；条目元数据取不到的跳过（不整单失败）。
 fn list_dir(target: &Path) -> anyhow::Result<Vec<FileEntry>> {
     let mut entries: Vec<FileEntry> = Vec::new();
@@ -718,6 +803,13 @@ fn list_dir(target: &Path) -> anyhow::Result<Vec<FileEntry>> {
             name: entry.file_name().to_string_lossy().into_owned(),
             dir: is_dir,
             size: if is_dir { 0 } else { size },
+            modified_unix_secs: entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
         });
     }
     entries.sort_by(|a, b| {
@@ -735,6 +827,25 @@ fn list_dir(target: &Path) -> anyhow::Result<Vec<FileEntry>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chosen_destination_and_duplicate_names_do_not_overwrite() {
+        let root = tempfile::tempdir().unwrap();
+        let chosen = root.path().join("chosen");
+        create_directory(&chosen).unwrap();
+        assert!(create_directory(&chosen).is_err());
+        assert!(push_directory("relative/path").is_err());
+        assert!(push_directory(&root.path().join("missing").display().to_string()).is_err());
+        let dir = push_directory(&chosen.display().to_string()).unwrap();
+        std::fs::write(dir.join("same.txt"), b"keep").unwrap();
+        let (path, mut file) = create_receive_file(&dir, "same.txt").unwrap();
+        use std::io::Write;
+        file.write_all(b"new").unwrap();
+        drop(file);
+        assert_eq!(std::fs::read(dir.join("same.txt")).unwrap(), b"keep");
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+        assert_eq!(list_dir(&dir).unwrap().len(), 2);
+    }
 
     #[test]
     fn sanitize_rejects_traversal_and_empty() {

@@ -8,10 +8,22 @@ export interface SshDeployRequest {
   port: number;
   user: string;
   keyPath: string;
+  authMode?: "key" | "password";
+  password?: string;
+  hostKey?: SshHostKey;
   relayPort: number;
   mode: "udp" | "docker" | "easytier";
   domain: string;
   relaySecret?: string;
+}
+
+export interface SshHostKey { algorithm: string; publicKey: string; fingerprint: string }
+export interface SshHostInspection {
+  host: string; port: number; status: "known" | "new" | "changed";
+  selected: SshHostKey; previousFingerprints: string[];
+}
+export function inspectSshHost(host: string, port: number): Promise<SshHostInspection> {
+  return call("inspect_ssh_host", { host, port });
 }
 
 export interface SshDeployResult {

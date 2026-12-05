@@ -31,6 +31,8 @@ pub struct Config {
     pub confirm_connection: bool,
     /// 终端功能开关(11_security:信任设备才可开,此处为总开关)。
     pub terminal_enabled: bool,
+    /// Authenticated port forwarding; remote non-loopback IPs require an explicit allowlist.
+    pub tunnel: rd_tunnel::Policy,
     /// 语义化精修(T-016 L2 渲染)开关。
     pub refine_enabled: bool,
     /// 默认最大帧率。120（2026-10-23 用户主诉流畅度；WGC 跟随合成器刷新,
@@ -132,6 +134,7 @@ impl Default for Config {
             allow_lan: true,
             confirm_connection: false,
             terminal_enabled: true,
+            tunnel: rd_tunnel::Policy::default(),
             refine_enabled: true,
             max_fps: 144,
             start_kbps: 8000,

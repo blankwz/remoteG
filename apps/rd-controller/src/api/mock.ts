@@ -74,11 +74,72 @@ const PAIR_CARD = {
   paused: false,
 };
 
+const demoFolders = new Map<string, Array<{ name: string; dir: boolean; size: number; modifiedAt?: number }>>();
+const demoLaunchers = new Map<string, import("./launcher").LauncherCatalog>();
+
 /** 命令表：命令名 → 演示数据（80ms 延迟模拟 IPC 手感）。 */
 export async function mockInvoke<T>(
   cmd: string,
   _args?: Record<string, unknown>,
 ): Promise<T> {
+  if (cmd === "inspect_ssh_host" || cmd === "deploy_relay_ssh") {
+    throw new Error("请在桌面客户端连接SSH服务器；浏览器预览不执行服务器部署。");
+  }
+  if (cmd === "launcher_action") {
+    const request = _args?.request as { deviceId?: string; action: string; id?: string; name?: string; path?: string };
+    const key = request.deviceId || "local";
+    const catalog = demoLaunchers.get(key) ?? { version: 1, platform: "windows", canScan: true, canLaunch: true, applications: [], warnings: [], lastScanUnix: 0 };
+    if (request.action === "scan") {
+      const scanned: import("./launcher").LauncherApp[] = [
+        { id: "demo-code", name: "Visual Studio Code", path: "C:\\Apps\\VS Code\\Code.exe", kind: "executable", source: "开始菜单（当前用户）", custom: false, available: true },
+        { id: "demo-terminal", name: "Windows Terminal", path: "shell:AppsFolder\\Microsoft.WindowsTerminal!App", kind: "windows_app", source: "Windows 应用菜单", custom: false, available: true },
+        { id: "demo-notepad", name: "记事本", path: "C:\\Windows\\notepad.exe", kind: "executable", source: "开始菜单（所有用户）", custom: false, available: true },
+      ];
+      const pinned = catalog.applications.filter(app => app.custom);
+      catalog.applications = [...pinned, ...scanned.filter(app => !pinned.some(p => p.id === app.id))]; catalog.lastScanUnix = Math.floor(Date.now() / 1000);
+    }
+    if (request.action === "add") {
+      const path = request.path ?? "";
+      if (!/^(?:[a-zA-Z]:[\\/]|\/).*\.(?:exe|lnk|app|desktop)$/i.test(path)) throw new Error("演示模式：请输入完整应用路径");
+      const id = `demo-${path}`;
+      catalog.applications = [{ id, name: request.name || path.replace(/^.*[\\/]/, ""), path, kind: path.endsWith(".lnk") ? "shortcut" : "executable", source: "手动添加", custom: true, available: true }, ...catalog.applications.filter(app => app.id !== id)];
+    }
+    if (request.action === "pin") catalog.applications = catalog.applications.map(app => app.id === request.id ? { ...app, custom: true } : app);
+    if (request.action === "remove") catalog.applications = catalog.applications.filter(app => app.id !== request.id || app.source !== "手动添加").map(app => app.id === request.id ? { ...app, custom: false } : app);
+    demoLaunchers.set(key, catalog);
+    return { catalog, launchedId: request.action === "launch" ? request.id : null, message: request.action === "launch" ? "演示操作完成，实际程序未启动。" : "" } as T;
+  }
+  if (cmd === "file_local_list" || cmd === "file_list") {
+    const local = cmd === "file_local_list";
+    const home = local ? "C:\\Users\\LocalUser" : "C:\\Users\\RemoteUser";
+    const path = String(_args?.path ?? "") || home;
+    if (path === "__FILE_TRANSFER_INFO__") return { path: `${home}\\Downloads\\rd接收`, entries: [{ name: "destination_dir_v1", dir: false, size: 0 }] } as T;
+    if (path === "__DRIVES__") return { path, entries: ["C:\\", "D:\\"].map(name => ({ name, dir: true, size: 0 })) } as T;
+    if (path.startsWith("__MKDIR__:")) {
+      const target = path.slice("__MKDIR__:".length);
+      const parent = target.replace(/[\\/][^\\/]+$/, "");
+      const key = `${local}:${parent}`;
+      demoFolders.set(key, [...(demoFolders.get(key) ?? []), { name: target.replace(/^.*[\\/]/, ""), dir: true, size: 0 }]);
+      demoFolders.set(`${local}:${target}`, []);
+      return { path: target, entries: [] } as T;
+    }
+    const key = `${local}:${path}`;
+    const entries = demoFolders.get(key) ?? (path === home ? [
+      { name: "Desktop", dir: true, size: 0 }, { name: "Documents", dir: true, size: 0 }, { name: "Downloads", dir: true, size: 0 },
+      ...(local ? [{ name: "项目说明.txt", dir: false, size: 2048 }, { name: "screenshot.png", dir: false, size: 360448 }]
+        : [{ name: "report.pdf", dir: false, size: 1048576 }, { name: "setup.exe", dir: false, size: 50331648 }]),
+    ] : []);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    return { path, entries } as T;
+  }
+  if (cmd === "file_local_mkdir") {
+    const path = String(_args?.path ?? "");
+    const parent = path.replace(/[\\/][^\\/]+$/, "");
+    const key = `true:${parent}`;
+    demoFolders.set(key, [...(demoFolders.get(key) ?? []), { name: path.replace(/^.*[\\/]/, ""), dir: true, size: 0 }]);
+    demoFolders.set(`true:${path}`, []);
+    return undefined as T;
+  }
   // 订阅/单向类命令：demo 无推送源，直接 resolve null（前端 unlisten?.()/
   // .catch 均可安全消化）——不进 TABLE，避免「暂不支持」误伤正常预览路径。
   const ONE_WAY = new Set([

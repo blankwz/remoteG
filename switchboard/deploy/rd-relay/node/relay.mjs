@@ -72,21 +72,21 @@ function encodeFrame(opcode, data) {
   if (len < 126) {
     head = Buffer.from([0x80 | opcode, len]);
   } else if (len < 65536) {
-    head = Buffer.alloc(4); head[0] = 0x80 | opcode; head.writeUInt16BE(len, 2);
+    head = Buffer.alloc(4); head[0] = 0x80 | opcode; head[1] = 126; head.writeUInt16BE(len, 2);
   } else {
-    head = Buffer.alloc(10); head[0] = 0x80 | opcode; head.writeBigUInt64BE(BigInt(len), 2);
+    head = Buffer.alloc(10); head[0] = 0x80 | opcode; head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2);
   }
   return Buffer.concat([head, data]);
 }
 
 function wsSend(ws, opcode, data) {
-  if (ws.destroyed || ws.readyState !== "open") return;
+  if (ws.destroyed || ws.rdState !== "open") return;
   ws.write(encodeFrame(opcode, data));
 }
 const wsText = (ws, str) => wsSend(ws, 0x1, Buffer.from(str, "utf8"));
 const wsBinary = (ws, buf) => wsSend(ws, 0x2, buf);
 const wsClose = (ws, code = 1000) => {
-  if (ws.destroyed || ws.readyState !== "open") return;
+  if (ws.destroyed || ws.rdState !== "open") return;
   const body = Buffer.alloc(2); body.writeUInt16BE(code);
   ws.write(encodeFrame(0x8, body));
   ws.end();
@@ -156,7 +156,7 @@ server.on("upgrade", (req, socket) => {
   const ws = socket; // 直接读写原始 socket
   const state = { frag: null };
   ws.tag = tag; ws.label = role;
-  ws.readyState = "open";
+  ws.rdState = "open"; // net.Socket.readyState is a read-only getter.
 
   const s = getSession(tag);
   if (!s) {
@@ -183,14 +183,14 @@ server.on("upgrade", (req, socket) => {
       if (f.opcode === 0x9) { wsSend(socket, 0xA, f.data); continue; } // ping → pong
       if (f.opcode === 0xA) continue; // pong
       const peer = role === "agent" ? s.client : s.agent;
-      if (peer && peer.readyState === "open" && (f.opcode === 0x2 || f.opcode === 0x1)) {
+      if (peer && peer.rdState === "open" && (f.opcode === 0x2 || f.opcode === 0x1)) {
         wsBinary(peer, Buffer.from(f.data)); // 二进制/文本原样转发
       }
       // 对端不在线：静默丢（QUIC 重传 + 客户端 DIAL 15s 超时兜底）
     }
   });
   socket.on("close", () => {
-    ws.readyState = "closed";
+    ws.rdState = "closed";
     const cur = sessions.get(tag);
     if (cur && cur[role] === ws) {
       cur[role] = null;

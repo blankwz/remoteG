@@ -2,11 +2,11 @@
 
 .wrap {
   position: fixed;
-  top: calc(8px + env(safe-area-inset-top, 0px));
+  top: calc(8px + var(--rd-safe-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 82;
-  max-width: calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-width: calc(100vw - 20px - var(--rd-safe-left) - var(--rd-safe-right));
   pointer-events: auto;
 }
 

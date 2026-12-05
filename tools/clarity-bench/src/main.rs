@@ -2,10 +2,12 @@
 //!
 //! 子命令：
 //! - `testwin`  被控端测试窗口（static / scroll / clock，PerMonitorV2 + GDI）
-//! - `capture`  抓取指定标题窗口客户区为 PNG（等待 T-002 rd-capture-win，当前为桩）
+//! - `capture`  用真实 WGC 抓取指定标题/HWND 窗口客户区为 PNG（Windows）
 //! - `compare`  按定位标记对齐并比对两张 PNG，输出一致率/PSNR/最大通道误差
 
 mod compare;
+#[cfg(any(windows, test))]
+mod latency_code;
 
 #[cfg(windows)]
 mod testwin;
@@ -47,19 +49,63 @@ fn run_testwin(_args: &[String]) -> Result<()> {
     bail!("testwin 仅支持 Windows")
 }
 
-/// capture 子命令：等待 T-002 的 `rd-capture-win` 提供抓帧能力后接入。
-///
-/// 接入方式：在本函数中把窗口标题解析为 HWND，调用 rd-capture-win 抓取
-/// 客户区位图，再复用 `compare::save_png_rgb` 写出。CLI 形态保持不变。
+#[cfg(windows)]
 fn run_capture(args: &[String]) -> Result<()> {
+    use anyhow::{ensure, Context};
     if args.len() != 2 {
-        bail!("用法: clarity-bench capture <窗口标题> <out.png>");
+        bail!("用法: clarity-bench capture <精确窗口标题|hwnd:十进制句柄> <out.png>");
     }
-    bail!(
-        "capture 未实现：等待 rd-capture-win（任务 T-002）完成后接入（目标窗口: {}，输出: {}）",
-        args[0],
-        args[1]
-    )
+    let hwnd = if let Some(raw) = args[0].strip_prefix("hwnd:") {
+        raw.parse::<isize>().context("HWND 必须是十进制整数")?
+    } else {
+        let matching: Vec<_> = rd_window_win::list_windows()?
+            .into_iter()
+            .filter(|window| window.title == args[0])
+            .collect();
+        ensure!(
+            matching.len() == 1,
+            "需要唯一精确标题，匹配 {} 项；可改用 hwnd:句柄",
+            matching.len()
+        );
+        matching[0].hwnd
+    };
+    let (_capture, frames) = rd_capture_win::WindowCapture::start(
+        hwnd,
+        rd_capture_win::CaptureOptions { max_fps: 144 },
+    )?;
+    let frame = frames
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .context("10 秒内未取得 WGC 像素帧")?;
+    let stride = frame.stride as usize;
+    ensure!(
+        stride >= frame.width as usize * 4 && frame.data.len() >= stride * frame.height as usize,
+        "WGC 未提供完整 CPU 像素"
+    );
+    let mut image = compare::Image::new(frame.width, frame.height);
+    for y in 0..frame.height as usize {
+        for x in 0..frame.width as usize {
+            let source = y * stride + x * 4;
+            let target = (y * frame.width as usize + x) * 3;
+            image.data[target..target + 3].copy_from_slice(&[
+                frame.data[source + 2],
+                frame.data[source + 1],
+                frame.data[source],
+            ]);
+        }
+    }
+    compare::save_png_rgb(std::path::Path::new(&args[1]), &image)?;
+    let x = frame.width / 2;
+    let y = frame.height.saturating_sub(150);
+    println!(
+        "RD_CAPTURE_SAMPLE={}",
+        serde_json::json!({"width":frame.width,"height":frame.height,"x":x,"y":y,"rgb":image.pixel(x,y)})
+    );
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn run_capture(_args: &[String]) -> Result<()> {
+    bail!("capture 需要 Windows WGC");
 }
 
 fn print_usage() {

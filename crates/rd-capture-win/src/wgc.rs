@@ -71,7 +71,7 @@ pub struct CaptureOptions {
 
 impl Default for CaptureOptions {
     fn default() -> Self {
-        Self { max_fps: 60 }
+        Self { max_fps: 144 }
     }
 }
 
@@ -81,9 +81,23 @@ pub struct GpuSurface {
     pub device: ID3D11Device,
     pub context: ID3D11DeviceContext,
     /// 已从 WGC 帧池显存内 `CopyResource` 出的独立 `DEFAULT` 纹理（BGRA8），可安全跨线程消费。
-    pub texture: ID3D11Texture2D,
+    texture: Arc<ID3D11Texture2D>,
     /// 源纹理内客户区物理裁剪区域（全屏为 `0,0,w,h`；单窗口为客户区矩形）。
     pub crop_rect: Rect,
+}
+
+impl GpuSurface {
+    /// Submit all reads on `context` before releasing this surface. The capture
+    /// pool cannot overwrite the texture while any surface clone is held.
+    pub fn texture(&self) -> &ID3D11Texture2D {
+        &self.texture
+    }
+}
+
+fn available_slot<T>(pool: &[Arc<T>], start: usize) -> Option<usize> {
+    (0..pool.len())
+        .map(|offset| (start + offset) % pool.len())
+        .find(|&idx| Arc::strong_count(&pool[idx]) == 1)
 }
 
 /// 一帧客户区像素。`data` 为紧凑行排布（行距 = `stride`），BGRA8。
@@ -103,6 +117,9 @@ pub struct CapturedFrame {
     /// 会转移到后续帧，消费端不会因背压而错过。
     pub resized: bool,
     pub captured_at: Instant,
+    /// Compositor QPC projected onto this host's wall clock; missing on API failure.
+    pub clock: Option<crate::clock::CaptureClock>,
+    pub capture_ready_unix_us: u64,
     /// GPU→CPU 读回耗时（CopyResource + Map + 行拷贝），供 DoD「60fps 单帧读回 <8ms」验证。
     /// 纯 GPU 零拷贝帧记录显存内 `CopyResource` 耗时（通常 <0.1ms）。
     pub readback: Duration,
@@ -320,7 +337,7 @@ impl WindowCapture {
             state: Mutex::new(State {
                 staging: None,
                 staging_size: (0, 0),
-                gpu_pool: [None, None],
+                gpu_pool: Vec::new(),
                 gpu_pool_size: (0, 0),
                 gpu_pool_idx: 0,
                 pool_size: item_size,
@@ -439,8 +456,9 @@ struct Shared {
 struct State {
     staging: Option<ID3D11Texture2D>,
     staging_size: (u32, u32),
-    /// 2 槽显存内 `DEFAULT` 纹理环形缓冲，用于立刻拷贝 WGC 池帧并归还帧池。
-    gpu_pool: [Option<ID3D11Texture2D>; 2],
+    /// Bounded leases: two queued frames, one cached still frame, one encoding.
+    /// A slot is reusable only after all consumer surface clones are dropped.
+    gpu_pool: Vec<Arc<ID3D11Texture2D>>,
     gpu_pool_size: (u32, u32),
     gpu_pool_idx: usize,
     pool_size: SizeInt32,
@@ -503,6 +521,10 @@ fn process_frame(
     frame: &Direct3D11CaptureFrame,
     now: Instant,
 ) -> bool {
+    let clock = frame
+        .SystemRelativeTime()
+        .ok()
+        .and_then(|time| crate::clock::sample(time.Duration));
     let content = match frame.ContentSize() {
         Ok(s) => s,
         Err(e) => {
@@ -597,35 +619,42 @@ fn process_frame(
                     CPUAccessFlags: 0,
                     MiscFlags: 0,
                 };
-                let mut t0_tex = None;
-                let mut t1_tex = None;
-                let ok0 = unsafe {
-                    shared
-                        .d3d_device
-                        .CreateTexture2D(&gpu_desc, None, Some(&mut t0_tex))
+                let mut textures = Vec::with_capacity(4);
+                for _ in 0..4 {
+                    let mut texture = None;
+                    if unsafe {
+                        shared
+                            .d3d_device
+                            .CreateTexture2D(&gpu_desc, None, Some(&mut texture))
+                    }
+                    .is_err()
+                    {
+                        break;
+                    }
+                    if let Some(texture) = texture {
+                        textures.push(Arc::new(texture));
+                    }
                 }
-                .is_ok();
-                let ok1 = unsafe {
-                    shared
-                        .d3d_device
-                        .CreateTexture2D(&gpu_desc, None, Some(&mut t1_tex))
-                }
-                .is_ok();
-                if ok0 && ok1 && t0_tex.is_some() && t1_tex.is_some() {
-                    st.gpu_pool = [t0_tex, t1_tex];
+                if textures.len() == 4 {
+                    st.gpu_pool = textures;
                     st.gpu_pool_size = (desc.Width, desc.Height);
                     st.gpu_pool_idx = 0;
                 } else {
-                    st.gpu_pool = [None, None];
+                    st.gpu_pool.clear();
                     st.gpu_pool_size = (0, 0);
                 }
             }
-            let idx = st.gpu_pool_idx % 2;
-            st.gpu_pool_idx = st.gpu_pool_idx.wrapping_add(1);
-            st.gpu_pool[idx].clone()
+            if let Some(idx) = available_slot(&st.gpu_pool, st.gpu_pool_idx) {
+                st.gpu_pool_idx = idx + 1;
+                Some(Arc::clone(&st.gpu_pool[idx]))
+            } else if st.gpu_pool.is_empty() {
+                None // Allocation failed: retain the existing CPU fallback.
+            } else {
+                return false; // Bounded backpressure; never overwrite a leased image.
+            }
         };
         if let Some(dst_tex) = gpu_dst {
-            unsafe { shared.context.CopyResource(&dst_tex, &src) };
+            unsafe { shared.context.CopyResource(dst_tex.as_ref(), &src) };
             gpu_surface = Some(GpuSurface {
                 device: shared.d3d_device.clone(),
                 context: shared.context.clone(),
@@ -728,6 +757,11 @@ fn process_frame(
             dirty,
             resized: false,
             captured_at: now,
+            clock,
+            capture_ready_unix_us: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|time| time.as_micros() as u64)
+                .unwrap_or(0),
             readback,
         },
     )
@@ -1033,6 +1067,27 @@ fn create_item_for_monitor(hmon: HMONITOR) -> Result<GraphicsCaptureItem> {
 mod delivery_tests {
     use super::*;
 
+    #[test]
+    fn slow_consumer_and_cached_clone_keep_texture_slots_leased() {
+        let pool: Vec<_> = (0..4).map(Arc::new).collect();
+        let queued: Vec<_> = pool.iter().map(Arc::clone).collect();
+        let cached = Arc::clone(&queued[0]);
+        assert_eq!(available_slot(&pool, 0), None);
+        let (released, wait) = std::sync::mpsc::channel();
+        let slow = std::thread::spawn(move || {
+            wait.recv().unwrap();
+            assert_eq!(*queued[0], 0); // Original frame survives later captures.
+            drop(queued);
+        });
+        assert_eq!(available_slot(&pool, 3), None);
+        released.send(()).unwrap();
+        slow.join().unwrap();
+        assert_eq!(available_slot(&pool, 0), Some(1));
+        drop(cached);
+        assert_eq!(available_slot(&pool, 0), Some(0));
+        assert_eq!(available_slot::<usize>(&[], 0), None);
+    }
+
     fn frame(resized: bool) -> CapturedFrame {
         CapturedFrame {
             width: 10,
@@ -1043,6 +1098,8 @@ mod delivery_tests {
             dirty: None,
             resized,
             captured_at: Instant::now(),
+            clock: None,
+            capture_ready_unix_us: 0,
             readback: Duration::ZERO,
         }
     }

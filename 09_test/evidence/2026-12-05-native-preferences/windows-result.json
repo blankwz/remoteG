@@ -1,0 +1,27 @@
+{
+  "nativeBridge": true,
+  "scope": "Windows native controller UI and atomic mode persistence",
+  "freshWebViewProfileEachRestart": true,
+  "steps": [
+    {
+      "enabled": true,
+      "nativeFileWhileStopped": true,
+      "restoredNative": true,
+      "restoredMirror": "1",
+      "stoppedAfterAckMs": 105
+    },
+    {
+      "enabled": false,
+      "nativeFileWhileStopped": false,
+      "restoredNative": false,
+      "restoredMirror": "0",
+      "stoppedAfterAckMs": 226
+    }
+  ],
+  "excluded": [
+    "remote desktop",
+    "macOS/iOS runtime",
+    "performance acceptance"
+  ],
+  "passed": true
+}

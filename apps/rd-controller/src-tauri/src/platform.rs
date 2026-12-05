@@ -9,14 +9,41 @@ use std::sync::OnceLock;
 
 static CUSTOM_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
+/// Debug integration harness only: isolate identity, trust, settings and logs.
+pub fn test_config_root() -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("RD_TEST_CONFIG_DIR").map(PathBuf::from) {
+        assert!(
+            path.is_absolute(),
+            "RD_TEST_CONFIG_DIR must be an absolute isolated test directory"
+        );
+        return Some(path);
+    }
+    None
+}
+
 /// 在 Tauri `setup()` 中注入平台沙盒配置目录（Android / iOS 必须走系统沙盒路径）。
 #[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
-pub fn init_config_dir(dir: PathBuf) {
-    let _ = CUSTOM_CONFIG_DIR.set(dir);
+pub fn init_config_dir(dir: PathBuf) -> Result<(), String> {
+    if !dir.is_absolute() {
+        return Err("应用沙盒目录必须为绝对路径".into());
+    }
+    if let Some(existing) = CUSTOM_CONFIG_DIR.get() {
+        if existing != &dir {
+            return Err("应用沙盒目录已初始化，不能切换到其他目录".into());
+        }
+        return Ok(());
+    }
+    CUSTOM_CONFIG_DIR
+        .set(dir)
+        .map_err(|_| "应用沙盒目录初始化冲突".to_string())
 }
 
 /// 应用融合配置目录（Windows 为 `%LOCALAPPDATA%\rd\app` 或 `%APPDATA%\rd\app`，与 `rd-agent` 保持一致）。
 pub fn app_config_dir() -> PathBuf {
+    if let Some(root) = test_config_root() {
+        return root.join("app");
+    }
     if let Some(dir) = CUSTOM_CONFIG_DIR.get() {
         return dir.clone();
     }

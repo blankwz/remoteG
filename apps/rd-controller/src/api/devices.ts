@@ -80,8 +80,8 @@ export function getRelayAddr(): Promise<string | null> {
 }
 
 /** 写被控端原生中继地址（空串 = 清除）；被控核心随 rd-controller 启动，重启生效。 */
-export function setRelayAddr(relay: string): Promise<void> {
-  return call("set_relay_addr", { relay });
+export function setRelayAddr(relay: string, relaySecret?: string): Promise<void> {
+  return call("set_relay_addr", { relay, ...(relaySecret !== undefined ? { relaySecret } : {}) });
 }
 
 /** EasyTier 组网设置（T-043；对应 agent.toml 的 [easytier] 节）。 */

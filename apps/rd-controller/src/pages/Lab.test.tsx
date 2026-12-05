@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Lab } from "./Lab";
 
 const { callMock } = vi.hoisted(() => ({ callMock: vi.fn() }));
@@ -184,6 +184,36 @@ afterEach(() => {
 });
 
 describe("RD Geek Lab 极客操控台", () => {
+  it("逐个方案给出作用端和探测边界，展开教学不触发连接或修改参数", async () => {
+    render(<Lab deviceId="dev-studio" />);
+    const guide = await screen.findByText("连接方案：场景、来源与生效范围");
+    const before = callMock.mock.calls.filter(([cmd]) => /apply_|connect|probe/.test(String(cmd))).length;
+    fireEvent.click(guide);
+    const entry = screen.getByText("TURN / coturn").closest("details")!;
+    fireEvent.click(within(entry).getByText("TURN / coturn"));
+    expect(within(entry).getByText(/Allocate成功只说明TURN分配成功/)).toBeTruthy();
+    expect(within(entry).getByText("作用对象")).toBeTruthy();
+    expect(within(entry).getByText("生效时机")).toBeTruthy();
+    expect(within(entry).getByText("复用位置")).toBeTruthy();
+    expect(callMock.mock.calls.filter(([cmd]) => /apply_|connect|probe/.test(String(cmd))).length).toBe(before);
+    fireEvent.click(screen.getByText("画质调优"));
+    expect(await screen.findByText("调优参数：场景、来源与生效范围")).toBeTruthy();
+    expect(screen.getByText(/当前为本地合成标尺预览/)).toBeTruthy();
+    expect(screen.getByText(/帧率由目标上限与投递比例估算/)).toBeTruthy();
+  });
+
+  it("已有A/B结果后新一轮失败，清除旧胜出结果并显示错误", async () => {
+    render(<Lab deviceId="dev-studio" />);
+    fireEvent.click(await screen.findByText("画质调优"));
+    fireEvent.click(screen.getByText(/启动 A\/B 真栈对决/));
+    expect(await screen.findByText(/🏆 胜出：方案 B/)).toBeTruthy();
+    callMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => cmd === "lab_run_ab_bench"
+      ? Promise.reject(new Error("此移动端尚未实现本机 A/B 编码压测"))
+      : Promise.resolve(mockReply(cmd, args)));
+    fireEvent.click(screen.getByText(/启动 A\/B 真栈对决/));
+    await waitFor(() => expect(screen.queryByText(/🏆 胜出：方案 B/)).toBeNull());
+    expect(await screen.findByText(/A\/B 对决失败：此移动端尚未实现/)).toBeTruthy();
+  });
   it("默认直达「全部连接方式」；切到「画质调优」后渲染链路实时解剖条、四组硬核旋钮与 1:1 微距像素检视镜", async () => {
     render(<Lab deviceId="dev-studio" />);
     expect(await screen.findByRole("heading", { name: "方案实验室" })).toBeTruthy();
@@ -229,7 +259,7 @@ describe("RD Geek Lab 极客操控台", () => {
     expect(await screen.findByText(/🏆 胜出：方案 B/)).toBeTruthy();
 
     // 5) Panic Reset 一键逃生舱
-    fireEvent.click(screen.getByText(/Panic Reset/));
+    fireEvent.click(screen.getByRole("button", { name: /Panic Reset/ }));
     expect(callMock).toHaveBeenCalledWith("lab_panic_reset", {
       deviceId: "dev-studio",
     });

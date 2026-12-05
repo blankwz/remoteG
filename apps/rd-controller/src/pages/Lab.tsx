@@ -12,6 +12,7 @@
  * 3) 全链路内联配对闭环：任何方案或陌生 IP 点「连接桌面」时，若尚未配对，自动弹出内联 6 位配对码输入框，输完直达完整远程桌面。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { frameDiagnosticReport } from "../video/frameDiagnostics";
 import {
   labDiagnoseNat,
   labExportDiagnosticLog,
@@ -65,6 +66,8 @@ import {
   type SshDeployResult,
 } from "../api/relayDeploy";
 import { GeekTuningDeck } from "./lab/GeekTuningDeck";
+import { LearningGuide } from "./lab/LearningGuide";
+import { SshCredentials, useSshIdentity } from "../ui/SshCredentials";
 import { EasyTierInstallModal } from "./lab/EasyTierInstallModal";
 import {
   ConnectionTopologyDiagram,
@@ -412,6 +415,9 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
   const [sshPort, setSshPort] = useState("22");
   const [sshUser, setSshUser] = useState("root");
   const [sshKeyPath, setSshKeyPath] = useState("");
+  const [sshAuthMode, setSshAuthMode] = useState<"key" | "password">("key");
+  const [sshPassword, setSshPassword] = useState("");
+  const sshIdentity = useSshIdentity(sshHost, sshPort);
   const [sshMode, setSshMode] = useState<"udp" | "docker" | "easytier">("udp");
   const [sshDomain, setSshDomain] = useState("");
   const [sshBusy, setSshBusy] = useState(false);
@@ -1260,7 +1266,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         .slice(-25)
         .map((l) => `[${l.time}] [${l.level.toUpperCase()}] ${l.text}`)
         .join("\n");
-      const full = `${backendLog}\n--- 实验室前端交互记录 ---\n${uiTail}\n`;
+      const full = `${backendLog}\n${frameDiagnosticReport()}\n--- 实验室前端交互记录 ---\n${uiTail}\n`;
       await copyTextSafe(full);
       pushLog("ok", "已将完整排障诊断日志复制到剪贴板，可直接粘贴发给开发者！");
       showToast("📋 已复制排障诊断日志！直接粘贴发给开发者即可");
@@ -1450,6 +1456,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
       showToast("请先填写 VPS 公网 IP 或域名");
       return;
     }
+    if (sshAuthMode === "password" && !sshPassword) { showToast("请填写SSH密码"); return; }
     setSshBusy(true);
     setSshResult(null);
     try {
@@ -1459,11 +1466,17 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         user: sshUser,
         keyPath: sshKeyPath,
       });
+      const hostKey = await sshIdentity.authorize(normalized.host, normalized.port);
+      if (!hostKey) return;
+      const password = sshPassword; setSshPassword("");
       const res = await deployRelaySsh({
         host: normalized.host,
         port: normalized.port,
         user: normalized.user,
         keyPath: normalized.keyPath,
+        authMode: sshAuthMode,
+        password: sshAuthMode === "password" ? password : "",
+        hostKey,
         relayPort: sshMode === "easytier" ? 11010 : 21118,
         mode: sshMode,
         domain: sshDomain.trim(),
@@ -1487,7 +1500,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
           pushLog("ok", `EasyTier 引导节点 SSH 部署成功：${res.relayAddr}（${res.summary}）`);
           showToast(res.summary || `EasyTier 引导节点已就绪：${res.relayAddr}`);
         } else {
-          await setRelayAddr(res.relayAddr);
+          await setRelayAddr(res.relayAddr, res.relaySecret);
           setDefaultRelayAddr(res.relayAddr);
           setRelayInputAddr(res.relayAddr);
           const info = await relayIdStatus().catch(() => null);
@@ -1531,6 +1544,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
     sshName,
     sshPort,
     sshUser,
+    sshAuthMode, sshPassword, sshIdentity,
   ]);
 
   // ── 节点池操作：拉取公共源 / 批量导入 / 并发测速 ──
@@ -1997,14 +2011,16 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         )}
       </div>
       <div className={styles.planFormRow}>
-        <input
+        {sshAuthMode === "key" && <input
           type="text"
           className={styles.textInput}
           value={sshKeyPath}
           onChange={(e) => setSshKeyPath(e.currentTarget.value)}
           placeholder="私钥路径（留空自动使用 ~/.ssh/id_ed25519 或 id_rsa）"
           aria-label="SSH 私钥路径"
-        />
+        />}
+        <SshCredentials mode={sshAuthMode} onMode={setSshAuthMode} password={sshPassword} onPassword={setSshPassword} busy={sshBusy} />
+        {sshIdentity.view}
         <input
           type="text"
           className={styles.textInput}
@@ -2149,13 +2165,13 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                     多方案场景选型指南（开发者教学 · 可复用底座）
                   </strong>
                   <span style={{ fontSize: 11, color: "#94a3b8" }}>
-                    所有打洞与中转能力均沉淀在独立 crate，后续将复用至端口映射与 SSH 隧道
+                    连接、传输与安全模块供远控及端口映射复用；按实际握手与目标环境验证选型
                   </span>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 8 }}>
                   <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(15, 23, 42, 0.65)", border: "1px solid rgba(148,163,184,0.16)" }}>
                     <div style={{ fontWeight: 600, color: "#38bdf8", marginBottom: 3 }}>1. 同局域网 / Wi-Fi</div>
-                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>首选 <b>LAN 直连</b>（4K@144Hz / 200Mbps），零中转延迟 ~1-3ms。参考 Sunshine + Moonlight。</div>
+                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>优先尝试 <b>LAN 直连</b>，减少中转开销；帧率与码率按设备能力调节，以实际测量为准。参考 Sunshine + Moonlight。</div>
                   </div>
                   <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(15, 23, 42, 0.65)", border: "1px solid rgba(148,163,184,0.16)" }}>
                     <div style={{ fontWeight: 600, color: "#4ade80", marginBottom: 3 }}>2. 跨网免服务器</div>
@@ -2166,8 +2182,8 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
                     <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>首选 <b>自建 rd-relay</b>（256 端口生日悖论打洞 + 中转保底）或 <b>EasyTier 组网</b>。</div>
                   </div>
                   <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(15, 23, 42, 0.65)", border: "1px solid rgba(148,163,184,0.16)" }}>
-                    <div style={{ fontWeight: 600, color: "#c084fc", marginBottom: 3 }}>4. 通用隧道规划（远期）</div>
-                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>基于同一套 <code>rd-transport</code> 底座扩展 <b>本地↔远端端口映射</b> 与免公网 IP <b>SSH 直连</b>。</div>
+                    <div style={{ fontWeight: 600, color: "#c084fc", marginBottom: 3 }}>4. 通用隧道与远程开发</div>
+                    <div style={{ color: "#cbd5e1", lineHeight: 1.45 }}>从「工具 → 端口映射」配置 <b>本地↔远端服务</b>，可转发 SSH；实际跨网与权限按目标环境验证。</div>
                   </div>
                 </div>
               </div>
@@ -2796,6 +2812,7 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
           {/* ── 分区：全部连接方式（一页展示 · 一行两张卡片 · 每张带「流程说明」） ── */}
           {section === "methods" && (
             <div className={styles.centerBody}>
+              <LearningGuide kind="connections" />
               <div className={styles.methodsGrid} aria-label="全部连接方式卡片网格">
                 {/* ===== 卡片 1：局域网直连 ===== */}
                 <article id="method-card-lan" className={styles.methodCard} aria-label="局域网直连">

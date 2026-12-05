@@ -1,0 +1,3143 @@
+{
+  "scope": "same-host-source-GDI-marker-to-controller-Canvas-submit",
+  "stages": [
+    "GDI source paint",
+    "WGC",
+    "encoder",
+    "QUIC",
+    "Tauri raw Channel",
+    "WebCodecs",
+    "Canvas drawImage"
+  ],
+  "excluded": [
+    "monitor scan-out",
+    "cross-host clock synchronization",
+    "4K/144Hz acceptance"
+  ],
+  "nativeBridge": true,
+  "requestedFps": 144,
+  "width": 800,
+  "height": 600,
+  "codec": "H264_420",
+  "uniqueOpticalSamples": 300,
+  "rejectedCodes": 0,
+  "duplicateCodes": 33,
+  "warmupSamples": 10,
+  "sourceTimerTargetHz": 60,
+  "elapsedMs": 18855.300000000745,
+  "clockBeforeMs": -1,
+  "clockAfterMs": -0.2998046875,
+  "latencyMs": {
+    "p50": 34,
+    "p95": 56.7998046875,
+    "p99": 58.5
+  },
+  "acceptance": {
+    "baselineP95LimitMs": 25,
+    "baselinePassed": false
+  },
+  "stageLatencyMs": {
+    "sourceToSenderMs": {
+      "samples": 300,
+      "p50": 27.77490234375,
+      "p95": 50.7099609375,
+      "p99": 51.971923828125
+    },
+    "senderToNativeMs": {
+      "samples": 300,
+      "p50": 4.389892578125,
+      "p95": 4.751953125,
+      "p99": 4.927978515625
+    },
+    "nativeToWebViewMs": {
+      "samples": 300,
+      "p50": 0.784912109375,
+      "p95": 3.803955078125,
+      "p99": 4.997802734375
+    },
+    "webViewToDrawMs": {
+      "samples": 300,
+      "p50": 0.800048828125,
+      "p95": 1.099853515625,
+      "p99": 1.199951171875
+    }
+  },
+  "decoder": {
+    "scope": "controller-receive-to-canvas-submit",
+    "received": 1030,
+    "submitted": 1030,
+    "decoded": 1030,
+    "painted": 1030,
+    "droppedBeforeKey": 0,
+    "droppedForBacklog": 0,
+    "replacedBeforeDraw": 0,
+    "unmatchedOutput": 0,
+    "drawFailures": 0,
+    "resets": 0,
+    "samples": 300,
+    "decodeMs": {
+      "p50": 0.599999999627471,
+      "p95": 0.8000000007450581,
+      "p99": 1
+    },
+    "outputToDrawMs": {
+      "p50": 0,
+      "p95": 0.09999999962747097,
+      "p99": 0.10000000149011612
+    },
+    "drawMs": {
+      "p50": 0.2000000011175871,
+      "p95": 0.40000000037252903,
+      "p99": 0.40000000037252903
+    },
+    "receiveToDrawMs": {
+      "p50": 0.8000000007450581,
+      "p95": 1.1000000014901161,
+      "p99": 1.5
+    }
+  },
+  "latestStats": {
+    "fps": 60,
+    "decodedFps": 60,
+    "pipeline": {
+      "scope": "controller-receive-to-canvas-submit",
+      "received": 1030,
+      "submitted": 1030,
+      "decoded": 1030,
+      "painted": 1030,
+      "droppedBeforeKey": 0,
+      "droppedForBacklog": 0,
+      "replacedBeforeDraw": 0,
+      "unmatchedOutput": 0,
+      "drawFailures": 0,
+      "resets": 0,
+      "samples": 300,
+      "decodeMs": {
+        "p50": 0.599999999627471,
+        "p95": 0.8000000007450581,
+        "p99": 1
+      },
+      "outputToDrawMs": {
+        "p50": 0,
+        "p95": 0.09999999962747097,
+        "p99": 0.10000000149011612
+      },
+      "drawMs": {
+        "p50": 0.2000000011175871,
+        "p95": 0.40000000037252903,
+        "p99": 0.40000000037252903
+      },
+      "receiveToDrawMs": {
+        "p50": 0.8000000007450581,
+        "p95": 1.1000000014901161,
+        "p99": 1.5
+      }
+    },
+    "decodeMs": 0.6000000014901161,
+    "width": 800,
+    "height": 600,
+    "colorSpace": "BT.709 Full"
+  },
+  "samples": [
+    {
+      "sourceUnixMs": 1796349630644,
+      "sourceFrame": 31,
+      "renderedSeq": 35,
+      "latencyMs": 27.89990234375,
+      "sourceToSenderMs": 21.998046875,
+      "senderToNativeMs": 4.248046875,
+      "nativeToWebViewMs": 1.0537109375,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349630695,
+      "sourceFrame": 32,
+      "renderedSeq": 38,
+      "latencyMs": 30.699951171875,
+      "sourceToSenderMs": 23.62890625,
+      "senderToNativeMs": 4.5791015625,
+      "nativeToWebViewMs": 1.69189453125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349630749,
+      "sourceFrame": 33,
+      "renderedSeq": 41,
+      "latencyMs": 31.2998046875,
+      "sourceToSenderMs": 18.84912109375,
+      "senderToNativeMs": 4.65380859375,
+      "nativeToWebViewMs": 6.9970703125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349630804,
+      "sourceFrame": 34,
+      "renderedSeq": 44,
+      "latencyMs": 23.099853515625,
+      "sourceToSenderMs": 13.656982421875,
+      "senderToNativeMs": 4.49609375,
+      "nativeToWebViewMs": 4.146728515625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349630858,
+      "sourceFrame": 35,
+      "renderedSeq": 47,
+      "latencyMs": 16,
+      "sourceToSenderMs": 7.77197265625,
+      "senderToNativeMs": 4.39501953125,
+      "nativeToWebViewMs": 3.1328125,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349630908,
+      "sourceFrame": 36,
+      "renderedSeq": 50,
+      "latencyMs": 17,
+      "sourceToSenderMs": 8.365966796875,
+      "senderToNativeMs": 4.108154296875,
+      "nativeToWebViewMs": 3.625732421875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349630964,
+      "sourceFrame": 37,
+      "renderedSeq": 56,
+      "latencyMs": 58.099853515625,
+      "sourceToSenderMs": 51.93798828125,
+      "senderToNativeMs": 4.326904296875,
+      "nativeToWebViewMs": 1.135009765625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349631017,
+      "sourceFrame": 38,
+      "renderedSeq": 59,
+      "latencyMs": 55.7998046875,
+      "sourceToSenderMs": 48.824951171875,
+      "senderToNativeMs": 4.630126953125,
+      "nativeToWebViewMs": 1.544921875,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349631073,
+      "sourceFrame": 39,
+      "renderedSeq": 62,
+      "latencyMs": 49,
+      "sourceToSenderMs": 42.964111328125,
+      "senderToNativeMs": 4.2587890625,
+      "nativeToWebViewMs": 1.076904296875,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349631127,
+      "sourceFrame": 40,
+      "renderedSeq": 65,
+      "latencyMs": 45.199951171875,
+      "sourceToSenderMs": 38.81298828125,
+      "senderToNativeMs": 4.447021484375,
+      "nativeToWebViewMs": 1.039794921875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349631184,
+      "sourceFrame": 41,
+      "renderedSeq": 68,
+      "latencyMs": 38.2998046875,
+      "sourceToSenderMs": 31.98388671875,
+      "senderToNativeMs": 4.51318359375,
+      "nativeToWebViewMs": 1.102783203125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349631240,
+      "sourceFrame": 42,
+      "renderedSeq": 71,
+      "latencyMs": 34.39990234375,
+      "sourceToSenderMs": 25.8740234375,
+      "senderToNativeMs": 4.05908203125,
+      "nativeToWebViewMs": 3.56689453125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349631294,
+      "sourceFrame": 43,
+      "renderedSeq": 74,
+      "latencyMs": 27.7998046875,
+      "sourceToSenderMs": 21.85888671875,
+      "senderToNativeMs": 4.239013671875,
+      "nativeToWebViewMs": 1.001953125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349631345,
+      "sourceFrame": 44,
+      "renderedSeq": 77,
+      "latencyMs": 26.699951171875,
+      "sourceToSenderMs": 20.757080078125,
+      "senderToNativeMs": 4.1689453125,
+      "nativeToWebViewMs": 1.073974609375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349631395,
+      "sourceFrame": 45,
+      "renderedSeq": 80,
+      "latencyMs": 27,
+      "sourceToSenderMs": 21.23095703125,
+      "senderToNativeMs": 4.1220703125,
+      "nativeToWebViewMs": 1.046875,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349631445,
+      "sourceFrame": 46,
+      "renderedSeq": 83,
+      "latencyMs": 30.699951171875,
+      "sourceToSenderMs": 21.3740234375,
+      "senderToNativeMs": 4.52197265625,
+      "nativeToWebViewMs": 3.703857421875,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349631498,
+      "sourceFrame": 47,
+      "renderedSeq": 86,
+      "latencyMs": 27.2998046875,
+      "sourceToSenderMs": 18.027099609375,
+      "senderToNativeMs": 4.706787109375,
+      "nativeToWebViewMs": 3.76611328125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349631551,
+      "sourceFrame": 48,
+      "renderedSeq": 89,
+      "latencyMs": 23.2998046875,
+      "sourceToSenderMs": 14.801025390625,
+      "senderToNativeMs": 4.43701171875,
+      "nativeToWebViewMs": 3.36181640625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349631712,
+      "sourceFrame": 51,
+      "renderedSeq": 92,
+      "latencyMs": 81.199951171875,
+      "sourceToSenderMs": 31.534912109375,
+      "senderToNativeMs": 43.13818359375,
+      "nativeToWebViewMs": 5.4267578125,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349631820,
+      "sourceFrame": 53,
+      "renderedSeq": 96,
+      "latencyMs": 21.699951171875,
+      "sourceToSenderMs": 13.424072265625,
+      "senderToNativeMs": 4.326904296875,
+      "nativeToWebViewMs": 3.14892578125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349631871,
+      "sourceFrame": 54,
+      "renderedSeq": 99,
+      "latencyMs": 19.7998046875,
+      "sourceToSenderMs": 11.549072265625,
+      "senderToNativeMs": 4.407958984375,
+      "nativeToWebViewMs": 3.142822265625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349631920,
+      "sourceFrame": 55,
+      "renderedSeq": 102,
+      "latencyMs": 21.5,
+      "sourceToSenderMs": 13.033935546875,
+      "senderToNativeMs": 4.302001953125,
+      "nativeToWebViewMs": 3.4638671875,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349631970,
+      "sourceFrame": 56,
+      "renderedSeq": 105,
+      "latencyMs": 23.099853515625,
+      "sourceToSenderMs": 13.10009765625,
+      "senderToNativeMs": 4.851806640625,
+      "nativeToWebViewMs": 4.048095703125,
+      "webViewToDrawMs": 1.099853515625
+    },
+    {
+      "sourceUnixMs": 1796349632040,
+      "sourceFrame": 57,
+      "renderedSeq": 111,
+      "latencyMs": 49.099853515625,
+      "sourceToSenderMs": 43.47412109375,
+      "senderToNativeMs": 4.171875,
+      "nativeToWebViewMs": 0.65380859375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349632099,
+      "sourceFrame": 58,
+      "renderedSeq": 114,
+      "latencyMs": 38.89990234375,
+      "sourceToSenderMs": 33.532958984375,
+      "senderToNativeMs": 4.01904296875,
+      "nativeToWebViewMs": 0.747802734375,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349632148,
+      "sourceFrame": 59,
+      "renderedSeq": 117,
+      "latencyMs": 40.199951171875,
+      "sourceToSenderMs": 34.55810546875,
+      "senderToNativeMs": 4.31787109375,
+      "nativeToWebViewMs": 0.6240234375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349632197,
+      "sourceFrame": 60,
+      "renderedSeq": 120,
+      "latencyMs": 41.699951171875,
+      "sourceToSenderMs": 35.695068359375,
+      "senderToNativeMs": 4.56494140625,
+      "nativeToWebViewMs": 0.739990234375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349632248,
+      "sourceFrame": 61,
+      "renderedSeq": 123,
+      "latencyMs": 40.7998046875,
+      "sourceToSenderMs": 34.62109375,
+      "senderToNativeMs": 4.286865234375,
+      "nativeToWebViewMs": 0.991943359375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349632298,
+      "sourceFrame": 62,
+      "renderedSeq": 126,
+      "latencyMs": 40.7998046875,
+      "sourceToSenderMs": 34.68798828125,
+      "senderToNativeMs": 4.19091796875,
+      "nativeToWebViewMs": 0.720947265625,
+      "webViewToDrawMs": 1.199951171875
+    },
+    {
+      "sourceUnixMs": 1796349632352,
+      "sourceFrame": 63,
+      "renderedSeq": 129,
+      "latencyMs": 36.2998046875,
+      "sourceToSenderMs": 30.6630859375,
+      "senderToNativeMs": 4.287841796875,
+      "nativeToWebViewMs": 0.7490234375,
+      "webViewToDrawMs": 0.599853515625
+    },
+    {
+      "sourceUnixMs": 1796349632402,
+      "sourceFrame": 64,
+      "renderedSeq": 132,
+      "latencyMs": 36.7998046875,
+      "sourceToSenderMs": 30.969970703125,
+      "senderToNativeMs": 4.195068359375,
+      "nativeToWebViewMs": 0.73486328125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349632453,
+      "sourceFrame": 65,
+      "renderedSeq": 135,
+      "latencyMs": 35.5,
+      "sourceToSenderMs": 29.903076171875,
+      "senderToNativeMs": 4.048828125,
+      "nativeToWebViewMs": 0.64794921875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349632503,
+      "sourceFrame": 66,
+      "renderedSeq": 138,
+      "latencyMs": 35.699951171875,
+      "sourceToSenderMs": 30.05908203125,
+      "senderToNativeMs": 4.27001953125,
+      "nativeToWebViewMs": 0.6708984375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349632555,
+      "sourceFrame": 67,
+      "renderedSeq": 141,
+      "latencyMs": 33.2998046875,
+      "sourceToSenderMs": 27.881103515625,
+      "senderToNativeMs": 4.076904296875,
+      "nativeToWebViewMs": 0.641845703125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349632612,
+      "sourceFrame": 68,
+      "renderedSeq": 144,
+      "latencyMs": 26.2998046875,
+      "sourceToSenderMs": 20.426025390625,
+      "senderToNativeMs": 4.3798828125,
+      "nativeToWebViewMs": 0.7939453125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349632671,
+      "sourceFrame": 69,
+      "renderedSeq": 147,
+      "latencyMs": 20.5,
+      "sourceToSenderMs": 11.761962890625,
+      "senderToNativeMs": 4.583984375,
+      "nativeToWebViewMs": 3.25390625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349632727,
+      "sourceFrame": 70,
+      "renderedSeq": 150,
+      "latencyMs": 14.2998046875,
+      "sourceToSenderMs": 5.743896484375,
+      "senderToNativeMs": 4.3291015625,
+      "nativeToWebViewMs": 3.326904296875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349632778,
+      "sourceFrame": 71,
+      "renderedSeq": 153,
+      "latencyMs": 13.699951171875,
+      "sourceToSenderMs": 4.60791015625,
+      "senderToNativeMs": 4.609130859375,
+      "nativeToWebViewMs": 3.582763671875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349632833,
+      "sourceFrame": 72,
+      "renderedSeq": 159,
+      "latencyMs": 55.2998046875,
+      "sourceToSenderMs": 49.7900390625,
+      "senderToNativeMs": 4.2548828125,
+      "nativeToWebViewMs": 0.554931640625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349632888,
+      "sourceFrame": 73,
+      "renderedSeq": 162,
+      "latencyMs": 51.099853515625,
+      "sourceToSenderMs": 45.31201171875,
+      "senderToNativeMs": 4.466064453125,
+      "nativeToWebViewMs": 0.621826171875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349632940,
+      "sourceFrame": 74,
+      "renderedSeq": 165,
+      "latencyMs": 48.89990234375,
+      "sourceToSenderMs": 42.927001953125,
+      "senderToNativeMs": 4.35009765625,
+      "nativeToWebViewMs": 0.722900390625,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349632993,
+      "sourceFrame": 75,
+      "renderedSeq": 168,
+      "latencyMs": 45.7998046875,
+      "sourceToSenderMs": 39.631103515625,
+      "senderToNativeMs": 4.5869140625,
+      "nativeToWebViewMs": 0.781982421875,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349633054,
+      "sourceFrame": 76,
+      "renderedSeq": 171,
+      "latencyMs": 34.699951171875,
+      "sourceToSenderMs": 28.701904296875,
+      "senderToNativeMs": 4.47119140625,
+      "nativeToWebViewMs": 0.726806640625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349633118,
+      "sourceFrame": 77,
+      "renderedSeq": 174,
+      "latencyMs": 23.599853515625,
+      "sourceToSenderMs": 14.660888671875,
+      "senderToNativeMs": 4.485107421875,
+      "nativeToWebViewMs": 3.65380859375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349633173,
+      "sourceFrame": 78,
+      "renderedSeq": 177,
+      "latencyMs": 19.199951171875,
+      "sourceToSenderMs": 9.81396484375,
+      "senderToNativeMs": 4.56103515625,
+      "nativeToWebViewMs": 3.724853515625,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349633237,
+      "sourceFrame": 79,
+      "renderedSeq": 183,
+      "latencyMs": 52.7998046875,
+      "sourceToSenderMs": 46.39208984375,
+      "senderToNativeMs": 4.876953125,
+      "nativeToWebViewMs": 0.73095703125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349633306,
+      "sourceFrame": 80,
+      "renderedSeq": 186,
+      "latencyMs": 33.099853515625,
+      "sourceToSenderMs": 27.041015625,
+      "senderToNativeMs": 4.416015625,
+      "nativeToWebViewMs": 0.742919921875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349633368,
+      "sourceFrame": 81,
+      "renderedSeq": 189,
+      "latencyMs": 23.89990234375,
+      "sourceToSenderMs": 14.886962890625,
+      "senderToNativeMs": 4.468017578125,
+      "nativeToWebViewMs": 3.744873046875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349633423,
+      "sourceFrame": 82,
+      "renderedSeq": 192,
+      "latencyMs": 19.199951171875,
+      "sourceToSenderMs": 9.910888671875,
+      "senderToNativeMs": 4.64208984375,
+      "nativeToWebViewMs": 3.746826171875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349633476,
+      "sourceFrame": 83,
+      "renderedSeq": 195,
+      "latencyMs": 15.39990234375,
+      "sourceToSenderMs": 6.756103515625,
+      "senderToNativeMs": 4.48681640625,
+      "nativeToWebViewMs": 3.35693359375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349633531,
+      "sourceFrame": 84,
+      "renderedSeq": 201,
+      "latencyMs": 57.5,
+      "sourceToSenderMs": 51.971923828125,
+      "senderToNativeMs": 4.172119140625,
+      "nativeToWebViewMs": 0.65576171875,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349633585,
+      "sourceFrame": 85,
+      "renderedSeq": 204,
+      "latencyMs": 53.89990234375,
+      "sourceToSenderMs": 47.883056640625,
+      "senderToNativeMs": 4.388916015625,
+      "nativeToWebViewMs": 0.6279296875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349633636,
+      "sourceFrame": 86,
+      "renderedSeq": 207,
+      "latencyMs": 52.699951171875,
+      "sourceToSenderMs": 46.616943359375,
+      "senderToNativeMs": 4.43896484375,
+      "nativeToWebViewMs": 0.743896484375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349633690,
+      "sourceFrame": 87,
+      "renderedSeq": 210,
+      "latencyMs": 49.89990234375,
+      "sourceToSenderMs": 42.972900390625,
+      "senderToNativeMs": 4.797119140625,
+      "nativeToWebViewMs": 1.329833984375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349633747,
+      "sourceFrame": 88,
+      "renderedSeq": 213,
+      "latencyMs": 42.199951171875,
+      "sourceToSenderMs": 35.931884765625,
+      "senderToNativeMs": 4.571044921875,
+      "nativeToWebViewMs": 0.796875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349633801,
+      "sourceFrame": 89,
+      "renderedSeq": 216,
+      "latencyMs": 37.699951171875,
+      "sourceToSenderMs": 31.7919921875,
+      "senderToNativeMs": 4.404052734375,
+      "nativeToWebViewMs": 0.703857421875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349633856,
+      "sourceFrame": 90,
+      "renderedSeq": 219,
+      "latencyMs": 32.89990234375,
+      "sourceToSenderMs": 26.97412109375,
+      "senderToNativeMs": 4.389892578125,
+      "nativeToWebViewMs": 0.635986328125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349633908,
+      "sourceFrame": 91,
+      "renderedSeq": 222,
+      "latencyMs": 31.5,
+      "sourceToSenderMs": 25.075927734375,
+      "senderToNativeMs": 4.328125,
+      "nativeToWebViewMs": 0.995849609375,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349633962,
+      "sourceFrame": 92,
+      "renderedSeq": 225,
+      "latencyMs": 26.39990234375,
+      "sourceToSenderMs": 20.780029296875,
+      "senderToNativeMs": 4.18994140625,
+      "nativeToWebViewMs": 0.72998046875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349634018,
+      "sourceFrame": 93,
+      "renderedSeq": 228,
+      "latencyMs": 23.699951171875,
+      "sourceToSenderMs": 14.58203125,
+      "senderToNativeMs": 4.299072265625,
+      "nativeToWebViewMs": 3.618896484375,
+      "webViewToDrawMs": 1.199951171875
+    },
+    {
+      "sourceUnixMs": 1796349634078,
+      "sourceFrame": 94,
+      "renderedSeq": 231,
+      "latencyMs": 13.2998046875,
+      "sourceToSenderMs": 4.68994140625,
+      "senderToNativeMs": 4.426025390625,
+      "nativeToWebViewMs": 3.384033203125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349634132,
+      "sourceFrame": 95,
+      "renderedSeq": 237,
+      "latencyMs": 57.7998046875,
+      "sourceToSenderMs": 51.113037109375,
+      "senderToNativeMs": 4.81494140625,
+      "nativeToWebViewMs": 0.871826171875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349634192,
+      "sourceFrame": 96,
+      "renderedSeq": 240,
+      "latencyMs": 46.699951171875,
+      "sourceToSenderMs": 40.69189453125,
+      "senderToNativeMs": 4.3720703125,
+      "nativeToWebViewMs": 0.73583984375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349634256,
+      "sourceFrame": 97,
+      "renderedSeq": 243,
+      "latencyMs": 33,
+      "sourceToSenderMs": 27.201904296875,
+      "senderToNativeMs": 4.464111328125,
+      "nativeToWebViewMs": 0.6337890625,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349634311,
+      "sourceFrame": 98,
+      "renderedSeq": 246,
+      "latencyMs": 28.099853515625,
+      "sourceToSenderMs": 22.075927734375,
+      "senderToNativeMs": 4.281005859375,
+      "nativeToWebViewMs": 0.742919921875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349634364,
+      "sourceFrame": 99,
+      "renderedSeq": 249,
+      "latencyMs": 27.099853515625,
+      "sourceToSenderMs": 18.8369140625,
+      "senderToNativeMs": 4.22509765625,
+      "nativeToWebViewMs": 3.23779296875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349634413,
+      "sourceFrame": 100,
+      "renderedSeq": 252,
+      "latencyMs": 25.2998046875,
+      "sourceToSenderMs": 19.675048828125,
+      "senderToNativeMs": 4.27099609375,
+      "nativeToWebViewMs": 0.553955078125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349634462,
+      "sourceFrame": 101,
+      "renderedSeq": 255,
+      "latencyMs": 27,
+      "sourceToSenderMs": 20.93603515625,
+      "senderToNativeMs": 4.39404296875,
+      "nativeToWebViewMs": 0.869873046875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349634514,
+      "sourceFrame": 102,
+      "renderedSeq": 258,
+      "latencyMs": 27.099853515625,
+      "sourceToSenderMs": 18.5849609375,
+      "senderToNativeMs": 4.427001953125,
+      "nativeToWebViewMs": 3.387939453125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349634564,
+      "sourceFrame": 103,
+      "renderedSeq": 261,
+      "latencyMs": 27.2998046875,
+      "sourceToSenderMs": 18.718017578125,
+      "senderToNativeMs": 4.489990234375,
+      "nativeToWebViewMs": 3.391845703125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349634616,
+      "sourceFrame": 104,
+      "renderedSeq": 264,
+      "latencyMs": 25,
+      "sourceToSenderMs": 16.68798828125,
+      "senderToNativeMs": 4.302001953125,
+      "nativeToWebViewMs": 3.2099609375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349634665,
+      "sourceFrame": 105,
+      "renderedSeq": 267,
+      "latencyMs": 26.099853515625,
+      "sourceToSenderMs": 17.544921875,
+      "senderToNativeMs": 4.406005859375,
+      "nativeToWebViewMs": 3.348876953125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349634717,
+      "sourceFrame": 106,
+      "renderedSeq": 270,
+      "latencyMs": 24.599853515625,
+      "sourceToSenderMs": 16.22412109375,
+      "senderToNativeMs": 4.28076171875,
+      "nativeToWebViewMs": 3.294921875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349634772,
+      "sourceFrame": 107,
+      "renderedSeq": 273,
+      "latencyMs": 19.2998046875,
+      "sourceToSenderMs": 10.743896484375,
+      "senderToNativeMs": 4.4541015625,
+      "nativeToWebViewMs": 3.201904296875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349634824,
+      "sourceFrame": 108,
+      "renderedSeq": 276,
+      "latencyMs": 17.89990234375,
+      "sourceToSenderMs": 9.08203125,
+      "senderToNativeMs": 4.39990234375,
+      "nativeToWebViewMs": 3.41796875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349634875,
+      "sourceFrame": 109,
+      "renderedSeq": 279,
+      "latencyMs": 16.199951171875,
+      "sourceToSenderMs": 7.965087890625,
+      "senderToNativeMs": 4.245849609375,
+      "nativeToWebViewMs": 3.2890625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349634926,
+      "sourceFrame": 110,
+      "renderedSeq": 282,
+      "latencyMs": 16.2998046875,
+      "sourceToSenderMs": 6.75390625,
+      "senderToNativeMs": 4.668212890625,
+      "nativeToWebViewMs": 4.077880859375,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349634982,
+      "sourceFrame": 111,
+      "renderedSeq": 288,
+      "latencyMs": 56.39990234375,
+      "sourceToSenderMs": 50.5869140625,
+      "senderToNativeMs": 4.506103515625,
+      "nativeToWebViewMs": 0.60693359375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349635041,
+      "sourceFrame": 112,
+      "renderedSeq": 291,
+      "latencyMs": 48.099853515625,
+      "sourceToSenderMs": 42.072021484375,
+      "senderToNativeMs": 4.2529296875,
+      "nativeToWebViewMs": 0.875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349635097,
+      "sourceFrame": 113,
+      "renderedSeq": 294,
+      "latencyMs": 41.2998046875,
+      "sourceToSenderMs": 35.639892578125,
+      "senderToNativeMs": 4.09619140625,
+      "nativeToWebViewMs": 0.663818359375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349635152,
+      "sourceFrame": 114,
+      "renderedSeq": 297,
+      "latencyMs": 37.199951171875,
+      "sourceToSenderMs": 31.155029296875,
+      "senderToNativeMs": 4.3779296875,
+      "nativeToWebViewMs": 0.766845703125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349635207,
+      "sourceFrame": 115,
+      "renderedSeq": 300,
+      "latencyMs": 32.199951171875,
+      "sourceToSenderMs": 26.537109375,
+      "senderToNativeMs": 4.11376953125,
+      "nativeToWebViewMs": 0.64892578125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349635263,
+      "sourceFrame": 116,
+      "renderedSeq": 303,
+      "latencyMs": 25.7998046875,
+      "sourceToSenderMs": 20.31494140625,
+      "senderToNativeMs": 3.9560546875,
+      "nativeToWebViewMs": 0.828857421875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349635316,
+      "sourceFrame": 117,
+      "renderedSeq": 306,
+      "latencyMs": 27,
+      "sourceToSenderMs": 17.322021484375,
+      "senderToNativeMs": 4.630859375,
+      "nativeToWebViewMs": 4.047119140625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349635378,
+      "sourceFrame": 118,
+      "renderedSeq": 309,
+      "latencyMs": 13.599853515625,
+      "sourceToSenderMs": 5.04296875,
+      "senderToNativeMs": 4.544921875,
+      "nativeToWebViewMs": 3.2119140625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349635432,
+      "sourceFrame": 119,
+      "renderedSeq": 315,
+      "latencyMs": 56.5,
+      "sourceToSenderMs": 50.7099609375,
+      "senderToNativeMs": 4.465087890625,
+      "nativeToWebViewMs": 0.624755859375,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349635483,
+      "sourceFrame": 120,
+      "renderedSeq": 318,
+      "latencyMs": 55.199951171875,
+      "sourceToSenderMs": 49.5791015625,
+      "senderToNativeMs": 4.304931640625,
+      "nativeToWebViewMs": 0.615966796875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349635532,
+      "sourceFrame": 121,
+      "renderedSeq": 321,
+      "latencyMs": 56.7998046875,
+      "sourceToSenderMs": 51.052978515625,
+      "senderToNativeMs": 4.446044921875,
+      "nativeToWebViewMs": 0.600830078125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349635582,
+      "sourceFrame": 122,
+      "renderedSeq": 324,
+      "latencyMs": 56.89990234375,
+      "sourceToSenderMs": 51.048095703125,
+      "senderToNativeMs": 4.3798828125,
+      "nativeToWebViewMs": 0.572021484375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349635632,
+      "sourceFrame": 123,
+      "renderedSeq": 327,
+      "latencyMs": 56.599853515625,
+      "sourceToSenderMs": 50.801025390625,
+      "senderToNativeMs": 4.532958984375,
+      "nativeToWebViewMs": 0.56591796875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349635683,
+      "sourceFrame": 124,
+      "renderedSeq": 330,
+      "latencyMs": 55.599853515625,
+      "sourceToSenderMs": 49.541015625,
+      "senderToNativeMs": 4.613037109375,
+      "nativeToWebViewMs": 0.645751953125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349635732,
+      "sourceFrame": 125,
+      "renderedSeq": 333,
+      "latencyMs": 57.199951171875,
+      "sourceToSenderMs": 51.09912109375,
+      "senderToNativeMs": 4.409912109375,
+      "nativeToWebViewMs": 0.69091796875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349635794,
+      "sourceFrame": 126,
+      "renderedSeq": 336,
+      "latencyMs": 44.699951171875,
+      "sourceToSenderMs": 39.055908203125,
+      "senderToNativeMs": 4.107177734375,
+      "nativeToWebViewMs": 0.63671875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349635854,
+      "sourceFrame": 127,
+      "renderedSeq": 339,
+      "latencyMs": 34.699951171875,
+      "sourceToSenderMs": 28.739013671875,
+      "senderToNativeMs": 4.306884765625,
+      "nativeToWebViewMs": 0.85400390625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349635915,
+      "sourceFrame": 128,
+      "renderedSeq": 342,
+      "latencyMs": 28,
+      "sourceToSenderMs": 18.614013671875,
+      "senderToNativeMs": 4.8720703125,
+      "nativeToWebViewMs": 3.61376953125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349635983,
+      "sourceFrame": 129,
+      "renderedSeq": 348,
+      "latencyMs": 56.599853515625,
+      "sourceToSenderMs": 50.305908203125,
+      "senderToNativeMs": 4.439208984375,
+      "nativeToWebViewMs": 0.7548828125,
+      "webViewToDrawMs": 1.099853515625
+    },
+    {
+      "sourceUnixMs": 1796349636052,
+      "sourceFrame": 130,
+      "renderedSeq": 351,
+      "latencyMs": 37.099853515625,
+      "sourceToSenderMs": 31.1630859375,
+      "senderToNativeMs": 4.322021484375,
+      "nativeToWebViewMs": 0.914794921875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349636112,
+      "sourceFrame": 131,
+      "renderedSeq": 354,
+      "latencyMs": 27.5,
+      "sourceToSenderMs": 21.39404296875,
+      "senderToNativeMs": 4.4990234375,
+      "nativeToWebViewMs": 0.706787109375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349636174,
+      "sourceFrame": 132,
+      "renderedSeq": 357,
+      "latencyMs": 18.7998046875,
+      "sourceToSenderMs": 9.179931640625,
+      "senderToNativeMs": 4.85302734375,
+      "nativeToWebViewMs": 3.6669921875,
+      "webViewToDrawMs": 1.099853515625
+    },
+    {
+      "sourceUnixMs": 1796349636234,
+      "sourceFrame": 133,
+      "renderedSeq": 363,
+      "latencyMs": 55.5,
+      "sourceToSenderMs": 49.243896484375,
+      "senderToNativeMs": 4.45703125,
+      "nativeToWebViewMs": 0.799072265625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349636286,
+      "sourceFrame": 134,
+      "renderedSeq": 366,
+      "latencyMs": 54,
+      "sourceToSenderMs": 47.3359375,
+      "senderToNativeMs": 4.336181640625,
+      "nativeToWebViewMs": 0.827880859375,
+      "webViewToDrawMs": 1.5
+    },
+    {
+      "sourceUnixMs": 1796349636337,
+      "sourceFrame": 135,
+      "renderedSeq": 369,
+      "latencyMs": 51.199951171875,
+      "sourceToSenderMs": 45.694091796875,
+      "senderToNativeMs": 4.081787109375,
+      "nativeToWebViewMs": 0.6240234375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349636389,
+      "sourceFrame": 136,
+      "renderedSeq": 372,
+      "latencyMs": 49.39990234375,
+      "sourceToSenderMs": 43.7060546875,
+      "senderToNativeMs": 4.302978515625,
+      "nativeToWebViewMs": 0.5908203125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349636437,
+      "sourceFrame": 137,
+      "renderedSeq": 375,
+      "latencyMs": 52,
+      "sourceToSenderMs": 45.7490234375,
+      "senderToNativeMs": 4.52587890625,
+      "nativeToWebViewMs": 0.824951171875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349636489,
+      "sourceFrame": 138,
+      "renderedSeq": 378,
+      "latencyMs": 49.5,
+      "sourceToSenderMs": 43.657958984375,
+      "senderToNativeMs": 4.3701171875,
+      "nativeToWebViewMs": 0.671875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349636540,
+      "sourceFrame": 139,
+      "renderedSeq": 381,
+      "latencyMs": 48.39990234375,
+      "sourceToSenderMs": 42.64892578125,
+      "senderToNativeMs": 4.275146484375,
+      "nativeToWebViewMs": 0.67578125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349636590,
+      "sourceFrame": 140,
+      "renderedSeq": 384,
+      "latencyMs": 48.39990234375,
+      "sourceToSenderMs": 42.735107421875,
+      "senderToNativeMs": 4.27685546875,
+      "nativeToWebViewMs": 0.587890625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349636642,
+      "sourceFrame": 141,
+      "renderedSeq": 387,
+      "latencyMs": 46.39990234375,
+      "sourceToSenderMs": 40.799072265625,
+      "senderToNativeMs": 4.08984375,
+      "nativeToWebViewMs": 0.611083984375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349636693,
+      "sourceFrame": 142,
+      "renderedSeq": 390,
+      "latencyMs": 45.89990234375,
+      "sourceToSenderMs": 39.763916015625,
+      "senderToNativeMs": 4.51416015625,
+      "nativeToWebViewMs": 0.721923828125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349636749,
+      "sourceFrame": 143,
+      "renderedSeq": 393,
+      "latencyMs": 39.599853515625,
+      "sourceToSenderMs": 33.85302734375,
+      "senderToNativeMs": 4.217041015625,
+      "nativeToWebViewMs": 0.829833984375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349636803,
+      "sourceFrame": 144,
+      "renderedSeq": 396,
+      "latencyMs": 35.89990234375,
+      "sourceToSenderMs": 30.133056640625,
+      "senderToNativeMs": 4.364013671875,
+      "nativeToWebViewMs": 0.602783203125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349636855,
+      "sourceFrame": 145,
+      "renderedSeq": 399,
+      "latencyMs": 33.699951171875,
+      "sourceToSenderMs": 27.77490234375,
+      "senderToNativeMs": 4.328125,
+      "nativeToWebViewMs": 0.69677734375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349636910,
+      "sourceFrame": 146,
+      "renderedSeq": 402,
+      "latencyMs": 28.5,
+      "sourceToSenderMs": 22.639892578125,
+      "senderToNativeMs": 4.156005859375,
+      "nativeToWebViewMs": 0.7041015625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349636962,
+      "sourceFrame": 147,
+      "renderedSeq": 405,
+      "latencyMs": 24,
+      "sourceToSenderMs": 20.81201171875,
+      "senderToNativeMs": 1.800048828125,
+      "nativeToWebViewMs": 0.587890625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349637015,
+      "sourceFrame": 148,
+      "renderedSeq": 408,
+      "latencyMs": 27,
+      "sourceToSenderMs": 17.865966796875,
+      "senderToNativeMs": 4.468017578125,
+      "nativeToWebViewMs": 3.666015625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349637073,
+      "sourceFrame": 149,
+      "renderedSeq": 411,
+      "latencyMs": 18.699951171875,
+      "sourceToSenderMs": 10.071044921875,
+      "senderToNativeMs": 4.462890625,
+      "nativeToWebViewMs": 3.365966796875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349637125,
+      "sourceFrame": 150,
+      "renderedSeq": 414,
+      "latencyMs": 16.099853515625,
+      "sourceToSenderMs": 7.867919921875,
+      "senderToNativeMs": 4.43701171875,
+      "nativeToWebViewMs": 3.094970703125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349637178,
+      "sourceFrame": 151,
+      "renderedSeq": 417,
+      "latencyMs": 14.099853515625,
+      "sourceToSenderMs": 5.409912109375,
+      "senderToNativeMs": 4.537109375,
+      "nativeToWebViewMs": 3.2529296875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349637232,
+      "sourceFrame": 152,
+      "renderedSeq": 423,
+      "latencyMs": 56.699951171875,
+      "sourceToSenderMs": 50.77392578125,
+      "senderToNativeMs": 4.384033203125,
+      "nativeToWebViewMs": 0.641845703125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349637284,
+      "sourceFrame": 153,
+      "renderedSeq": 426,
+      "latencyMs": 55.199951171875,
+      "sourceToSenderMs": 48.822021484375,
+      "senderToNativeMs": 4.527099609375,
+      "nativeToWebViewMs": 0.95068359375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349637349,
+      "sourceFrame": 154,
+      "renderedSeq": 429,
+      "latencyMs": 40.39990234375,
+      "sourceToSenderMs": 34.18994140625,
+      "senderToNativeMs": 4.6201171875,
+      "nativeToWebViewMs": 0.789794921875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349637406,
+      "sourceFrame": 155,
+      "renderedSeq": 432,
+      "latencyMs": 33.099853515625,
+      "sourceToSenderMs": 26.73095703125,
+      "senderToNativeMs": 4.60205078125,
+      "nativeToWebViewMs": 0.866943359375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349637461,
+      "sourceFrame": 156,
+      "renderedSeq": 435,
+      "latencyMs": 27.7998046875,
+      "sourceToSenderMs": 21.860107421875,
+      "senderToNativeMs": 4.3408203125,
+      "nativeToWebViewMs": 0.698974609375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349637517,
+      "sourceFrame": 157,
+      "renderedSeq": 438,
+      "latencyMs": 24.7998046875,
+      "sourceToSenderMs": 15.862060546875,
+      "senderToNativeMs": 4.60302734375,
+      "nativeToWebViewMs": 3.534912109375,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349637569,
+      "sourceFrame": 158,
+      "renderedSeq": 441,
+      "latencyMs": 22.199951171875,
+      "sourceToSenderMs": 13.697998046875,
+      "senderToNativeMs": 4.426025390625,
+      "nativeToWebViewMs": 3.075927734375,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349637619,
+      "sourceFrame": 159,
+      "renderedSeq": 444,
+      "latencyMs": 22.89990234375,
+      "sourceToSenderMs": 14.242919921875,
+      "senderToNativeMs": 4.629150390625,
+      "nativeToWebViewMs": 3.327880859375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349637668,
+      "sourceFrame": 160,
+      "renderedSeq": 447,
+      "latencyMs": 23.5,
+      "sourceToSenderMs": 15.452880859375,
+      "senderToNativeMs": 4.09619140625,
+      "nativeToWebViewMs": 3.05078125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349637719,
+      "sourceFrame": 161,
+      "renderedSeq": 450,
+      "latencyMs": 22.39990234375,
+      "sourceToSenderMs": 14.033935546875,
+      "senderToNativeMs": 4.31005859375,
+      "nativeToWebViewMs": 3.255859375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349637769,
+      "sourceFrame": 162,
+      "renderedSeq": 453,
+      "latencyMs": 22.5,
+      "sourceToSenderMs": 13.716064453125,
+      "senderToNativeMs": 4.2529296875,
+      "nativeToWebViewMs": 3.630859375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349637819,
+      "sourceFrame": 163,
+      "renderedSeq": 456,
+      "latencyMs": 22.199951171875,
+      "sourceToSenderMs": 13.89990234375,
+      "senderToNativeMs": 4.1162109375,
+      "nativeToWebViewMs": 3.48388671875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349637870,
+      "sourceFrame": 164,
+      "renderedSeq": 459,
+      "latencyMs": 20.7998046875,
+      "sourceToSenderMs": 12.64599609375,
+      "senderToNativeMs": 4.31005859375,
+      "nativeToWebViewMs": 3.0439453125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349637920,
+      "sourceFrame": 165,
+      "renderedSeq": 462,
+      "latencyMs": 21.39990234375,
+      "sourceToSenderMs": 13.095947265625,
+      "senderToNativeMs": 4.386962890625,
+      "nativeToWebViewMs": 3.01708984375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349637972,
+      "sourceFrame": 166,
+      "renderedSeq": 465,
+      "latencyMs": 19.7998046875,
+      "sourceToSenderMs": 11.0849609375,
+      "senderToNativeMs": 4.458984375,
+      "nativeToWebViewMs": 3.555908203125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349638024,
+      "sourceFrame": 167,
+      "renderedSeq": 468,
+      "latencyMs": 17.89990234375,
+      "sourceToSenderMs": 8.77294921875,
+      "senderToNativeMs": 4.43310546875,
+      "nativeToWebViewMs": 3.69384765625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349638077,
+      "sourceFrame": 168,
+      "renderedSeq": 471,
+      "latencyMs": 14.5,
+      "sourceToSenderMs": 5.81689453125,
+      "senderToNativeMs": 4.217041015625,
+      "nativeToWebViewMs": 3.56591796875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349638127,
+      "sourceFrame": 169,
+      "renderedSeq": 474,
+      "latencyMs": 13.89990234375,
+      "sourceToSenderMs": 6.032958984375,
+      "senderToNativeMs": 4.300048828125,
+      "nativeToWebViewMs": 2.866943359375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349638273,
+      "sourceFrame": 170,
+      "renderedSeq": 483,
+      "latencyMs": 20.199951171875,
+      "sourceToSenderMs": 10.22802734375,
+      "senderToNativeMs": 4.8349609375,
+      "nativeToWebViewMs": 4.136962890625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349638339,
+      "sourceFrame": 171,
+      "renderedSeq": 489,
+      "latencyMs": 50,
+      "sourceToSenderMs": 44.676025390625,
+      "senderToNativeMs": 3.9140625,
+      "nativeToWebViewMs": 0.60986328125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349638405,
+      "sourceFrame": 172,
+      "renderedSeq": 492,
+      "latencyMs": 34,
+      "sourceToSenderMs": 28.219970703125,
+      "senderToNativeMs": 4.174072265625,
+      "nativeToWebViewMs": 0.705810546875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349638464,
+      "sourceFrame": 173,
+      "renderedSeq": 495,
+      "latencyMs": 28.89990234375,
+      "sourceToSenderMs": 19.365966796875,
+      "senderToNativeMs": 4.388916015625,
+      "nativeToWebViewMs": 4.2451171875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349638528,
+      "sourceFrame": 174,
+      "renderedSeq": 498,
+      "latencyMs": 14.5,
+      "sourceToSenderMs": 5.626953125,
+      "senderToNativeMs": 4.376953125,
+      "nativeToWebViewMs": 3.595947265625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349638587,
+      "sourceFrame": 175,
+      "renderedSeq": 504,
+      "latencyMs": 52.199951171875,
+      "sourceToSenderMs": 46.258056640625,
+      "senderToNativeMs": 4.47900390625,
+      "nativeToWebViewMs": 0.662841796875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349638642,
+      "sourceFrame": 176,
+      "renderedSeq": 507,
+      "latencyMs": 47.199951171875,
+      "sourceToSenderMs": 41.133056640625,
+      "senderToNativeMs": 4.429931640625,
+      "nativeToWebViewMs": 0.8369140625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349638693,
+      "sourceFrame": 177,
+      "renderedSeq": 510,
+      "latencyMs": 45.699951171875,
+      "sourceToSenderMs": 39.906982421875,
+      "senderToNativeMs": 4.2041015625,
+      "nativeToWebViewMs": 0.688720703125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349638747,
+      "sourceFrame": 178,
+      "renderedSeq": 513,
+      "latencyMs": 41.7998046875,
+      "sourceToSenderMs": 35.821044921875,
+      "senderToNativeMs": 4.406005859375,
+      "nativeToWebViewMs": 0.972900390625,
+      "webViewToDrawMs": 0.599853515625
+    },
+    {
+      "sourceUnixMs": 1796349638800,
+      "sourceFrame": 179,
+      "renderedSeq": 516,
+      "latencyMs": 39,
+      "sourceToSenderMs": 33.0009765625,
+      "senderToNativeMs": 4.381103515625,
+      "nativeToWebViewMs": 0.7177734375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349638854,
+      "sourceFrame": 180,
+      "renderedSeq": 519,
+      "latencyMs": 34.699951171875,
+      "sourceToSenderMs": 28.85302734375,
+      "senderToNativeMs": 4.195068359375,
+      "nativeToWebViewMs": 0.751708984375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349638907,
+      "sourceFrame": 181,
+      "renderedSeq": 522,
+      "latencyMs": 31.7998046875,
+      "sourceToSenderMs": 25.919921875,
+      "senderToNativeMs": 4.344970703125,
+      "nativeToWebViewMs": 0.8349609375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349638961,
+      "sourceFrame": 182,
+      "renderedSeq": 525,
+      "latencyMs": 28,
+      "sourceToSenderMs": 21.8330078125,
+      "senderToNativeMs": 4.592041015625,
+      "nativeToWebViewMs": 0.77490234375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349639013,
+      "sourceFrame": 183,
+      "renderedSeq": 528,
+      "latencyMs": 26.39990234375,
+      "sourceToSenderMs": 20.301025390625,
+      "senderToNativeMs": 4.39599609375,
+      "nativeToWebViewMs": 0.802978515625,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349639071,
+      "sourceFrame": 184,
+      "renderedSeq": 531,
+      "latencyMs": 21.5,
+      "sourceToSenderMs": 12.717041015625,
+      "senderToNativeMs": 4.31201171875,
+      "nativeToWebViewMs": 3.870849609375,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349639123,
+      "sourceFrame": 185,
+      "renderedSeq": 534,
+      "latencyMs": 19.099853515625,
+      "sourceToSenderMs": 9.93994140625,
+      "senderToNativeMs": 4.4931640625,
+      "nativeToWebViewMs": 3.86669921875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349639176,
+      "sourceFrame": 186,
+      "renderedSeq": 537,
+      "latencyMs": 15.699951171875,
+      "sourceToSenderMs": 6.93408203125,
+      "senderToNativeMs": 4.52392578125,
+      "nativeToWebViewMs": 3.44189453125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349639229,
+      "sourceFrame": 187,
+      "renderedSeq": 540,
+      "latencyMs": 13.2998046875,
+      "sourceToSenderMs": 4.7548828125,
+      "senderToNativeMs": 4.239013671875,
+      "nativeToWebViewMs": 3.506103515625,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349639281,
+      "sourceFrame": 188,
+      "renderedSeq": 546,
+      "latencyMs": 58.5,
+      "sourceToSenderMs": 52.43701171875,
+      "senderToNativeMs": 4.35791015625,
+      "nativeToWebViewMs": 0.705078125,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349639335,
+      "sourceFrame": 189,
+      "renderedSeq": 549,
+      "latencyMs": 54.099853515625,
+      "sourceToSenderMs": 48.4599609375,
+      "senderToNativeMs": 4.1640625,
+      "nativeToWebViewMs": 0.575927734375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349639392,
+      "sourceFrame": 190,
+      "renderedSeq": 552,
+      "latencyMs": 46.599853515625,
+      "sourceToSenderMs": 40.787109375,
+      "senderToNativeMs": 4.414794921875,
+      "nativeToWebViewMs": 0.697998046875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349639443,
+      "sourceFrame": 191,
+      "renderedSeq": 555,
+      "latencyMs": 45.5,
+      "sourceToSenderMs": 40.23095703125,
+      "senderToNativeMs": 3.95703125,
+      "nativeToWebViewMs": 0.61181640625,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349639493,
+      "sourceFrame": 192,
+      "renderedSeq": 558,
+      "latencyMs": 45.5,
+      "sourceToSenderMs": 39.826904296875,
+      "senderToNativeMs": 4.277099609375,
+      "nativeToWebViewMs": 0.595947265625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349639543,
+      "sourceFrame": 193,
+      "renderedSeq": 561,
+      "latencyMs": 45.2998046875,
+      "sourceToSenderMs": 39.722900390625,
+      "senderToNativeMs": 4.218994140625,
+      "nativeToWebViewMs": 0.55810546875,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349639593,
+      "sourceFrame": 194,
+      "renderedSeq": 564,
+      "latencyMs": 45.599853515625,
+      "sourceToSenderMs": 39.9189453125,
+      "senderToNativeMs": 4.323974609375,
+      "nativeToWebViewMs": 0.757080078125,
+      "webViewToDrawMs": 0.599853515625
+    },
+    {
+      "sourceUnixMs": 1796349639645,
+      "sourceFrame": 195,
+      "renderedSeq": 567,
+      "latencyMs": 43.89990234375,
+      "sourceToSenderMs": 37.827880859375,
+      "senderToNativeMs": 4.483154296875,
+      "nativeToWebViewMs": 0.5888671875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349639700,
+      "sourceFrame": 196,
+      "renderedSeq": 570,
+      "latencyMs": 38.699951171875,
+      "sourceToSenderMs": 32.866943359375,
+      "senderToNativeMs": 4.278076171875,
+      "nativeToWebViewMs": 0.65478515625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349639751,
+      "sourceFrame": 197,
+      "renderedSeq": 573,
+      "latencyMs": 37.599853515625,
+      "sourceToSenderMs": 31.801025390625,
+      "senderToNativeMs": 4.343017578125,
+      "nativeToWebViewMs": 0.65576171875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349639805,
+      "sourceFrame": 198,
+      "renderedSeq": 576,
+      "latencyMs": 34.199951171875,
+      "sourceToSenderMs": 28.123046875,
+      "senderToNativeMs": 4.4560546875,
+      "nativeToWebViewMs": 0.720703125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349639859,
+      "sourceFrame": 199,
+      "renderedSeq": 579,
+      "latencyMs": 29.699951171875,
+      "sourceToSenderMs": 24.01708984375,
+      "senderToNativeMs": 4.2138671875,
+      "nativeToWebViewMs": 0.76904296875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349639910,
+      "sourceFrame": 200,
+      "renderedSeq": 582,
+      "latencyMs": 28.199951171875,
+      "sourceToSenderMs": 22.846923828125,
+      "senderToNativeMs": 4.05615234375,
+      "nativeToWebViewMs": 0.69677734375,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349639963,
+      "sourceFrame": 201,
+      "renderedSeq": 585,
+      "latencyMs": 26,
+      "sourceToSenderMs": 20.449951171875,
+      "senderToNativeMs": 3.93603515625,
+      "nativeToWebViewMs": 0.81396484375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349640019,
+      "sourceFrame": 202,
+      "renderedSeq": 588,
+      "latencyMs": 23.5,
+      "sourceToSenderMs": 14.425048828125,
+      "senderToNativeMs": 4.179931640625,
+      "nativeToWebViewMs": 3.794921875,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349640076,
+      "sourceFrame": 203,
+      "renderedSeq": 591,
+      "latencyMs": 16.599853515625,
+      "sourceToSenderMs": 7.587890625,
+      "senderToNativeMs": 4.627197265625,
+      "nativeToWebViewMs": 3.48486328125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349640133,
+      "sourceFrame": 204,
+      "renderedSeq": 597,
+      "latencyMs": 56.7998046875,
+      "sourceToSenderMs": 50.39208984375,
+      "senderToNativeMs": 4.661865234375,
+      "nativeToWebViewMs": 0.745849609375,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349640185,
+      "sourceFrame": 205,
+      "renderedSeq": 600,
+      "latencyMs": 54.5,
+      "sourceToSenderMs": 48.2900390625,
+      "senderToNativeMs": 4.56494140625,
+      "nativeToWebViewMs": 0.844970703125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349640243,
+      "sourceFrame": 206,
+      "renderedSeq": 603,
+      "latencyMs": 46.39990234375,
+      "sourceToSenderMs": 39.81201171875,
+      "senderToNativeMs": 4.656005859375,
+      "nativeToWebViewMs": 0.931884765625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349640299,
+      "sourceFrame": 207,
+      "renderedSeq": 606,
+      "latencyMs": 40.699951171875,
+      "sourceToSenderMs": 34.294921875,
+      "senderToNativeMs": 4.4130859375,
+      "nativeToWebViewMs": 0.69189453125,
+      "webViewToDrawMs": 1.300048828125
+    },
+    {
+      "sourceUnixMs": 1796349640354,
+      "sourceFrame": 208,
+      "renderedSeq": 609,
+      "latencyMs": 34.7998046875,
+      "sourceToSenderMs": 28.947998046875,
+      "senderToNativeMs": 4.337890625,
+      "nativeToWebViewMs": 0.614013671875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349640405,
+      "sourceFrame": 209,
+      "renderedSeq": 612,
+      "latencyMs": 35,
+      "sourceToSenderMs": 28.9990234375,
+      "senderToNativeMs": 4.281982421875,
+      "nativeToWebViewMs": 0.81884765625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349640460,
+      "sourceFrame": 210,
+      "renderedSeq": 615,
+      "latencyMs": 28.599853515625,
+      "sourceToSenderMs": 23.2529296875,
+      "senderToNativeMs": 4.06298828125,
+      "nativeToWebViewMs": 0.583984375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349640510,
+      "sourceFrame": 211,
+      "renderedSeq": 618,
+      "latencyMs": 29.099853515625,
+      "sourceToSenderMs": 23.528076171875,
+      "senderToNativeMs": 4.08203125,
+      "nativeToWebViewMs": 0.689697265625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349640567,
+      "sourceFrame": 212,
+      "renderedSeq": 621,
+      "latencyMs": 25.199951171875,
+      "sourceToSenderMs": 16.010986328125,
+      "senderToNativeMs": 4.513916015625,
+      "nativeToWebViewMs": 3.77490234375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349640626,
+      "sourceFrame": 213,
+      "renderedSeq": 624,
+      "latencyMs": 17.2998046875,
+      "sourceToSenderMs": 7.033935546875,
+      "senderToNativeMs": 4.384033203125,
+      "nativeToWebViewMs": 5.08203125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349640684,
+      "sourceFrame": 214,
+      "renderedSeq": 630,
+      "latencyMs": 54.7998046875,
+      "sourceToSenderMs": 49.044921875,
+      "senderToNativeMs": 4.38916015625,
+      "nativeToWebViewMs": 0.56591796875,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349640745,
+      "sourceFrame": 215,
+      "renderedSeq": 633,
+      "latencyMs": 44.2998046875,
+      "sourceToSenderMs": 38.22802734375,
+      "senderToNativeMs": 4.578857421875,
+      "nativeToWebViewMs": 0.693115234375,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349640807,
+      "sourceFrame": 216,
+      "renderedSeq": 636,
+      "latencyMs": 32.2998046875,
+      "sourceToSenderMs": 26.40087890625,
+      "senderToNativeMs": 4.41015625,
+      "nativeToWebViewMs": 0.68896484375,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349640868,
+      "sourceFrame": 217,
+      "renderedSeq": 639,
+      "latencyMs": 24.699951171875,
+      "sourceToSenderMs": 15.19091796875,
+      "senderToNativeMs": 4.703125,
+      "nativeToWebViewMs": 3.90576171875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349640929,
+      "sourceFrame": 218,
+      "renderedSeq": 642,
+      "latencyMs": 14.199951171875,
+      "sourceToSenderMs": 4.541015625,
+      "senderToNativeMs": 4.554931640625,
+      "nativeToWebViewMs": 3.803955078125,
+      "webViewToDrawMs": 1.300048828125
+    },
+    {
+      "sourceUnixMs": 1796349640988,
+      "sourceFrame": 219,
+      "renderedSeq": 648,
+      "latencyMs": 50.89990234375,
+      "sourceToSenderMs": 44.884033203125,
+      "senderToNativeMs": 4.531005859375,
+      "nativeToWebViewMs": 0.5849609375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349641049,
+      "sourceFrame": 220,
+      "renderedSeq": 651,
+      "latencyMs": 39.89990234375,
+      "sourceToSenderMs": 33.9150390625,
+      "senderToNativeMs": 4.3359375,
+      "nativeToWebViewMs": 0.548828125,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349641107,
+      "sourceFrame": 221,
+      "renderedSeq": 654,
+      "latencyMs": 31.2998046875,
+      "sourceToSenderMs": 25.885009765625,
+      "senderToNativeMs": 4.050048828125,
+      "nativeToWebViewMs": 0.664794921875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349641160,
+      "sourceFrame": 222,
+      "renderedSeq": 657,
+      "latencyMs": 28.5,
+      "sourceToSenderMs": 22.964111328125,
+      "senderToNativeMs": 4.06494140625,
+      "nativeToWebViewMs": 0.57080078125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349641216,
+      "sourceFrame": 223,
+      "renderedSeq": 660,
+      "latencyMs": 26.099853515625,
+      "sourceToSenderMs": 17.054931640625,
+      "senderToNativeMs": 4.962158203125,
+      "nativeToWebViewMs": 3.182861328125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349641275,
+      "sourceFrame": 224,
+      "renderedSeq": 663,
+      "latencyMs": 17.7998046875,
+      "sourceToSenderMs": 8.326904296875,
+      "senderToNativeMs": 4.711181640625,
+      "nativeToWebViewMs": 3.76171875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349641334,
+      "sourceFrame": 225,
+      "renderedSeq": 669,
+      "latencyMs": 55.099853515625,
+      "sourceToSenderMs": 49.152099609375,
+      "senderToNativeMs": 4.393798828125,
+      "nativeToWebViewMs": 0.654052734375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349641398,
+      "sourceFrame": 226,
+      "renderedSeq": 672,
+      "latencyMs": 41.099853515625,
+      "sourceToSenderMs": 35.06591796875,
+      "senderToNativeMs": 4.41796875,
+      "nativeToWebViewMs": 0.716064453125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349641459,
+      "sourceFrame": 227,
+      "renderedSeq": 675,
+      "latencyMs": 30.2998046875,
+      "sourceToSenderMs": 24.344970703125,
+      "senderToNativeMs": 4.491943359375,
+      "nativeToWebViewMs": 0.762939453125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349641518,
+      "sourceFrame": 228,
+      "renderedSeq": 678,
+      "latencyMs": 24.099853515625,
+      "sourceToSenderMs": 15.4951171875,
+      "senderToNativeMs": 4.3798828125,
+      "nativeToWebViewMs": 3.324951171875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349641579,
+      "sourceFrame": 229,
+      "renderedSeq": 681,
+      "latencyMs": 13.199951171875,
+      "sourceToSenderMs": 4.416015625,
+      "senderToNativeMs": 4.2880859375,
+      "nativeToWebViewMs": 3.595703125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349641635,
+      "sourceFrame": 230,
+      "renderedSeq": 687,
+      "latencyMs": 53.89990234375,
+      "sourceToSenderMs": 47.80810546875,
+      "senderToNativeMs": 4.48291015625,
+      "nativeToWebViewMs": 0.808837890625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349641688,
+      "sourceFrame": 231,
+      "renderedSeq": 690,
+      "latencyMs": 51.2998046875,
+      "sourceToSenderMs": 45.25,
+      "senderToNativeMs": 4.66796875,
+      "nativeToWebViewMs": 0.681884765625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349641744,
+      "sourceFrame": 232,
+      "renderedSeq": 693,
+      "latencyMs": 44.599853515625,
+      "sourceToSenderMs": 38.928955078125,
+      "senderToNativeMs": 4.2900390625,
+      "nativeToWebViewMs": 0.680908203125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349641796,
+      "sourceFrame": 233,
+      "renderedSeq": 696,
+      "latencyMs": 43.2998046875,
+      "sourceToSenderMs": 37.512939453125,
+      "senderToNativeMs": 4.253173828125,
+      "nativeToWebViewMs": 0.6337890625,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349641850,
+      "sourceFrame": 234,
+      "renderedSeq": 699,
+      "latencyMs": 38.699951171875,
+      "sourceToSenderMs": 32.919921875,
+      "senderToNativeMs": 4.407958984375,
+      "nativeToWebViewMs": 0.672119140625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349641902,
+      "sourceFrame": 235,
+      "renderedSeq": 702,
+      "latencyMs": 36.89990234375,
+      "sourceToSenderMs": 30.843994140625,
+      "senderToNativeMs": 4.256103515625,
+      "nativeToWebViewMs": 0.89990234375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349641957,
+      "sourceFrame": 236,
+      "renderedSeq": 705,
+      "latencyMs": 31.7998046875,
+      "sourceToSenderMs": 25.845947265625,
+      "senderToNativeMs": 4.470947265625,
+      "nativeToWebViewMs": 0.782958984375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349642011,
+      "sourceFrame": 237,
+      "renderedSeq": 708,
+      "latencyMs": 27.7998046875,
+      "sourceToSenderMs": 22,
+      "senderToNativeMs": 4.114990234375,
+      "nativeToWebViewMs": 0.784912109375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349642067,
+      "sourceFrame": 238,
+      "renderedSeq": 711,
+      "latencyMs": 24.5,
+      "sourceToSenderMs": 16.05810546875,
+      "senderToNativeMs": 4.31591796875,
+      "nativeToWebViewMs": 3.225830078125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349642117,
+      "sourceFrame": 239,
+      "renderedSeq": 714,
+      "latencyMs": 24.7998046875,
+      "sourceToSenderMs": 15.89306640625,
+      "senderToNativeMs": 4.64404296875,
+      "nativeToWebViewMs": 3.462890625,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349642170,
+      "sourceFrame": 240,
+      "renderedSeq": 717,
+      "latencyMs": 22,
+      "sourceToSenderMs": 13.06689453125,
+      "senderToNativeMs": 4.587158203125,
+      "nativeToWebViewMs": 3.5458984375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349642224,
+      "sourceFrame": 241,
+      "renderedSeq": 720,
+      "latencyMs": 17.099853515625,
+      "sourceToSenderMs": 9.068115234375,
+      "senderToNativeMs": 4.186767578125,
+      "nativeToWebViewMs": 3.14501953125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349642277,
+      "sourceFrame": 242,
+      "renderedSeq": 723,
+      "latencyMs": 15,
+      "sourceToSenderMs": 8.951904296875,
+      "senderToNativeMs": 1.75,
+      "nativeToWebViewMs": 3.298095703125,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349642332,
+      "sourceFrame": 243,
+      "renderedSeq": 729,
+      "latencyMs": 57,
+      "sourceToSenderMs": 51.014892578125,
+      "senderToNativeMs": 4.509033203125,
+      "nativeToWebViewMs": 0.575927734375,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349642392,
+      "sourceFrame": 244,
+      "renderedSeq": 732,
+      "latencyMs": 46.7998046875,
+      "sourceToSenderMs": 41.0869140625,
+      "senderToNativeMs": 4.378173828125,
+      "nativeToWebViewMs": 0.634765625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349642443,
+      "sourceFrame": 245,
+      "renderedSeq": 735,
+      "latencyMs": 45.7998046875,
+      "sourceToSenderMs": 39.8330078125,
+      "senderToNativeMs": 4.490966796875,
+      "nativeToWebViewMs": 0.676025390625,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349642496,
+      "sourceFrame": 246,
+      "renderedSeq": 738,
+      "latencyMs": 43.099853515625,
+      "sourceToSenderMs": 37.006103515625,
+      "senderToNativeMs": 4.664794921875,
+      "nativeToWebViewMs": 0.72900390625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349642551,
+      "sourceFrame": 247,
+      "renderedSeq": 741,
+      "latencyMs": 38.199951171875,
+      "sourceToSenderMs": 32.155029296875,
+      "senderToNativeMs": 4.177001953125,
+      "nativeToWebViewMs": 1.267822265625,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349642601,
+      "sourceFrame": 248,
+      "renderedSeq": 744,
+      "latencyMs": 37.599853515625,
+      "sourceToSenderMs": 31.800048828125,
+      "senderToNativeMs": 4.321044921875,
+      "nativeToWebViewMs": 0.77880859375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349642652,
+      "sourceFrame": 249,
+      "renderedSeq": 747,
+      "latencyMs": 36.599853515625,
+      "sourceToSenderMs": 30.885009765625,
+      "senderToNativeMs": 4.153076171875,
+      "nativeToWebViewMs": 0.76171875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349642705,
+      "sourceFrame": 250,
+      "renderedSeq": 750,
+      "latencyMs": 34.099853515625,
+      "sourceToSenderMs": 28.197021484375,
+      "senderToNativeMs": 4.385009765625,
+      "nativeToWebViewMs": 0.81787109375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349642757,
+      "sourceFrame": 251,
+      "renderedSeq": 753,
+      "latencyMs": 31,
+      "sourceToSenderMs": 25.785888671875,
+      "senderToNativeMs": 3.983154296875,
+      "nativeToWebViewMs": 0.630859375,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349642808,
+      "sourceFrame": 252,
+      "renderedSeq": 756,
+      "latencyMs": 59.5,
+      "sourceToSenderMs": 25.051025390625,
+      "senderToNativeMs": 32.531005859375,
+      "nativeToWebViewMs": 1.017822265625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349642902,
+      "sourceFrame": 253,
+      "renderedSeq": 760,
+      "latencyMs": 22.099853515625,
+      "sourceToSenderMs": 14.158935546875,
+      "senderToNativeMs": 4.43505859375,
+      "nativeToWebViewMs": 2.805908203125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349642953,
+      "sourceFrame": 254,
+      "renderedSeq": 763,
+      "latencyMs": 22.2998046875,
+      "sourceToSenderMs": 13.4150390625,
+      "senderToNativeMs": 4.404052734375,
+      "nativeToWebViewMs": 3.480712890625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349643011,
+      "sourceFrame": 255,
+      "renderedSeq": 766,
+      "latencyMs": 14.5,
+      "sourceToSenderMs": 5.529052734375,
+      "senderToNativeMs": 4.927978515625,
+      "nativeToWebViewMs": 3.3427734375,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349643067,
+      "sourceFrame": 256,
+      "renderedSeq": 772,
+      "latencyMs": 55.699951171875,
+      "sourceToSenderMs": 49.43408203125,
+      "senderToNativeMs": 4.512939453125,
+      "nativeToWebViewMs": 0.7529296875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349643120,
+      "sourceFrame": 257,
+      "renderedSeq": 775,
+      "latencyMs": 52.099853515625,
+      "sourceToSenderMs": 46.989013671875,
+      "senderToNativeMs": 3.842041015625,
+      "nativeToWebViewMs": 0.6689453125,
+      "webViewToDrawMs": 0.599853515625
+    },
+    {
+      "sourceUnixMs": 1796349643173,
+      "sourceFrame": 258,
+      "renderedSeq": 778,
+      "latencyMs": 49.199951171875,
+      "sourceToSenderMs": 43.26708984375,
+      "senderToNativeMs": 4.56201171875,
+      "nativeToWebViewMs": 0.6708984375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349643225,
+      "sourceFrame": 259,
+      "renderedSeq": 781,
+      "latencyMs": 47.699951171875,
+      "sourceToSenderMs": 41.662109375,
+      "senderToNativeMs": 4.4638671875,
+      "nativeToWebViewMs": 0.673828125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349643276,
+      "sourceFrame": 260,
+      "renderedSeq": 784,
+      "latencyMs": 46.5,
+      "sourceToSenderMs": 40.5029296875,
+      "senderToNativeMs": 4.406005859375,
+      "nativeToWebViewMs": 0.69091796875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349643329,
+      "sourceFrame": 261,
+      "renderedSeq": 787,
+      "latencyMs": 43.699951171875,
+      "sourceToSenderMs": 37.636962890625,
+      "senderToNativeMs": 4.551025390625,
+      "nativeToWebViewMs": 0.61181640625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349643396,
+      "sourceFrame": 262,
+      "renderedSeq": 790,
+      "latencyMs": 26.699951171875,
+      "sourceToSenderMs": 20.431884765625,
+      "senderToNativeMs": 4.51220703125,
+      "nativeToWebViewMs": 0.855712890625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349643468,
+      "sourceFrame": 263,
+      "renderedSeq": 796,
+      "latencyMs": 54.099853515625,
+      "sourceToSenderMs": 48.302978515625,
+      "senderToNativeMs": 4.43896484375,
+      "nativeToWebViewMs": 0.657958984375,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349643517,
+      "sourceFrame": 264,
+      "renderedSeq": 799,
+      "latencyMs": 56,
+      "sourceToSenderMs": 49.549072265625,
+      "senderToNativeMs": 4.751953125,
+      "nativeToWebViewMs": 0.698974609375,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349643577,
+      "sourceFrame": 265,
+      "renderedSeq": 802,
+      "latencyMs": 45.099853515625,
+      "sourceToSenderMs": 39.278076171875,
+      "senderToNativeMs": 4.29296875,
+      "nativeToWebViewMs": 0.62890625,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349643628,
+      "sourceFrame": 266,
+      "renderedSeq": 805,
+      "latencyMs": 44.2998046875,
+      "sourceToSenderMs": 38.718017578125,
+      "senderToNativeMs": 4.16796875,
+      "nativeToWebViewMs": 0.614013671875,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349643679,
+      "sourceFrame": 267,
+      "renderedSeq": 808,
+      "latencyMs": 44.2998046875,
+      "sourceToSenderMs": 38.073974609375,
+      "senderToNativeMs": 4.553955078125,
+      "nativeToWebViewMs": 0.8720703125,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349643739,
+      "sourceFrame": 268,
+      "renderedSeq": 811,
+      "latencyMs": 34.699951171875,
+      "sourceToSenderMs": 28.556884765625,
+      "senderToNativeMs": 4.2490234375,
+      "nativeToWebViewMs": 0.89404296875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349643811,
+      "sourceFrame": 269,
+      "renderedSeq": 814,
+      "latencyMs": 17,
+      "sourceToSenderMs": 6.029052734375,
+      "senderToNativeMs": 4.873046875,
+      "nativeToWebViewMs": 4.997802734375,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349643911,
+      "sourceFrame": 270,
+      "renderedSeq": 820,
+      "latencyMs": 16.199951171875,
+      "sourceToSenderMs": 6.1220703125,
+      "senderToNativeMs": 4.660888671875,
+      "nativeToWebViewMs": 4.4169921875,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349643976,
+      "sourceFrame": 271,
+      "renderedSeq": 826,
+      "latencyMs": 47.599853515625,
+      "sourceToSenderMs": 41.35791015625,
+      "senderToNativeMs": 4.3671875,
+      "nativeToWebViewMs": 0.77490234375,
+      "webViewToDrawMs": 1.099853515625
+    },
+    {
+      "sourceUnixMs": 1796349644047,
+      "sourceFrame": 272,
+      "renderedSeq": 829,
+      "latencyMs": 26.7998046875,
+      "sourceToSenderMs": 20.587890625,
+      "senderToNativeMs": 4.287109375,
+      "nativeToWebViewMs": 1.02490234375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349644114,
+      "sourceFrame": 273,
+      "renderedSeq": 835,
+      "latencyMs": 58.599853515625,
+      "sourceToSenderMs": 52.637939453125,
+      "senderToNativeMs": 4.43115234375,
+      "nativeToWebViewMs": 0.730712890625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349644172,
+      "sourceFrame": 274,
+      "renderedSeq": 838,
+      "latencyMs": 50.89990234375,
+      "sourceToSenderMs": 44.39599609375,
+      "senderToNativeMs": 4.6279296875,
+      "nativeToWebViewMs": 0.77587890625,
+      "webViewToDrawMs": 1.10009765625
+    },
+    {
+      "sourceUnixMs": 1796349644227,
+      "sourceFrame": 275,
+      "renderedSeq": 841,
+      "latencyMs": 45.699951171875,
+      "sourceToSenderMs": 39.864013671875,
+      "senderToNativeMs": 4.202880859375,
+      "nativeToWebViewMs": 0.73291015625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349644281,
+      "sourceFrame": 276,
+      "renderedSeq": 844,
+      "latencyMs": 41.599853515625,
+      "sourceToSenderMs": 35.9169921875,
+      "senderToNativeMs": 4.10302734375,
+      "nativeToWebViewMs": 0.679931640625,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349644334,
+      "sourceFrame": 277,
+      "renderedSeq": 847,
+      "latencyMs": 38.599853515625,
+      "sourceToSenderMs": 32.678955078125,
+      "senderToNativeMs": 4.219970703125,
+      "nativeToWebViewMs": 0.700927734375,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349644393,
+      "sourceFrame": 278,
+      "renderedSeq": 850,
+      "latencyMs": 29.39990234375,
+      "sourceToSenderMs": 23.60302734375,
+      "senderToNativeMs": 4.3349609375,
+      "nativeToWebViewMs": 0.661865234375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349644447,
+      "sourceFrame": 279,
+      "renderedSeq": 853,
+      "latencyMs": 25.699951171875,
+      "sourceToSenderMs": 19.64111328125,
+      "senderToNativeMs": 4.4169921875,
+      "nativeToWebViewMs": 0.641845703125,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349644503,
+      "sourceFrame": 280,
+      "renderedSeq": 856,
+      "latencyMs": 23,
+      "sourceToSenderMs": 13.97802734375,
+      "senderToNativeMs": 4.653076171875,
+      "nativeToWebViewMs": 3.46875,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349644559,
+      "sourceFrame": 281,
+      "renderedSeq": 859,
+      "latencyMs": 16.699951171875,
+      "sourceToSenderMs": 8.327880859375,
+      "senderToNativeMs": 3.989013671875,
+      "nativeToWebViewMs": 3.68310546875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349644611,
+      "sourceFrame": 282,
+      "renderedSeq": 862,
+      "latencyMs": 15.199951171875,
+      "sourceToSenderMs": 6.092041015625,
+      "senderToNativeMs": 4.70703125,
+      "nativeToWebViewMs": 3.40087890625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349644664,
+      "sourceFrame": 283,
+      "renderedSeq": 868,
+      "latencyMs": 58.099853515625,
+      "sourceToSenderMs": 52.39892578125,
+      "senderToNativeMs": 4.39697265625,
+      "nativeToWebViewMs": 0.60400390625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349644715,
+      "sourceFrame": 284,
+      "renderedSeq": 871,
+      "latencyMs": 57.699951171875,
+      "sourceToSenderMs": 51.830078125,
+      "senderToNativeMs": 4.58984375,
+      "nativeToWebViewMs": 0.679931640625,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349644768,
+      "sourceFrame": 285,
+      "renderedSeq": 874,
+      "latencyMs": 54.699951171875,
+      "sourceToSenderMs": 49.032958984375,
+      "senderToNativeMs": 4.341064453125,
+      "nativeToWebViewMs": 0.52587890625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349644817,
+      "sourceFrame": 286,
+      "renderedSeq": 877,
+      "latencyMs": 55.39990234375,
+      "sourceToSenderMs": 49.52197265625,
+      "senderToNativeMs": 4.234130859375,
+      "nativeToWebViewMs": 0.743896484375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349644866,
+      "sourceFrame": 287,
+      "renderedSeq": 880,
+      "latencyMs": 56,
+      "sourceToSenderMs": 50.39306640625,
+      "senderToNativeMs": 4.27001953125,
+      "nativeToWebViewMs": 0.63671875,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349644916,
+      "sourceFrame": 288,
+      "renderedSeq": 883,
+      "latencyMs": 56.2998046875,
+      "sourceToSenderMs": 50.30810546875,
+      "senderToNativeMs": 4.423828125,
+      "nativeToWebViewMs": 0.66796875,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349644965,
+      "sourceFrame": 289,
+      "renderedSeq": 886,
+      "latencyMs": 57.099853515625,
+      "sourceToSenderMs": 51.472900390625,
+      "senderToNativeMs": 4.279052734375,
+      "nativeToWebViewMs": 0.64794921875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349645017,
+      "sourceFrame": 290,
+      "renderedSeq": 889,
+      "latencyMs": 56,
+      "sourceToSenderMs": 49.791015625,
+      "senderToNativeMs": 4.48388671875,
+      "nativeToWebViewMs": 0.72509765625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349645071,
+      "sourceFrame": 291,
+      "renderedSeq": 892,
+      "latencyMs": 51,
+      "sourceToSenderMs": 45.27490234375,
+      "senderToNativeMs": 4.358154296875,
+      "nativeToWebViewMs": 0.56689453125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349645122,
+      "sourceFrame": 292,
+      "renderedSeq": 895,
+      "latencyMs": 50.39990234375,
+      "sourceToSenderMs": 44.447998046875,
+      "senderToNativeMs": 4.367919921875,
+      "nativeToWebViewMs": 0.583984375,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349645174,
+      "sourceFrame": 293,
+      "renderedSeq": 898,
+      "latencyMs": 47.89990234375,
+      "sourceToSenderMs": 42.43408203125,
+      "senderToNativeMs": 4.12890625,
+      "nativeToWebViewMs": 0.636962890625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349645225,
+      "sourceFrame": 294,
+      "renderedSeq": 901,
+      "latencyMs": 47.099853515625,
+      "sourceToSenderMs": 41.424072265625,
+      "senderToNativeMs": 4.163818359375,
+      "nativeToWebViewMs": 0.7119140625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349645275,
+      "sourceFrame": 295,
+      "renderedSeq": 904,
+      "latencyMs": 47.199951171875,
+      "sourceToSenderMs": 41.31201171875,
+      "senderToNativeMs": 4.5400390625,
+      "nativeToWebViewMs": 0.64794921875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349645329,
+      "sourceFrame": 296,
+      "renderedSeq": 907,
+      "latencyMs": 43,
+      "sourceToSenderMs": 37.3759765625,
+      "senderToNativeMs": 4.367919921875,
+      "nativeToWebViewMs": 0.555908203125,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349645385,
+      "sourceFrame": 297,
+      "renderedSeq": 910,
+      "latencyMs": 36.89990234375,
+      "sourceToSenderMs": 31.375,
+      "senderToNativeMs": 4.111083984375,
+      "nativeToWebViewMs": 0.61376953125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349645440,
+      "sourceFrame": 298,
+      "renderedSeq": 913,
+      "latencyMs": 33,
+      "sourceToSenderMs": 26.696044921875,
+      "senderToNativeMs": 4.613037109375,
+      "nativeToWebViewMs": 0.890869140625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349645502,
+      "sourceFrame": 299,
+      "renderedSeq": 916,
+      "latencyMs": 22.699951171875,
+      "sourceToSenderMs": 14.60888671875,
+      "senderToNativeMs": 4.365234375,
+      "nativeToWebViewMs": 3.02587890625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349645553,
+      "sourceFrame": 300,
+      "renderedSeq": 919,
+      "latencyMs": 22,
+      "sourceToSenderMs": 13.635009765625,
+      "senderToNativeMs": 4.220947265625,
+      "nativeToWebViewMs": 3.343994140625,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349645607,
+      "sourceFrame": 301,
+      "renderedSeq": 922,
+      "latencyMs": 18.099853515625,
+      "sourceToSenderMs": 9.383056640625,
+      "senderToNativeMs": 4.468017578125,
+      "nativeToWebViewMs": 3.548828125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349645660,
+      "sourceFrame": 302,
+      "renderedSeq": 925,
+      "latencyMs": 14.699951171875,
+      "sourceToSenderMs": 6.3740234375,
+      "senderToNativeMs": 4.197998046875,
+      "nativeToWebViewMs": 3.227783203125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349645713,
+      "sourceFrame": 303,
+      "renderedSeq": 928,
+      "latencyMs": 12.699951171875,
+      "sourceToSenderMs": 3.632080078125,
+      "senderToNativeMs": 4.762939453125,
+      "nativeToWebViewMs": 3.40478515625,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349645771,
+      "sourceFrame": 304,
+      "renderedSeq": 934,
+      "latencyMs": 51.39990234375,
+      "sourceToSenderMs": 45.60791015625,
+      "senderToNativeMs": 4.258056640625,
+      "nativeToWebViewMs": 0.634033203125,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349645828,
+      "sourceFrame": 305,
+      "renderedSeq": 937,
+      "latencyMs": 44.5,
+      "sourceToSenderMs": 38.489990234375,
+      "senderToNativeMs": 4.501953125,
+      "nativeToWebViewMs": 0.7080078125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349645885,
+      "sourceFrame": 306,
+      "renderedSeq": 940,
+      "latencyMs": 38,
+      "sourceToSenderMs": 31.68701171875,
+      "senderToNativeMs": 4.68701171875,
+      "nativeToWebViewMs": 0.6259765625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349645940,
+      "sourceFrame": 307,
+      "renderedSeq": 943,
+      "latencyMs": 31.5,
+      "sourceToSenderMs": 26.261962890625,
+      "senderToNativeMs": 4.008056640625,
+      "nativeToWebViewMs": 0.6298828125,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349645990,
+      "sourceFrame": 308,
+      "renderedSeq": 946,
+      "latencyMs": 32.39990234375,
+      "sourceToSenderMs": 27.054931640625,
+      "senderToNativeMs": 3.925048828125,
+      "nativeToWebViewMs": 0.619873046875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349646046,
+      "sourceFrame": 309,
+      "renderedSeq": 949,
+      "latencyMs": 26.099853515625,
+      "sourceToSenderMs": 20.447998046875,
+      "senderToNativeMs": 4.01806640625,
+      "nativeToWebViewMs": 0.933837890625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349646101,
+      "sourceFrame": 310,
+      "renderedSeq": 952,
+      "latencyMs": 23.39990234375,
+      "sourceToSenderMs": 15.361083984375,
+      "senderToNativeMs": 4.574951171875,
+      "nativeToWebViewMs": 2.663818359375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349646154,
+      "sourceFrame": 311,
+      "renderedSeq": 955,
+      "latencyMs": 21.199951171875,
+      "sourceToSenderMs": 12.60791015625,
+      "senderToNativeMs": 4.550048828125,
+      "nativeToWebViewMs": 3.342041015625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349646206,
+      "sourceFrame": 312,
+      "renderedSeq": 958,
+      "latencyMs": 19,
+      "sourceToSenderMs": 10.617919921875,
+      "senderToNativeMs": 4.572021484375,
+      "nativeToWebViewMs": 3.2099609375,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349646258,
+      "sourceFrame": 313,
+      "renderedSeq": 961,
+      "latencyMs": 16.89990234375,
+      "sourceToSenderMs": 8.5,
+      "senderToNativeMs": 4.514892578125,
+      "nativeToWebViewMs": 3.284912109375,
+      "webViewToDrawMs": 0.60009765625
+    },
+    {
+      "sourceUnixMs": 1796349646310,
+      "sourceFrame": 314,
+      "renderedSeq": 964,
+      "latencyMs": 15.2998046875,
+      "sourceToSenderMs": 6.68798828125,
+      "senderToNativeMs": 4.7529296875,
+      "nativeToWebViewMs": 3.158935546875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349646372,
+      "sourceFrame": 315,
+      "renderedSeq": 970,
+      "latencyMs": 51.099853515625,
+      "sourceToSenderMs": 45.31689453125,
+      "senderToNativeMs": 4.01611328125,
+      "nativeToWebViewMs": 0.866943359375,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349646431,
+      "sourceFrame": 316,
+      "renderedSeq": 973,
+      "latencyMs": 41.099853515625,
+      "sourceToSenderMs": 35.6640625,
+      "senderToNativeMs": 4.1279296875,
+      "nativeToWebViewMs": 0.60791015625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349646482,
+      "sourceFrame": 317,
+      "renderedSeq": 976,
+      "latencyMs": 41,
+      "sourceToSenderMs": 34.779052734375,
+      "senderToNativeMs": 4.800048828125,
+      "nativeToWebViewMs": 0.620849609375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349646539,
+      "sourceFrame": 318,
+      "renderedSeq": 979,
+      "latencyMs": 33,
+      "sourceToSenderMs": 27.333984375,
+      "senderToNativeMs": 4.33203125,
+      "nativeToWebViewMs": 0.6337890625,
+      "webViewToDrawMs": 0.7001953125
+    },
+    {
+      "sourceUnixMs": 1796349646590,
+      "sourceFrame": 319,
+      "renderedSeq": 982,
+      "latencyMs": 32.7998046875,
+      "sourceToSenderMs": 26.64599609375,
+      "senderToNativeMs": 4.5859375,
+      "nativeToWebViewMs": 0.76806640625,
+      "webViewToDrawMs": 0.7998046875
+    },
+    {
+      "sourceUnixMs": 1796349646651,
+      "sourceFrame": 320,
+      "renderedSeq": 985,
+      "latencyMs": 24.39990234375,
+      "sourceToSenderMs": 15.533935546875,
+      "senderToNativeMs": 4.737060546875,
+      "nativeToWebViewMs": 3.328857421875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349646712,
+      "sourceFrame": 321,
+      "renderedSeq": 988,
+      "latencyMs": 13.599853515625,
+      "sourceToSenderMs": 5.034912109375,
+      "senderToNativeMs": 4.448974609375,
+      "nativeToWebViewMs": 3.416015625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349646772,
+      "sourceFrame": 322,
+      "renderedSeq": 994,
+      "latencyMs": 50.39990234375,
+      "sourceToSenderMs": 44.4609375,
+      "senderToNativeMs": 4.428955078125,
+      "nativeToWebViewMs": 0.7099609375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349646835,
+      "sourceFrame": 323,
+      "renderedSeq": 997,
+      "latencyMs": 37.599853515625,
+      "sourceToSenderMs": 32.10888671875,
+      "senderToNativeMs": 4.023193359375,
+      "nativeToWebViewMs": 0.667724609375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349646893,
+      "sourceFrame": 324,
+      "renderedSeq": 1000,
+      "latencyMs": 30,
+      "sourceToSenderMs": 23.805908203125,
+      "senderToNativeMs": 4.609130859375,
+      "nativeToWebViewMs": 0.684814453125,
+      "webViewToDrawMs": 0.900146484375
+    },
+    {
+      "sourceUnixMs": 1796349646954,
+      "sourceFrame": 325,
+      "renderedSeq": 1003,
+      "latencyMs": 21.699951171875,
+      "sourceToSenderMs": 12.406982421875,
+      "senderToNativeMs": 4.739013671875,
+      "nativeToWebViewMs": 3.85400390625,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349647016,
+      "sourceFrame": 326,
+      "renderedSeq": 1009,
+      "latencyMs": 57.099853515625,
+      "sourceToSenderMs": 50.98291015625,
+      "senderToNativeMs": 4.344970703125,
+      "nativeToWebViewMs": 0.77197265625,
+      "webViewToDrawMs": 1
+    },
+    {
+      "sourceUnixMs": 1796349647078,
+      "sourceFrame": 327,
+      "renderedSeq": 1012,
+      "latencyMs": 44.5,
+      "sourceToSenderMs": 38.468994140625,
+      "senderToNativeMs": 4.573974609375,
+      "nativeToWebViewMs": 0.656982421875,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349647139,
+      "sourceFrame": 328,
+      "renderedSeq": 1015,
+      "latencyMs": 33.39990234375,
+      "sourceToSenderMs": 27.573974609375,
+      "senderToNativeMs": 4.2939453125,
+      "nativeToWebViewMs": 0.73193359375,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349647195,
+      "sourceFrame": 329,
+      "renderedSeq": 1018,
+      "latencyMs": 26.89990234375,
+      "sourceToSenderMs": 21.487060546875,
+      "senderToNativeMs": 4.055908203125,
+      "nativeToWebViewMs": 0.656982421875,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349647249,
+      "sourceFrame": 330,
+      "renderedSeq": 1021,
+      "latencyMs": 26.699951171875,
+      "sourceToSenderMs": 17.52587890625,
+      "senderToNativeMs": 4.7412109375,
+      "nativeToWebViewMs": 3.6328125,
+      "webViewToDrawMs": 0.800048828125
+    },
+    {
+      "sourceUnixMs": 1796349647306,
+      "sourceFrame": 331,
+      "renderedSeq": 1024,
+      "latencyMs": 20.099853515625,
+      "sourceToSenderMs": 10.946044921875,
+      "senderToNativeMs": 4.534912109375,
+      "nativeToWebViewMs": 3.718994140625,
+      "webViewToDrawMs": 0.89990234375
+    },
+    {
+      "sourceUnixMs": 1796349647360,
+      "sourceFrame": 332,
+      "renderedSeq": 1027,
+      "latencyMs": 14.7998046875,
+      "sourceToSenderMs": 6.510986328125,
+      "senderToNativeMs": 4.618896484375,
+      "nativeToWebViewMs": 2.969970703125,
+      "webViewToDrawMs": 0.699951171875
+    },
+    {
+      "sourceUnixMs": 1796349647412,
+      "sourceFrame": 333,
+      "renderedSeq": 1030,
+      "latencyMs": 14,
+      "sourceToSenderMs": 5.2900390625,
+      "senderToNativeMs": 4.383056640625,
+      "nativeToWebViewMs": 3.4267578125,
+      "webViewToDrawMs": 0.900146484375
+    }
+  ]
+}

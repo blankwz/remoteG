@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { LocalNetworkNotice } from "../mobile/LocalNetworkNotice";
 import {
   APP_VERSION,
   clearLastDeviceId,
@@ -31,10 +32,11 @@ import {
   type DeviceDto,
   type DiscoveredDeviceDto,
 } from "../api/devices";
-import { call, listenStub } from "../api/bridge";
+import { call, isTauriRuntime, listenStub } from "../api/bridge";
 import { isMobileOS } from "../mobile/ios";
 import { openDeviceSession } from "../ui/openSessionWindow";
 import { useDismiss } from "../ui/useDismiss";
+import { loadAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
 
 import { IconChevronDown, IconChevronUp, IconMore, IconPlus, IconScan } from "../ui/Icon";
 import {
@@ -142,6 +144,8 @@ function formatDisplayAddr(addr: string): string {
  * 点击设备卡片 → connect_device → 跳转 #/windows/:deviceId（T-020 页面）。
  */
 export function Devices() {
+  const [advancedMode, setAdvancedMode] = useState(loadAdvancedMode);
+  useEffect(() => subscribeAdvancedMode(setAdvancedMode), []);
   const [devices, setDevices] = useState<DeviceDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** 信息性消息（探测结果、删除成功等），与错误区分展示。 */
@@ -770,7 +774,8 @@ export function Devices() {
 
   return (
     <main className={styles.page}>
-      <div className={styles.rdShell}>
+      {isMobileOS() && isTauriRuntime() && <LocalNetworkNotice />}
+      <div className={styles.rdShell} data-controller-only={hideDesktopHostPanel}>
         {/* ── 左侧固定面板：RustDesk 风格「你的桌面（本机被控）」（iOS/Android 纯控制端自动隐藏） ── */}
         {!hideDesktopHostPanel && (
         <aside className={styles.yourDesktop} aria-label="你的桌面与本机被控">
@@ -1063,7 +1068,7 @@ export function Devices() {
           >
             <div className={styles.connectHeroHead}>
               <h1 className={styles.connectHeroTitle}>控制远程桌面</h1>
-              <span className={styles.connectHeroBadge}>默认直入完整桌面 · 4K@144Hz</span>
+              <span className={styles.connectHeroBadge}>连接后直达完整桌面</span>
             </div>
             <div className={styles.connectHeroRow}>
               <input
@@ -1083,10 +1088,13 @@ export function Devices() {
                 }}
                 placeholder={
                   relayAddr.length > 0
-                    ? "输入或粘贴打包连接信息 / 9 位 ID / IP"
-                    : "输入或直接粘贴对方打包复制的「地址 + 配对码」"
+                    ? "地址 / 9 位 ID / 连接信息"
+                    : "对方地址或粘贴连接信息"
                 }
                 aria-label="快速连接地址"
+                autoCapitalize="none"
+                autoCorrect="off"
+                enterKeyHint="next"
                 spellCheck={false}
               />
               <input
@@ -1106,6 +1114,9 @@ export function Devices() {
                 }}
                 placeholder="6 位配对码 / 密码"
                 aria-label="快速连接配对码"
+                autoCapitalize="none"
+                autoCorrect="off"
+                enterKeyHint="go"
                 maxLength={80}
                 spellCheck={false}
               />
@@ -1455,10 +1466,10 @@ export function Devices() {
                           {d.online ? "在线" : "离线"}
                         </span>
                         <span className={styles.netBadge} data-tailscale={isTs}>
-                          {isTs ? "Tailscale" : isLoop ? "本机" : "局域网"}
+                          {isTs ? (advancedMode ? "Tailscale" : "跨网络") : isLoop ? "本机" : "局域网"}
                         </span>
                       </div>
-                      <DeviceRowMenu d={d} onAction={(a) => onMenuAction(d, a)} />
+                      <DeviceRowMenu d={d} advanced={advancedMode} onAction={(a) => onMenuAction(d, a)} />
                     </div>
 
                     <div className={styles.cardBody}>
@@ -1765,9 +1776,11 @@ export function Devices() {
  * + menu 键控 ↑↓/Home/End + 打开聚焦首项，`role="menu"` 不再是空承诺）。 */
 function DeviceRowMenu({
   d,
+  advanced,
   onAction,
 }: {
   d: DeviceDto;
+  advanced: boolean;
   onAction: (
     a:
       | "disconnect"
@@ -1825,7 +1838,7 @@ function DeviceRowMenu({
           <button type="button" className={styles.menuItem} role="menuitem" onClick={() => act("probe")}>
             连通测试
           </button>
-          <button
+          {advanced && <button
             type="button"
             className={styles.menuItem}
             role="menuitem"
@@ -1833,8 +1846,8 @@ function DeviceRowMenu({
             title="进入方案实验室对该设备进行全方案自动寻优与自定义线路绑定"
           >
             智能寻优（实验室）
-          </button>
-          {d.addr.split(":")[0]?.startsWith("100.") && (
+          </button>}
+          {advanced && d.addr.split(":")[0]?.startsWith("100.") && (
             <button
               type="button"
               className={styles.menuItem}

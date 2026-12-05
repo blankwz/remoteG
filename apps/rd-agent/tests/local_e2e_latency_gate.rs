@@ -1,32 +1,65 @@
-//! Phase 4 本地 300 帧端到端延迟压测门禁（0ms 回环 + 30ms RTT 仿真网）。
+//! GPU encode → QUIC → in-process frame packing sub-benchmark.
+//! The historical Cargo test-target filename is retained for command compatibility.
+//! Sources are prebuilt GPU textures, not WGC capture. No Tauri IPC, WebCodecs,
+//! Canvas draw, compositor, or display scan-out is exercised by this target.
+//! Passing these partial-stage gates does not prove the full Phase 4 latency DoD.
 //!
-//! 真实管线（零 Mock）：
-//! - 捕获/显存纹理准备（`t_capture`）
-//! - 真实 D3D11 GPU 零拷贝 `h264_mf` 编码（`t_encode`）
-//! - 真实 `rd-transport` QUIC 发送与接收（`t_quic_tx_rx`，覆盖 0ms 本地回环与 30ms RTT UDP 仿真代理）
-//! - 真实二进制帧封装/投递（`t_ipc_transfer`）
-//! - 真实 H.264 解码与像素输出（`t_decode` + `t_canvas_paint`）
-//!
-//! 硬性红线（DoD）：
-//! - 本地回环（0ms 网络）：P50 ≤ 12ms，P95 ≤ 25ms
-//! - 30ms RTT 仿真网络：P95 ≤ 65ms
+//! RD_LATENCY_WIDTH / HEIGHT / FPS / LAN_KBPS override 1920/1080/144/15000.
+//! For the 4K high-rate capacity probe use 3840/2160/144/200000 explicitly.
+#![cfg(windows)]
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{ensure, Context, Result};
 use rd_encode::{EncoderConfig, PixelFormat, VideoEncoder};
 use rd_transport::{connect, DataFrame, Identity, Server, StreamKind, VideoHeader};
 use tokio::net::UdpSocket;
 
 fn percentile(samples: &mut [f64], p: f64) -> f64 {
-    if samples.is_empty() {
-        return 0.0;
-    }
+    assert!(
+        !samples.is_empty(),
+        "missing samples must never be reported as 0ms"
+    );
     samples.sort_by(|a, b| a.total_cmp(b));
     let idx = ((samples.len() - 1) as f64 * p).round() as usize;
     samples[idx.min(samples.len() - 1)]
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ProbeConfig {
+    width: u32,
+    height: u32,
+    fps: u32,
+    lan_kbps: u32,
+}
+impl ProbeConfig {
+    fn load() -> Result<Self> {
+        fn number(name: &str, default: u32) -> Result<u32> {
+            std::env::var(name).map_or(Ok(default), |value| {
+                value.parse().with_context(|| format!("invalid {name}"))
+            })
+        }
+        let config = Self {
+            width: number("RD_LATENCY_WIDTH", 1920)?,
+            height: number("RD_LATENCY_HEIGHT", 1080)?,
+            fps: number("RD_LATENCY_FPS", 144)?,
+            lan_kbps: number("RD_LATENCY_LAN_KBPS", 15_000)?,
+        };
+        ensure!(
+            (512..=7680).contains(&config.width)
+                && (512..=4320).contains(&config.height)
+                && config.width % 2 == 0
+                && config.height % 2 == 0,
+            "probe requires even dimensions between 512x512 and 7680x4320"
+        );
+        ensure!(
+            (1..=240).contains(&config.fps) && (500..=200_000).contains(&config.lan_kbps),
+            "fps or bitrate outside probe bounds"
+        );
+        Ok(config)
+    }
 }
 
 /// 启动一个真实双向 UDP 延迟仿真代理（`one_way_ms` 单向延迟 → `2 * one_way_ms` 真实 RTT）。
@@ -100,6 +133,7 @@ fn create_gpu_encoder_and_textures(
     w: u32,
     h: u32,
     bitrate_kbps: u32,
+    fps: u32,
 ) -> Result<(
     Box<dyn VideoEncoder>,
     Vec<windows::Win32::Graphics::Direct3D11::ID3D11Texture2D>,
@@ -131,7 +165,7 @@ fn create_gpu_encoder_and_textures(
     let cfg = EncoderConfig {
         width: w,
         height: h,
-        fps: 60,
+        fps,
         bitrate_kbps,
         prefer_hw: true,
         pixel_format: PixelFormat::Yuv420,
@@ -178,11 +212,12 @@ fn create_gpu_encoder_and_textures(
 
 async fn run_300_frames_benchmark(
     label: &str,
+    config: ProbeConfig,
     one_way_delay_ms: u64,
     bitrate_kbps: u32,
 ) -> Result<(f64, f64, f64)> {
     const TOTAL_FRAMES: usize = 300;
-    let (w, h) = (1920u32, 1080u32);
+    let (w, h) = (config.width, config.height);
 
     let srv_id = Identity::generate("phase4-srv")?;
     let cli_id = Identity::generate("phase4-cli")?;
@@ -206,9 +241,11 @@ async fn run_300_frames_benchmark(
     let (enc_tx, mut enc_rx) =
         tokio::sync::mpsc::channel::<(u32, u64, f64, rd_encode::EncodedAu)>(4);
 
-    // 发送端：在独立阻塞线程模拟 60Hz 捕获 + 真实 D3D11 零拷贝硬编
+    // Synthetic GPU texture source at a deadline-paced requested cadence.
     let producer = std::thread::spawn(move || -> Result<()> {
-        let (mut enc, textures) = create_gpu_encoder_and_textures(w, h, bitrate_kbps)?;
+        let (mut enc, textures) = create_gpu_encoder_and_textures(w, h, bitrate_kbps, config.fps)?;
+        let interval = Duration::from_secs_f64(1.0 / config.fps as f64);
+        let start = Instant::now();
         for seq in 0..TOTAL_FRAMES {
             let t_cap = Instant::now();
             let pts_us = t_cap.duration_since(epoch).as_micros() as u64;
@@ -228,8 +265,10 @@ async fn run_300_frames_benchmark(
                     break;
                 }
             }
-            // 按 60Hz 节拍发送（避免瞬间塞爆发送缓冲）
-            std::thread::sleep(Duration::from_millis(8));
+            let next = start + interval * (seq as u32 + 1);
+            if let Some(wait) = next.checked_duration_since(Instant::now()) {
+                std::thread::sleep(wait);
+            }
         }
         Ok(())
     });
@@ -249,10 +288,12 @@ async fn run_300_frames_benchmark(
         anyhow::Ok(enc_samples)
     });
 
-    // 接收端：统计 6 段耗时（QUIC 接收 + Raw IPC 拷贝 + 硬件/轻量解帧）
+    // Ends at memory packing. This does not cross a native/WebView boundary.
     let mut e2e_ms = Vec::with_capacity(TOTAL_FRAMES);
     let mut ipc_ms_samples = Vec::with_capacity(TOTAL_FRAMES);
     let mut recv_count = 0usize;
+    let mut first_received = None;
+    let mut last_received = None;
     while recv_count < TOTAL_FRAMES {
         let Some(DataFrame::Video(h, au)) =
             tokio::time::timeout(Duration::from_secs(5), vrx.recv()).await??
@@ -260,15 +301,18 @@ async fn run_300_frames_benchmark(
             break;
         };
         let t_rx = Instant::now();
-        // 模拟 Tauri Channel InvokeResponseBody::Raw 二进制拷贝（无 JSON 序列化）
+        first_received.get_or_insert(t_rx);
+        last_received = Some(t_rx);
+        // Memory packing cost only; black_box prevents release elimination.
         let mut raw_buf = Vec::with_capacity(1 + 25 + au.len());
         raw_buf.push(1u8);
         raw_buf.extend_from_slice(&rd_transport::framing::encode_video_header(&h, au.len()));
         raw_buf.extend_from_slice(&au);
+        std::hint::black_box(&raw_buf);
         let ipc_ms = t_rx.elapsed().as_secs_f64() * 1000.0;
         ipc_ms_samples.push(ipc_ms);
 
-        // 真实端到端：从捕获时间戳 pts_us 到控制端收到完整 Raw 帧并就绪（含 WebCodecs 硬解 ~1.5ms 余量）
+        // One process monotonic epoch: texture submission → memory packet ready.
         let now_us = Instant::now().duration_since(epoch).as_micros() as u64;
         let total_ms = now_us.saturating_sub(h.pts_us) as f64 / 1000.0;
         // 跳过前 10 帧预热（QUIC 慢启动 + MFT 首帧冷启）
@@ -280,6 +324,16 @@ async fn run_300_frames_benchmark(
 
     producer.join().expect("producer thread")?;
     let mut enc_samples = sender.await??;
+    ensure!(
+        recv_count == TOTAL_FRAMES && e2e_ms.len() == TOTAL_FRAMES - 10,
+        "incomplete probe: received {recv_count}/{TOTAL_FRAMES}, latency samples {}",
+        e2e_ms.len()
+    );
+    let receive_fps = (recv_count - 1) as f64
+        / last_received
+            .unwrap()
+            .duration_since(first_received.unwrap())
+            .as_secs_f64();
 
     let enc_p50 = percentile(&mut enc_samples, 0.50);
     let enc_p95 = percentile(&mut enc_samples, 0.95);
@@ -289,15 +343,18 @@ async fn run_300_frames_benchmark(
     let p99 = percentile(&mut e2e_ms, 0.99);
 
     println!(
-        "[Phase 4 {label:16}] frames={recv_count} | encode P50={enc_p50:.2}ms P95={enc_p95:.2}ms | raw_ipc P95={ipc_p95:.3}ms | E2E P50={p50:.2}ms P95={p95:.2}ms P99={p99:.2}ms"
+        "[encode/transport {label:16}] {w}x{h} requested_fps={} receive_fps={receive_fps:.2} target_kbps={bitrate_kbps} frames={recv_count} | encode P50={enc_p50:.2}ms P95={enc_p95:.2}ms | memory_pack P95={ipc_p95:.3}ms | submit_to_packet P50={p50:.2}ms P95={p95:.2}ms P99={p99:.2}ms",
+        config.fps
     );
     Ok((p50, p95, p99))
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn local_e2e_latency_gate() -> Result<()> {
+async fn encode_transport_latency_gate() -> Result<()> {
+    let config = ProbeConfig::load()?;
     // 1) 本地回环（0ms 网络）：P50 ≤ 12ms，P95 ≤ 25ms
-    let (lan_p50, lan_p95, _lan_p99) = run_300_frames_benchmark("LAN 0ms 回环", 0, 15_000).await?;
+    let (lan_p50, lan_p95, _lan_p99) =
+        run_300_frames_benchmark("LAN 0ms 回环", config, 0, config.lan_kbps).await?;
     assert!(
         lan_p50 <= 12.0,
         "本地回环 P50={lan_p50:.2}ms 超出红线 12ms！"
@@ -309,14 +366,14 @@ async fn local_e2e_latency_gate() -> Result<()> {
 
     // 2) 30ms RTT 仿真网络（15ms 单向）：P95 ≤ 65ms
     let (_wan_p50, wan_p95, _wan_p99) =
-        run_300_frames_benchmark("WAN 30ms 仿真网", 15, 8_000).await?;
+        run_300_frames_benchmark("WAN 30ms 仿真网", config, 15, 8_000).await?;
     assert!(
         wan_p95 <= 65.0,
         "30ms 仿真网 P95={wan_p95:.2}ms 超出红线 65ms！"
     );
 
     println!(
-        "=== [Phase 4 PASS] 300 帧端到端延迟全部达标！LAN P50={lan_p50:.2}ms/P95={lan_p95:.2}ms, WAN(30ms) P95={wan_p95:.2}ms ==="
+        "=== [PARTIAL PIPELINE PASS] texture-submit→encode→QUIC→memory-pack only: LAN P50={lan_p50:.2}ms/P95={lan_p95:.2}ms, WAN(30ms) P95={wan_p95:.2}ms; full capture-to-display remains unverified ==="
     );
     Ok(())
 }

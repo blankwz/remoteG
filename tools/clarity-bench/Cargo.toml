@@ -10,6 +10,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
+rd-capture-win = { path = "../../crates/rd-capture-win" }
+rd-window-win = { path = "../../crates/rd-window-win" }
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

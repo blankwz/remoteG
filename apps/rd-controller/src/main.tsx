@@ -1,9 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { applyUiScale, loadUiScale } from "./ui/uiScale";
+import { initializeAdvancedMode } from "./ui/advancedMode";
+import { installSystemInsets } from "./mobile/systemInsets";
 
 // 全局 UI 缩放（P1-4）：首屏渲染前应用已保存档位，避免闪一帧默认字号
 applyUiScale(loadUiScale());
+installSystemInsets();
 
 interface BoundaryState {
   err: string | null;
@@ -32,8 +35,8 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, B
 
 const rootEl = document.getElementById("root") as HTMLElement;
 
-void import("./App")
-  .then(({ default: App }) => {
+void Promise.all([import("./App"), initializeAdvancedMode()])
+  .then(([{ default: App }]) => {
     ReactDOM.createRoot(rootEl).render(
       <React.StrictMode>
         <RootErrorBoundary>

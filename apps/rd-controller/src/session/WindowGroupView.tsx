@@ -99,6 +99,7 @@ import {
   type SessionStore,
 } from "./SessionStore";
 import styles from "./Session.module.css";
+import { recordFrameDiagnostics } from "../video/frameDiagnostics";
 
 /** Fit 视口上报去抖（任务卡步骤 6；Agent 侧另有 150ms trailing 去抖）。 */
 const VIEWPORT_DEBOUNCE_MS = 150;
@@ -560,6 +561,7 @@ export function WindowGroupView({
 
   const onSurfaceStats = useCallback(
     (winId: string, stats: DecodeStats) => {
+      recordFrameDiagnostics(deviceIdRef.current, winId, stats);
       if (winId === windowId) {
         setRootStats(stats);
       }

@@ -1,0 +1,7 @@
+{
+  "target": "aarch64",
+  "debugApk": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\apps\\rd-controller\\src-tauri\\gen\\android\\app\\build\\outputs\\apk\\arm64\\debug\\app-arm64-debug.apk",
+  "sha256": "D83C511C5BDF714299676E2ECFD28F97A22AFED0FDE47440EB20CFCBE5A1331E",
+  "packaging": "native-compiled-library-copy",
+  "nativeLog": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\local-qa\\android-aarch64-d8dfdf5214084cf5b540b0324c1ca2a7.log"
+}

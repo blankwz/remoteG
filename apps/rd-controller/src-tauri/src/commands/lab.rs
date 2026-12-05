@@ -613,7 +613,7 @@ pub fn generate_ruler_frame(tick: u32, pts_us: u64) -> RawFrame {
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[tauri::command]
 pub async fn lab_start_sandbox(_on_frame: Channel<InvokeResponseBody>) -> Result<(), String> {
-    Ok(())
+    Err("此移动端尚未实现本机编码沙盒；可连接被控电脑查看真实会话，或在桌面端运行本机压测".into())
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -927,7 +927,7 @@ pub async fn lab_benchmark_all_routes(
     });
     let best = ranked.first().ok_or_else(|| "没有可测方案".to_string())?;
     let verdict = format!(
-        "当前网络环境下最优解为「{}」（{} 路由）：有效 {:.1} fps，文字保真 {:.1}%，P99 {:.1} ms，综合分 {:.1}",
+        "本机配置对比中「{}」（{} 策略）综合分最高：估算 {:.1} fps，模型文字保真 {:.1}%，含注入模型的P99 {:.1} ms，综合分 {:.1}；不是实际跨网选路结论",
         best.metrics.label,
         best.route_mode.to_uppercase(),
         best.metrics.avg_fps,
@@ -1002,21 +1002,10 @@ pub async fn lab_run_ab_bench(
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
 async fn run_single_ab_pass(
-    prof: &LabProfile,
+    _prof: &LabProfile,
     _netem: NetemConfig,
 ) -> Result<LabAbMetricsDto, String> {
-    Ok(LabAbMetricsDto {
-        label: prof.name.clone(),
-        encoder_name: "mobile-remote".into(),
-        avg_fps: prof.codec.max_fps as f32,
-        p99_frame_ms: 16.0,
-        video_kbps: prof.codec.bitrate_kbps,
-        tile_kbps: 0,
-        fec_recovered: 0,
-        frames_dropped: 0,
-        psnr_db: 44.0,
-        text_fidelity_pct: 99.0,
-    })
+    Err("此移动端尚未实现本机 A/B 编码压测，未产生实测结果；请在桌面端运行，远端会话调优仍可使用".into())
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1120,8 +1109,7 @@ async fn run_single_ab_pass(
     }
 
     frame_latencies_ms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let p99_idx = ((frame_latencies_ms.len() * 95) / 100).min(frame_latencies_ms.len() - 1);
-    let p99_ms = frame_latencies_ms.get(p99_idx).copied().unwrap_or(16.0);
+    let p99_ms = nearest_rank_p99(&frame_latencies_ms);
 
     let snap = fec.stats_snapshot();
     let (psnr_db, text_fidelity_pct) = estimate_real_pipeline_quality(
@@ -1152,6 +1140,12 @@ async fn run_single_ab_pass(
 // ---------------------------------------------------------------------------
 // Profile 持久化存储（lab_profiles.json，原子写）
 // ---------------------------------------------------------------------------
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn nearest_rank_p99(sorted: &[f32]) -> f32 {
+    let index = (sorted.len() * 99).div_ceil(100).saturating_sub(1);
+    sorted.get(index).copied().unwrap_or(0.0)
+}
 
 fn default_profiles() -> Vec<LabProfile> {
     vec![
@@ -4669,6 +4663,15 @@ pub async fn lab_stun_auto_refresh() -> StunAutoStatusDto {
 #[cfg(test)]
 mod stun_and_pool_tests {
     use super::*;
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn benchmark_p99_uses_upper_tail_not_p95_or_placeholder() {
+        let samples: Vec<f32> = (1..=100).map(|n| n as f32).collect();
+        assert_eq!(nearest_rank_p99(&samples), 99.0);
+        assert_eq!(nearest_rank_p99(&[4.0]), 4.0);
+        assert_eq!(nearest_rank_p99(&[]), 0.0);
+    }
 
     #[test]
     fn parse_rfc5389_xor_mapped_ipv4() {

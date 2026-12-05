@@ -1,0 +1,93 @@
+{
+  "scope": "installed native ARM64 APK embedded UI",
+  "checks": {
+    "portrait": {
+      "width": 412,
+      "height": 915,
+      "dpr": 2.625,
+      "mainWidth": 402,
+      "scrollWidth": 402,
+      "addressHeight": 44,
+      "addressWidth": 340.76190185546875,
+      "hostPanel": false,
+      "labInNav": false,
+      "nav": "设备\n空间站\n更多\n设置",
+      "screenshot": "portrait.png",
+      "anrDialog": false,
+      "dumpExitCode": 137
+    },
+    "persistence": {
+      "advancedMode": false,
+      "modeBefore": "1",
+      "modeAfter": "0",
+      "sameIdentity": true,
+      "identityBefore": "f7d735c32c208f1c01495eff7f1b12ed5b142accb4cf327e553c5815e83d18b1",
+      "identityAfter": "f7d735c32c208f1c01495eff7f1b12ed5b142accb4cf327e553c5815e83d18b1",
+      "restart": "immediate am force-stop after the toggle; no storage flush delay"
+    },
+    "settingsModeSynchronized": true,
+    "tools": {
+      "menu": {
+        "top": 801.0952758789062,
+        "bottom": 852.0476570129395,
+        "screenHeight": 915
+      },
+      "left": 20,
+      "right": 392.19049072265625,
+      "top": 144.46429443359375,
+      "bottom": 770.5833740234375,
+      "screenWidth": 412,
+      "screenHeight": 915,
+      "links": [
+        "#/files",
+        "#/tools/terminal",
+        "#/tunnels",
+        "#/tools/launcher",
+        "#/tools/wake"
+      ],
+      "screenshot": "tools.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    },
+    "fileToolEntry": {
+      "width": 412,
+      "height": 915,
+      "dpr": 2.625,
+      "mainWidth": 412,
+      "scrollWidth": 412,
+      "addressHeight": null,
+      "addressWidth": null,
+      "hostPanel": false,
+      "labInNav": false,
+      "nav": "设备\n空间站\n更多\n设置",
+      "screenshot": "files.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    },
+    "landscape": {
+      "width": 915,
+      "height": 412,
+      "dpr": 2.625,
+      "mainWidth": 853,
+      "scrollWidth": 853,
+      "addressHeight": 40,
+      "addressWidth": 494.08929443359375,
+      "hostPanel": false,
+      "labInNav": false,
+      "nav": "设备\n空间站\n更多\n设置",
+      "screenshot": "landscape.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    }
+  },
+  "excluded": [
+    "physical phone",
+    "Android17 permission dialog",
+    "first remote desktop <30s",
+    "4K/144Hz",
+    "long stability acceptance"
+  ],
+  "nativeBridge": true,
+  "coldAppUiReadyMs": 9120,
+  "passed": false
+}

@@ -34,6 +34,7 @@ clarity-bench testwin [--mode static|scroll|clock] [--size 1280x800]
 | 左下 | 彩色字配彩色背景：红/蓝、蓝/绿、绿/红 | 彩色文字与色彩还原 |
 | 右侧 | 1 px 细线（间距 1/2/3）与 1 px 网格 | 细线/高频细节 |
 | 右上 | clock 模式：`HH:MM:SS.mmm frame=N`（等宽字体右对齐） | 延迟测量 |
+| 左下时间码 | clock 模式额外 96 位黑白格（Unix毫秒/帧计数/CRC） | 原生链路光学解码校验，见 `scripts/native-latency-probe.mjs` |
 | 底部 | `clicks=<n> last=<x>,<y>`（同时写入窗口标题） | T-025 输入测试 |
 | 右键 | 3 项上下文菜单（TrackPopupMenu） | T-025 窗口组用例 |
 
@@ -62,20 +63,26 @@ clarity-bench compare <source.png> <received.png> [--json] [--text-region x,y,w,
 - 完美：`exact_ratio = 1.0`、`text_exact_ratio = 1.0`、`psnr = null`、`max_err = 0`；
 - 可接受（有损链路）：以 `text_exact_ratio` 与 `psnr` 为主要指标，按 Epic 成功指标评估。
 
-### 3. capture — 源窗口抓图（当前为桩）
+### 3. capture — WGC 源窗口抓图（Windows）
 
 ```bash
 clarity-bench capture <窗口标题> <out.png>
 ```
 
-依赖 `rd-capture-win`（任务 T-002）。当前打印"未实现"并返回非零码；T-002 完成后在 `src/main.rs::run_capture` 一处接入，CLI 形态不变。
+已接入 `rd-capture-win`，可用唯一精确窗口标题或 `hwnd:十进制句柄`：
+
+```bash
+clarity-bench capture hwnd:123456 source.png
+```
+
+10 秒内等待完整 CPU 像素，不启动编码；重名标题要求改用 HWND。输出原始客户区 PNG 与 `RD_CAPTURE_SAMPLE` 像素信息，可用于核对编码/解码色彩范围。其他平台明确报告不支持 WGC。
 
 ## 清晰度测量步骤（完整）
 
 1. **被控端打开测试窗口**：`clarity-bench testwin --mode static --size 1280x800`，窗口置前且不被遮挡。
 2. **截取源图 source.png**：
-   - T-002 完成后：`clarity-bench capture "clarity-bench" source.png`（自动抓客户区，推荐）；
-   - 之前可用任意截图工具截取测试窗口**客户区**（不含标题栏/边框），或对全屏截图——compare 会按四角品红标记自动定位客户区。
+   - `clarity-bench capture "clarity-bench clicks=0 last=-,-" source.png`（使用当前完整标题；也可用 `hwnd:` 精确指定）；
+   - 也可截取测试窗口**客户区**（不含标题栏/边框），compare 会按四角品红标记定位客户区。
 3. **控制端导出画面**：控制端连接该窗口后按 `Ctrl+Shift+S` 导出当前画面为 received.png（静止 ≥300 ms 后导出，符合测试策略"静止 300 ms 后截取"）。
 4. **比对**：
    ```bash

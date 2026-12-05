@@ -15,8 +15,10 @@ pub mod cursor_watch;
 pub mod discover;
 pub mod easytier;
 pub mod file_handler;
+pub mod frame_trace;
 pub mod host_activity;
 pub mod input_handler;
+pub mod launcher_handler;
 pub mod netinfo;
 pub mod power;
 pub mod privacy;
@@ -149,6 +151,8 @@ pub fn start(
         license,
         pairing: Mutex::new(rd_security::AgentPairing::new()),
         terms: rd_term::TermManager::new(TERM_IDLE_TIMEOUT),
+        launcher: Arc::new(rd_launcher::Launcher::new(config_dir.join("launcher"))),
+        launcher_jobs: Arc::new(tokio::sync::Semaphore::new(8)),
         injector: Mutex::new(input_handler::Injector::new()),
         paused: AtomicBool::new(false),
         peers: Mutex::new(HashMap::new()),
