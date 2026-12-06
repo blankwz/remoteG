@@ -1,0 +1,384 @@
+{
+  "accessUnits": 60,
+  "avcodecConfiguration": "--prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libshaderc --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --enable-libzimg --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261205",
+  "avcodecLicense": "LGPL version 3 or later",
+  "avcodecVersion": 4070504,
+  "bytes": 2226325,
+  "codec": "HEVC_444",
+  "creationMs": 106.6993,
+  "encodeP50Ms": 15.163400000000001,
+  "encodeP95Ms": 16.261000000000003,
+  "encoder": "hevc_nvenc",
+  "framesSubmitted": 60,
+  "gpuInput": true,
+  "hardware": true,
+  "height": 2160,
+  "input": "gpu",
+  "loopWallSeconds": 1.1777628,
+  "packets": [
+    {
+      "bytes": 71790,
+      "inputIndex": 0,
+      "keyframe": true,
+      "ptsUs": 0
+    },
+    {
+      "bytes": 114624,
+      "inputIndex": 1,
+      "keyframe": false,
+      "ptsUs": 6944
+    },
+    {
+      "bytes": 46270,
+      "inputIndex": 2,
+      "keyframe": false,
+      "ptsUs": 13888
+    },
+    {
+      "bytes": 65551,
+      "inputIndex": 3,
+      "keyframe": false,
+      "ptsUs": 20833
+    },
+    {
+      "bytes": 47114,
+      "inputIndex": 4,
+      "keyframe": false,
+      "ptsUs": 27777
+    },
+    {
+      "bytes": 96289,
+      "inputIndex": 5,
+      "keyframe": false,
+      "ptsUs": 34722
+    },
+    {
+      "bytes": 59917,
+      "inputIndex": 6,
+      "keyframe": false,
+      "ptsUs": 41666
+    },
+    {
+      "bytes": 59097,
+      "inputIndex": 7,
+      "keyframe": false,
+      "ptsUs": 48611
+    },
+    {
+      "bytes": 58997,
+      "inputIndex": 8,
+      "keyframe": false,
+      "ptsUs": 55555
+    },
+    {
+      "bytes": 58954,
+      "inputIndex": 9,
+      "keyframe": false,
+      "ptsUs": 62500
+    },
+    {
+      "bytes": 59003,
+      "inputIndex": 10,
+      "keyframe": false,
+      "ptsUs": 69444
+    },
+    {
+      "bytes": 58954,
+      "inputIndex": 11,
+      "keyframe": false,
+      "ptsUs": 76388
+    },
+    {
+      "bytes": 59003,
+      "inputIndex": 12,
+      "keyframe": false,
+      "ptsUs": 83333
+    },
+    {
+      "bytes": 58954,
+      "inputIndex": 13,
+      "keyframe": false,
+      "ptsUs": 90277
+    },
+    {
+      "bytes": 59003,
+      "inputIndex": 14,
+      "keyframe": false,
+      "ptsUs": 97222
+    },
+    {
+      "bytes": 58954,
+      "inputIndex": 15,
+      "keyframe": false,
+      "ptsUs": 104166
+    },
+    {
+      "bytes": 59008,
+      "inputIndex": 16,
+      "keyframe": false,
+      "ptsUs": 111111
+    },
+    {
+      "bytes": 58994,
+      "inputIndex": 17,
+      "keyframe": false,
+      "ptsUs": 118055
+    },
+    {
+      "bytes": 58987,
+      "inputIndex": 18,
+      "keyframe": false,
+      "ptsUs": 125000
+    },
+    {
+      "bytes": 58945,
+      "inputIndex": 19,
+      "keyframe": false,
+      "ptsUs": 131944
+    },
+    {
+      "bytes": 58991,
+      "inputIndex": 20,
+      "keyframe": false,
+      "ptsUs": 138888
+    },
+    {
+      "bytes": 58945,
+      "inputIndex": 21,
+      "keyframe": false,
+      "ptsUs": 145833
+    },
+    {
+      "bytes": 59029,
+      "inputIndex": 22,
+      "keyframe": false,
+      "ptsUs": 152777
+    },
+    {
+      "bytes": 58946,
+      "inputIndex": 23,
+      "keyframe": false,
+      "ptsUs": 159722
+    },
+    {
+      "bytes": 58992,
+      "inputIndex": 24,
+      "keyframe": false,
+      "ptsUs": 166666
+    },
+    {
+      "bytes": 58946,
+      "inputIndex": 25,
+      "keyframe": false,
+      "ptsUs": 173611
+    },
+    {
+      "bytes": 58992,
+      "inputIndex": 26,
+      "keyframe": false,
+      "ptsUs": 180555
+    },
+    {
+      "bytes": 58946,
+      "inputIndex": 27,
+      "keyframe": false,
+      "ptsUs": 187500
+    },
+    {
+      "bytes": 58992,
+      "inputIndex": 28,
+      "keyframe": false,
+      "ptsUs": 194444
+    },
+    {
+      "bytes": 58946,
+      "inputIndex": 29,
+      "keyframe": false,
+      "ptsUs": 201388
+    },
+    {
+      "bytes": 302079,
+      "inputIndex": 30,
+      "keyframe": true,
+      "ptsUs": 208333
+    },
+    {
+      "bytes": 2830,
+      "inputIndex": 31,
+      "keyframe": false,
+      "ptsUs": 215277
+    },
+    {
+      "bytes": 2358,
+      "inputIndex": 32,
+      "keyframe": false,
+      "ptsUs": 222222
+    },
+    {
+      "bytes": 2264,
+      "inputIndex": 33,
+      "keyframe": false,
+      "ptsUs": 229166
+    },
+    {
+      "bytes": 2274,
+      "inputIndex": 34,
+      "keyframe": false,
+      "ptsUs": 236111
+    },
+    {
+      "bytes": 2231,
+      "inputIndex": 35,
+      "keyframe": false,
+      "ptsUs": 243055
+    },
+    {
+      "bytes": 2277,
+      "inputIndex": 36,
+      "keyframe": false,
+      "ptsUs": 250000
+    },
+    {
+      "bytes": 2231,
+      "inputIndex": 37,
+      "keyframe": false,
+      "ptsUs": 256944
+    },
+    {
+      "bytes": 2277,
+      "inputIndex": 38,
+      "keyframe": false,
+      "ptsUs": 263888
+    },
+    {
+      "bytes": 2231,
+      "inputIndex": 39,
+      "keyframe": false,
+      "ptsUs": 270833
+    },
+    {
+      "bytes": 2277,
+      "inputIndex": 40,
+      "keyframe": false,
+      "ptsUs": 277777
+    },
+    {
+      "bytes": 2231,
+      "inputIndex": 41,
+      "keyframe": false,
+      "ptsUs": 284722
+    },
+    {
+      "bytes": 2277,
+      "inputIndex": 42,
+      "keyframe": false,
+      "ptsUs": 291666
+    },
+    {
+      "bytes": 2231,
+      "inputIndex": 43,
+      "keyframe": false,
+      "ptsUs": 298611
+    },
+    {
+      "bytes": 2309,
+      "inputIndex": 44,
+      "keyframe": false,
+      "ptsUs": 305555
+    },
+    {
+      "bytes": 2246,
+      "inputIndex": 45,
+      "keyframe": false,
+      "ptsUs": 312500
+    },
+    {
+      "bytes": 2276,
+      "inputIndex": 46,
+      "keyframe": false,
+      "ptsUs": 319444
+    },
+    {
+      "bytes": 2229,
+      "inputIndex": 47,
+      "keyframe": false,
+      "ptsUs": 326388
+    },
+    {
+      "bytes": 2276,
+      "inputIndex": 48,
+      "keyframe": false,
+      "ptsUs": 333333
+    },
+    {
+      "bytes": 2229,
+      "inputIndex": 49,
+      "keyframe": false,
+      "ptsUs": 340277
+    },
+    {
+      "bytes": 2276,
+      "inputIndex": 50,
+      "keyframe": false,
+      "ptsUs": 347222
+    },
+    {
+      "bytes": 2229,
+      "inputIndex": 51,
+      "keyframe": false,
+      "ptsUs": 354166
+    },
+    {
+      "bytes": 2276,
+      "inputIndex": 52,
+      "keyframe": false,
+      "ptsUs": 361111
+    },
+    {
+      "bytes": 2229,
+      "inputIndex": 53,
+      "keyframe": false,
+      "ptsUs": 368055
+    },
+    {
+      "bytes": 2276,
+      "inputIndex": 54,
+      "keyframe": false,
+      "ptsUs": 375000
+    },
+    {
+      "bytes": 2229,
+      "inputIndex": 55,
+      "keyframe": false,
+      "ptsUs": 381944
+    },
+    {
+      "bytes": 2276,
+      "inputIndex": 56,
+      "keyframe": false,
+      "ptsUs": 388888
+    },
+    {
+      "bytes": 2233,
+      "inputIndex": 57,
+      "keyframe": false,
+      "ptsUs": 395833
+    },
+    {
+      "bytes": 2284,
+      "inputIndex": 58,
+      "keyframe": false,
+      "ptsUs": 402777
+    },
+    {
+      "bytes": 2251,
+      "inputIndex": 59,
+      "keyframe": false,
+      "ptsUs": 409722
+    }
+  ],
+  "requestedFps": 144,
+  "requestedKbps": 200000,
+  "scope": "hardware encoder component only; synthetic CPU source and GPU upload when selected; no capture/network/controller/scan-out proof",
+  "width": 3840
+}

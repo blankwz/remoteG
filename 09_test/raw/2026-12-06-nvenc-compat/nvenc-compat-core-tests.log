@@ -1,0 +1,41 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling ffmpeg-sys-next v9.0.1
+   Compiling ffmpeg-next v9.0.0
+   Compiling rd-encode v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-encode)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 25s
+     Running unittests src\lib.rs (target/local-qa/ffmpeg-compat-build\debug\build\rd-encode/66b2dc431875170f\out\rd_encode-66b2dc431875170f.exe)
+
+running 28 tests
+test d3d11_zero_copy::range_probe::gpu_nv12_black_white_range ... ignored, requires a real D3D11 video processor; explicit color-range acceptance probe
+test dirty::tests::grid_dims_round_up ... ok
+test dirty::tests::rect_intersect_clamps ... ok
+test dirty::tests::edge_blocks_cover_remainder ... ok
+test frame::tests::bgra_to_i420_matches_bt709_full_reference ... ok
+test dirty::tests::first_update_reports_all_blocks_then_stabilizes ... ok
+test frame::tests::bgra_to_nv12_fills_both_planes ... ok
+test dirty::tests::resize_rebuilds_grid_all_dirty ... ok
+test frame::tests::bgra_to_yuv444_gradient_matches_bt709_full_reference ... ok
+test frame::tests::bgra_to_yuv444_pure_red_matches_bt709_full ... ok
+test frame::tests::even_geometry_pads_right_bottom ... ok
+test rate::tests::rtt_超基线1_5倍_降码率07 ... ok
+test rate::tests::rtt_超基线2倍_严重降半 ... ok
+test rate::tests::上下限钳制 ... ok
+test rate::tests::丢包阈值化_2以内不降 ... ok
+test rate::tests::低码率降帧_长干净期后恢复 ... ok
+test rate::tests::启动即达起始码率_不先跌再爬 ... ok
+test rate::tests::弱网降帧后_即使warmup耗尽也能恢复144fps ... ok
+test rate::tests::恢复_爬坡回起始码率后转稳态 ... ok
+test rate::tests::拥塞恢复_warmup快速爬回起始码率 ... ok
+test rate::tests::积压连续2tick才降_防hover误伤 ... ok
+test rate::tests::首反馈建立基线_不动码率 ... ok
+test rate::tests::高码率连续坏_只降码率不动帧率 ... ok
+test tiles::tests::extract_bgra_handles_stride ... ok
+test tiles::tests::decode_tile_roundtrips_both_fmts ... ok
+test tiles::tests::gpu_activity_invalidates_refined_blocks_and_resets_still_timer ... ok
+test tiles::tests::runs_merge_up_to_four_blocks_per_row ... ok
+test tiles::tests::tick_splits_oversized_merged_run_instead_of_starving ... ok
+
+test result: ok. 27 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

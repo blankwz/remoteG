@@ -4,7 +4,8 @@
  * CDP attaches only to the child WebView2's dedicated temporary profile.
  */
 import { spawn } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -12,19 +13,25 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { summarizeSourcePaint } from './lib/source-paint-trace.mjs';
-import { parseSourceOptions, sourceExtentValid, parseOpticalReadback, parseInlineLimit, sourceReadyMatchesConfiguration } from './lib/latency-source-options.mjs';
+import { parseSourceOptions, sourceExtentValid, parseOpticalReadback, parseInlineLimit, sourceReadyMatchesConfiguration, parseAgentBinary, parseProbeCodec } from './lib/latency-source-options.mjs';
 import { controllerReadyForMeasurement } from './lib/latency-controller-state.mjs';
 
 if (process.platform !== 'win32') throw new Error('This WGC/WebView2 probe requires Windows.');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outputBase = join(root, 'target', 'local-qa'); await mkdir(outputBase, { recursive: true });
 const output = await mkdtemp(join(outputBase, 'native-latency-'));
+const agentBinary=parseAgentBinary(process.argv.slice(2),root);
+const agentHash=createHash('sha256');
+for await(const chunk of createReadStream(agentBinary)) agentHash.update(chunk);
+await writeFile(join(output,'agent-binary.json'),JSON.stringify({path:agentBinary,sha256:agentHash.digest('hex'),
+  scope:'exact agent executable selected for this run; controller and source use existing target/debug binaries'},null,2));
 const requested = Number(process.argv[2] ?? 300);
 const sourceOptions = parseSourceOptions(process.argv.slice(2));
 const opticalReadback = parseOpticalReadback(process.argv.slice(2));
 const ipcInlineLimit = parseInlineLimit(process.argv.slice(2));
 const traceSource = process.argv.includes('--trace-source');
 const traceChannel = process.argv.includes('--trace-channel');
+const requestedCodec=parseProbeCodec(process.argv.slice(2));
 const sourcePaintRecords = []; let sourcePaintParseErrors = 0; let sourcePaintDropped = 0;
 let sourceConfiguration; let sourceConfigurationCount = 0;
 let sourceReadiness; let sourceReadinessCount = 0;
@@ -34,7 +41,7 @@ const require = createRequire(join(root, 'apps/rd-controller/package.json'));
 const puppeteer = require('puppeteer-core');
 const children = []; const logStreams = [];
 function child(name, exe, args, env = {}) {
-  const proc = spawn(join(root, 'target/debug', exe), args, { cwd: root, env: { ...process.env, RD_TEST_SILENT_NOTIFY: '1', RD_VDISPLAY: '0', ...env }, windowsHide: name !== 'source', stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(name==='agent'?agentBinary:join(root, 'target/debug', exe), args, { cwd: root, env: { ...process.env, RD_TEST_SILENT_NOTIFY: '1', RD_VDISPLAY: '0', ...env }, windowsHide: name !== 'source', stdio: ['ignore', 'pipe', 'pipe'] });
   proc.on('error', error => console.error(`${name}: ${error.message}`));
   const log = createWriteStream(join(output, `${name}.log`)); logStreams.push(log);
   proc.stdout.pipe(log, { end: false }); proc.stderr.pipe(log, { end: false });
@@ -137,7 +144,7 @@ try {
   };
   const osControllerBefore = await readOsControllerState('controller-state-before');
   console.log(JSON.stringify({ output, agentPid: agent.pid, controllerPid: controller.pid, sourcePid: testwin.pid, samplesRequested: requested }));
-  finalResult = await page.evaluate(async ({ address, sourcePid, requested, sourceFps, focusPreparation, expectedWidth, expectedHeight, opticalReadback, traceChannel }) => {
+  finalResult = await page.evaluate(async ({ address, sourcePid, requested, sourceFps, focusPreparation, expectedWidth, expectedHeight, opticalReadback, traceChannel, requestedCodec }) => {
     const devices = await import('/src/api/devices.ts');
     const windows = await import('/src/api/windows.ts');
     const session = await import('/src/api/session.ts');
@@ -156,7 +163,12 @@ try {
     });
     const start = performance.now();
     await devices.initializeDecodeCaps(); // Wait for the app's single startup probe before overriding QA caps.
-    await devices.setDecodeCaps({ h264Baseline420: true, h264High444: false, hevc: false, av1: false });
+    if(requestedCodec!=='h264') {
+      const detected=await devices.probeDecodeCaps();
+      if(!detected[requestedCodec]) throw new Error(`Requested ${requestedCodec} decoder is not supported: ${JSON.stringify(detected)}`);
+    }
+    await devices.setDecodeCaps({ h264Baseline420: true, h264High444: false,
+      hevc:requestedCodec==='hevc',av1:requestedCodec==='av1' });
     const device = await devices.pairDevice(address, '123456', 'isolated optical probe');
     await devices.connectDevice(device.id);
     let source; let observed = [];
@@ -225,7 +237,8 @@ try {
         if (samples.length >= requested) resolveDone();
       } catch (error) { rejectDone(error); }
     });
-    decoder = makeDecoder(codecStringFor('H264_420'));
+    const expectedCodec={h264:'H264_420',hevc:'HEVC_444',av1:'AV1'}[requestedCodec];
+    decoder = makeDecoder(codecStringFor(expectedCodec));
     const surfaces = new Map([[source.id, { decoder, tile: null }]]);
     let ack;
     try {
@@ -235,7 +248,7 @@ try {
       ack = channelTrace ? await call('open_window', { deviceId: device.id, windowId: source.id, fit: 'NATIVE', maxFps: 144,
         viewOnly: true, onFrame: channelTrace.createChannel(onFrame) })
         : await session.openWindow(device.id, source.id, 'NATIVE', 144, true, onFrame);
-      if (ack.codec !== 'H264_420') throw new Error(`Expected forced H264_420, negotiated ${ack.codec}`);
+      if (ack.codec !== expectedCodec) throw new Error(`Expected ${expectedCodec}, negotiated ${ack.codec}`);
       await done;
       const trace = await call('frame_trace', { deviceId: device.id, windowId: source.id, action: 'stop', maxSamples: null });
       const bySeq = new Map(trace.samples.map(sample => [sample.seq, sample]));
@@ -288,7 +301,7 @@ try {
         scope: opticalEnabled ? 'same-host-source-GDI-marker-to-controller-Canvas-submit' : 'native-IPC-to-controller-Canvas-submit-NO-optical-source-latency', stages: ['GDI source paint', 'WGC', 'encoder', 'QUIC', 'Tauri raw Channel', 'WebCodecs', 'Canvas drawImage'],
         sampling: opticalEnabled ? 'first appearance of each unique optical code, observed on every successful draw; independent of throttled FrameAck' : 'every successful Canvas-submit; no source timecode or unique-source-content claim',
         excluded: ['monitor scan-out', 'cross-host clock synchronization', '4K/144Hz acceptance'],
-        nativeBridge: true, requestedFps: 144, width: canvas.width, height: canvas.height, codec: ack.codec,
+        nativeBridge: true, requestedCodec, decoderCodecString:codecStringFor(expectedCodec), requestedFps: 144, width: canvas.width, height: canvas.height, codec: ack.codec,
         uniqueOpticalSamples: opticalEnabled ? samples.length : 0, renderedSamples: samples.length, rejectedCodes: rejected, duplicateCodes: duplicate, warmupSamples: Math.min(warmup, 10),
         observedUniqueCodeHz: opticalEnabled ? (samples.length - 1) * 1000 / (samples.at(-1).sourceUnixMs - samples[0].sourceUnixMs) : null,
         sourceTimerTargetHz: sourceFps, elapsedMs: performance.now() - start, clockBeforeMs: clockBefore, clockAfterMs: clockAfter,
@@ -306,7 +319,7 @@ try {
       };
     } finally { channelTrace?.stop(); clearTimeout(timer); decoder.close(); }
   }, { address, sourcePid: testwin.pid, requested, sourceFps: sourceConfiguration.targetFps,
-    expectedWidth: sourceConfiguration.width, expectedHeight: sourceConfiguration.height, focusPreparation, opticalReadback, traceChannel });
+    expectedWidth: sourceConfiguration.width, expectedHeight: sourceConfiguration.height, focusPreparation, opticalReadback, traceChannel, requestedCodec });
   finalResult.sourceConfiguration = sourceConfiguration;
   finalResult.sourceReadiness = sourceReadiness;
   finalResult.frameIpcConfiguration = frameIpcConfiguration;

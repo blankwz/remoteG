@@ -5516,6 +5516,7 @@ dependencies = [
  "openh264-sys2",
  "qoi",
  "rd-proto",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
  "windows",

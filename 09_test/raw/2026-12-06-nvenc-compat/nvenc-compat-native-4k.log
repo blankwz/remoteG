@@ -1,0 +1,428 @@
+{"output":"G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\local-qa\\native-latency-tK2edy","agentPid":18556,"controllerPid":19736,"sourcePid":12128,"samplesRequested":300}
+{
+  "sourceWindowId": "4001650",
+  "channelTrace": null,
+  "opticalObserver": {
+    "mode": "roi",
+    "scope": "CPU time for optional ROI copy plus optical getImageData and CRC; after the measured Canvas-submit endpoint",
+    "affectsFollowingFrames": true,
+    "renderContextAttributes": {
+      "alpha": false,
+      "colorSpace": "srgb",
+      "colorType": "unorm8",
+      "desynchronized": true,
+      "toneMapping": {
+        "mode": "standard"
+      },
+      "willReadFrequently": false
+    },
+    "readbackContextAttributes": {
+      "alpha": false,
+      "colorSpace": "srgb",
+      "colorType": "unorm8",
+      "desynchronized": false,
+      "toneMapping": {
+        "mode": "standard"
+      },
+      "willReadFrequently": true
+    },
+    "samples": 311,
+    "dropped": 0,
+    "elapsedMs": {
+      "p50": 11,
+      "p95": 14.300000000279397,
+      "p99": 16.600000000093132,
+      "max": 214.5
+    },
+    "records": "[311 records in result.json]"
+  },
+  "decodedExtent": [
+    {
+      "x": 8,
+      "y": 8,
+      "rgb": [
+        255,
+        0,
+        255
+      ]
+    },
+    {
+      "x": 3832,
+      "y": 8,
+      "rgb": [
+        255,
+        0,
+        255
+      ]
+    },
+    {
+      "x": 8,
+      "y": 2152,
+      "rgb": [
+        255,
+        0,
+        255
+      ]
+    },
+    {
+      "x": 3832,
+      "y": 2152,
+      "rgb": [
+        255,
+        0,
+        255
+      ]
+    }
+  ],
+  "controllerEnvironment": {
+    "beforeFocusRequest": {
+      "nativeVisible": true,
+      "nativeMinimized": false,
+      "nativeFocused": false,
+      "documentVisibility": "visible",
+      "documentHasFocus": true
+    },
+    "before": {
+      "nativeVisible": true,
+      "nativeMinimized": false,
+      "nativeFocused": false,
+      "documentVisibility": "visible",
+      "documentHasFocus": false,
+      "screenWidth": 1920,
+      "screenHeight": 1080,
+      "dpr": 1
+    },
+    "after": {
+      "nativeVisible": true,
+      "nativeMinimized": false,
+      "nativeFocused": false,
+      "documentVisibility": "visible",
+      "documentHasFocus": false,
+      "screenWidth": 1920,
+      "screenHeight": 1080,
+      "dpr": 1
+    },
+    "focusRequestError": null,
+    "osBefore": {
+      "expectedProcessId": 19736,
+      "visibleWindowCount": 2,
+      "nonMinimizedVisibleWindowCount": 2,
+      "foregroundBelongsToController": true
+    },
+    "osAfter": {
+      "expectedProcessId": 19736,
+      "visibleWindowCount": 2,
+      "nonMinimizedVisibleWindowCount": 2,
+      "foregroundBelongsToController": false
+    },
+    "ownedForegroundChecksAfterInvalid": {
+      "source": {
+        "expectedProcessId": 12128,
+        "visibleWindowCount": 1,
+        "nonMinimizedVisibleWindowCount": 1,
+        "foregroundBelongsToController": false
+      },
+      "agent": {
+        "expectedProcessId": 18556,
+        "visibleWindowCount": 0,
+        "nonMinimizedVisibleWindowCount": 0,
+        "foregroundBelongsToController": false
+      }
+    }
+  },
+  "decodedWhitePatch": [
+    255,
+    255,
+    255
+  ],
+  "scope": "same-host-source-GDI-marker-to-controller-Canvas-submit",
+  "stages": [
+    "GDI source paint",
+    "WGC",
+    "encoder",
+    "QUIC",
+    "Tauri raw Channel",
+    "WebCodecs",
+    "Canvas drawImage"
+  ],
+  "sampling": "first appearance of each unique optical code, observed on every successful draw; independent of throttled FrameAck",
+  "excluded": [
+    "monitor scan-out",
+    "cross-host clock synchronization",
+    "4K/144Hz acceptance"
+  ],
+  "nativeBridge": true,
+  "requestedFps": 144,
+  "width": 3840,
+  "height": 2160,
+  "codec": "H264_420",
+  "uniqueOpticalSamples": 300,
+  "renderedSamples": 300,
+  "rejectedCodes": 0,
+  "duplicateCodes": 1,
+  "warmupSamples": 10,
+  "observedUniqueCodeHz": 32.6241134751773,
+  "sourceTimerTargetHz": 144,
+  "elapsedMs": 12339.399999999907,
+  "clockBeforeMs": -0.599853515625,
+  "clockAfterMs": -0.7998046875,
+  "latencyMs": {
+    "p50": 178.89990234375,
+    "p95": 243.89990234375,
+    "p99": 284.599853515625
+  },
+  "acceptance": {
+    "baselineP95LimitMs": 25,
+    "baselinePassed": false,
+    "sourceExtentValid": true,
+    "controllerEnvironmentValid": false
+  },
+  "stageLatencyMs": {
+    "sourceToSenderMs": {
+      "samples": 300,
+      "p50": 19.1640625,
+      "p95": 53.719970703125,
+      "p99": 102.471923828125
+    },
+    "senderToNativeMs": {
+      "samples": 300,
+      "p50": 128.265869140625,
+      "p95": 186.451904296875,
+      "p99": 225.406005859375
+    },
+    "nativeToWebViewMs": {
+      "samples": 300,
+      "p50": 18.35400390625,
+      "p95": 33.251953125,
+      "p99": 74.81103515625
+    },
+    "webViewToDrawMs": {
+      "samples": 300,
+      "p50": 1.60009765625,
+      "p95": 3.099853515625,
+      "p99": 12.699951171875
+    },
+    "captureReadbackMs": {
+      "samples": 300,
+      "p50": 0.089,
+      "p95": 0.5,
+      "p99": 1.278
+    },
+    "captureQueueMs": {
+      "samples": 300,
+      "p50": 0.938,
+      "p95": 11.866,
+      "p99": 20.044
+    },
+    "encodeCallMs": {
+      "samples": 300,
+      "p50": 20.344,
+      "p95": 54.782,
+      "p99": 104.453
+    },
+    "callbackToDrawMs": {
+      "samples": 300,
+      "p50": 155.264892578125,
+      "p95": 215.22509765625,
+      "p99": 258.5908203125
+    },
+    "sourceToCallbackMs": {
+      "samples": 300,
+      "p50": 17.02294921875,
+      "p95": 51.993896484375,
+      "p99": 95.760986328125
+    }
+  },
+  "compositorPhaseMs": {
+    "interpretation": "WGC SystemRelativeTime projected from QPC. Observed ahead of callback on this host; signed phase offsets, NOT elapsed stage latency or an acceptance gate.",
+    "sourceToCompositorPhaseMs": {
+      "samples": 300,
+      "p50": 36.85400390625,
+      "p95": 43.343017578125,
+      "p99": 48.074951171875
+    },
+    "compositorPhaseToCallbackMs": {
+      "samples": 300,
+      "p50": -14.556,
+      "p95": 12.571,
+      "p99": 59.649
+    },
+    "compositorPhaseToDrawMs": {
+      "samples": 300,
+      "p50": 142.093017578125,
+      "p95": 212.9296875,
+      "p99": 245.976806640625
+    }
+  },
+  "captureTrace": {
+    "samples": 326,
+    "overwritten": 0,
+    "unmatched": 0,
+    "calibrated": 300,
+    "firstUncalibrated": null
+  },
+  "decoder": {
+    "scope": "controller-receive-to-canvas-submit",
+    "received": 315,
+    "submitted": 313,
+    "decoded": 313,
+    "painted": 313,
+    "droppedBeforeKey": 1,
+    "droppedForBacklog": 1,
+    "replacedBeforeDraw": 0,
+    "unmatchedOutput": 0,
+    "drawFailures": 0,
+    "resets": 0,
+    "samples": 300,
+    "decodeMs": {
+      "p50": 1.2000000001862645,
+      "p95": 2.2000000001862645,
+      "p99": 4.399999999906868
+    },
+    "outputToDrawMs": {
+      "p50": 0,
+      "p95": 0.10000000009313226,
+      "p99": 0.20000000018626451
+    },
+    "drawMs": {
+      "p50": 0.3000000002793968,
+      "p95": 0.7000000001862645,
+      "p99": 1
+    },
+    "receiveToDrawMs": {
+      "p50": 1.6000000000931323,
+      "p95": 2.900000000372529,
+      "p99": 5.399999999906868
+    }
+  },
+  "latestStats": {
+    "fps": 37,
+    "decodedFps": 37,
+    "pipeline": {
+      "scope": "controller-receive-to-canvas-submit",
+      "received": 312,
+      "submitted": 310,
+      "decoded": 310,
+      "painted": 310,
+      "droppedBeforeKey": 1,
+      "droppedForBacklog": 1,
+      "replacedBeforeDraw": 0,
+      "unmatchedOutput": 0,
+      "drawFailures": 0,
+      "resets": 0,
+      "samples": 300,
+      "decodeMs": {
+        "p50": 1.2000000001862645,
+        "p95": 2.400000000372529,
+        "p99": 12.399999999906868
+      },
+      "outputToDrawMs": {
+        "p50": 0,
+        "p95": 0.10000000009313226,
+        "p99": 0.20000000018626451
+      },
+      "drawMs": {
+        "p50": 0.3000000002793968,
+        "p95": 0.7000000001862645,
+        "p99": 1
+      },
+      "receiveToDrawMs": {
+        "p50": 1.6000000000931323,
+        "p95": 3.1000000000931323,
+        "p99": 12.700000000186265
+      }
+    },
+    "decodeMs": 1.1000000000931323,
+    "width": 3840,
+    "height": 2160,
+    "colorSpace": "BT.709 Full"
+  },
+  "samples": "[300 records in result.json]",
+  "sourceConfiguration": {
+    "allowTearing": false,
+    "gpuSourceVerificationEnabled": false,
+    "height": 2160,
+    "presentStatisticsEnabled": false,
+    "presentSyncInterval": 0,
+    "sourceMode": "gpu",
+    "targetFps": 144,
+    "timerKind": "high-resolution-waitable",
+    "width": 3840
+  },
+  "sourceReadiness": {
+    "height": 2160,
+    "initialShowUpdateReturned": true,
+    "width": 3840
+  },
+  "frameIpcConfiguration": {
+    "mode": "experimental-inline",
+    "inlineLimitBytes": 16384
+  },
+  "decodedImage": "decoded.png",
+  "sourcePaintTrace": {
+    "scope": "source CPU paint APIs; no GPU completion, DWM presentation or scan-out measurement",
+    "schemaVersion": 2,
+    "presentationApis": [
+      "DXGI Present(0)"
+    ],
+    "complete": true,
+    "recorded": 1890,
+    "matched": 300,
+    "unmatched": 0,
+    "ambiguous": 0,
+    "invalid": 0,
+    "parseErrors": 0,
+    "dropped": 0,
+    "sourceCadence": {
+      "samples": 1890,
+      "spanMs": 14009,
+      "paintApiHz": 134.8418873581269,
+      "frameAdvanceHz": 134.8418873581269,
+      "interpretation": "CPU paint calls and source frame advances; neither is physical display refresh"
+    },
+    "summaryUs": {
+      "sceneUs": {
+        "samples": 300,
+        "p50": 30,
+        "p95": 229,
+        "p99": 714
+      },
+      "markerToPresentUs": {
+        "samples": 300,
+        "p50": 28,
+        "p95": 227,
+        "p99": 694
+      },
+      "presentApiUs": {
+        "samples": 300,
+        "p50": 125,
+        "p95": 792,
+        "p99": 1428
+      },
+      "markerToPaintEndUs": {
+        "samples": 300,
+        "p50": 185,
+        "p95": 999,
+        "p99": 2020
+      },
+      "paintUs": {
+        "samples": 300,
+        "p50": 187,
+        "p95": 1015,
+        "p99": 2022
+      }
+    },
+    "records": "[1890 records in result.json]"
+  },
+  "sourceCapture": {
+    "height": 2160,
+    "rgb": [
+      255,
+      255,
+      255
+    ],
+    "width": 3840,
+    "x": 1920,
+    "y": 2010
+  }
+}

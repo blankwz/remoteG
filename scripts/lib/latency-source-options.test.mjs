@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSourceOptions, sourceExtentValid, parseOpticalReadback, parseInlineLimit, sourceReadyMatchesConfiguration } from './latency-source-options.mjs';
+import { parseSourceOptions, sourceExtentValid, parseOpticalReadback, parseInlineLimit, sourceReadyMatchesConfiguration, parseAgentBinary, parseProbeCodec } from './latency-source-options.mjs';
+import { resolve } from 'node:path';
+
+test('advanced codec QA is explicit; H264 baseline stays the default',()=>{
+  assert.equal(parseProbeCodec([]),'h264');
+  assert.equal(parseProbeCodec(['--codec','hevc']),'hevc');
+  assert.equal(parseProbeCodec(['--codec','av1']),'av1');
+  for(const args of [['--codec'],['--codec','unknown'],['--codec','hevc','--codec','h264']]) assert.throws(()=>parseProbeCodec(args));
+});
+
+test('native agent binary override is explicit and does not change the default',()=>{
+  const root=resolve('fixture-root');
+  assert.equal(parseAgentBinary([],root),resolve(root,'target/debug/rd-agent.exe'));
+  assert.equal(parseAgentBinary(['--agent-bin','target/SDK space/rd-agent.exe'],root),resolve(root,'target/SDK space/rd-agent.exe'));
+  for(const args of [['--agent-bin'],['--agent-bin',''],['--agent-bin','target/debug'],
+    ['--agent-bin','a.exe','--agent-bin','b.exe']]) assert.throws(()=>parseAgentBinary(args,root));
+});
 test('source configuration alone is not activation readiness', () => {
   const config = { width:3840,height:2160 };
   const ready = { ...config, initialShowUpdateReturned:true };

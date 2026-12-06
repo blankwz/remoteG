@@ -1,0 +1,10 @@
+{
+  "compatibility": {
+    "version": "n8.1.4-3-gdda796fddf-20261205",
+    "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-05-12-43/ffmpeg-n8.1.4-3-gdda796fddf-win64-lgpl-shared-8.1.zip",
+    "sha256": "c23b5bc8b4da3f48779d358ea01f670d42ab00e13905cc439209c57b62017618",
+    "directory": "ffmpeg-n8.1.4-3-gdda796fddf-win64-lgpl-shared-8.1",
+    "avcodecMajor": 62,
+    "scope": "Windows LGPL shared SDK, pinned archive; API 13.0 driver compatibility must still be tested on each GPU"
+  }
+}

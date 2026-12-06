@@ -1,0 +1,37 @@
+[
+  {
+    "name": "avcodec-62.dll",
+    "latestSha256": "fb6447a2531297a8959da65f2848dd8729aa14ebe566d37fa734ca71b56207a3",
+    "pinnedSha256": "fb6447a2531297a8959da65f2848dd8729aa14ebe566d37fa734ca71b56207a3"
+  },
+  {
+    "name": "avdevice-62.dll",
+    "latestSha256": "91c4bee00ae7b01081a7d2769b6053cb7f9af514c8df52bf7a5d00721f5f6164",
+    "pinnedSha256": "91c4bee00ae7b01081a7d2769b6053cb7f9af514c8df52bf7a5d00721f5f6164"
+  },
+  {
+    "name": "avfilter-11.dll",
+    "latestSha256": "d59e78435f709d86a7a178955b7d7c445d4a5edcc6de440d307f7d23f280fbbc",
+    "pinnedSha256": "d59e78435f709d86a7a178955b7d7c445d4a5edcc6de440d307f7d23f280fbbc"
+  },
+  {
+    "name": "avformat-62.dll",
+    "latestSha256": "5d9c216de91eaac43e302db87928c09abf5b4fcf87c302ae1f311d49302eb2e1",
+    "pinnedSha256": "5d9c216de91eaac43e302db87928c09abf5b4fcf87c302ae1f311d49302eb2e1"
+  },
+  {
+    "name": "avutil-60.dll",
+    "latestSha256": "f8041433d9bb162c60602b3e9560d2bb7d9e8324dbe0a3ca3ada0dee1c637ad9",
+    "pinnedSha256": "f8041433d9bb162c60602b3e9560d2bb7d9e8324dbe0a3ca3ada0dee1c637ad9"
+  },
+  {
+    "name": "swresample-6.dll",
+    "latestSha256": "6886be09cfbbf85b10b10d03207ec78a81ddd6f875a269ff915049d900a90081",
+    "pinnedSha256": "6886be09cfbbf85b10b10d03207ec78a81ddd6f875a269ff915049d900a90081"
+  },
+  {
+    "name": "swscale-9.dll",
+    "latestSha256": "09e7230c7e671f3582e14cad744a25d3995a54387e22a91471a59d46dccc5a90",
+    "pinnedSha256": "09e7230c7e671f3582e14cad744a25d3995a54387e22a91471a59d46dccc5a90"
+  }
+]

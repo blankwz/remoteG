@@ -1,9 +1,21 @@
+import { resolve, extname } from 'node:path';
+
 function optionValue(args, flag, fallback) {
   const at = args.indexOf(flag);
   if (at < 0) return fallback;
   if (at === args.length - 1 || args[at + 1].startsWith('--')) throw new Error(`${flag} requires a value`);
   if (args.lastIndexOf(flag) !== at) throw new Error(`Duplicate ${flag}`);
   return args[at + 1];
+}
+export function parseAgentBinary(args, root) {
+  const value=optionValue(args,'--agent-bin','target/debug/rd-agent.exe');
+  if(!value.trim() || extname(value).toLowerCase()!=='.exe') throw new Error('--agent-bin requires an executable file path');
+  return resolve(root,value);
+}
+export function parseProbeCodec(args) {
+  const codec=optionValue(args,'--codec','h264');
+  if(!['h264','hevc','av1'].includes(codec)) throw new Error('--codec requires h264, hevc or av1');
+  return codec;
 }
 export function parseSourceOptions(args) {
   const value = (flag, fallback) => optionValue(args, flag, fallback);
