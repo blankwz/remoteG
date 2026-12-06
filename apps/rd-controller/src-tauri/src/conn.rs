@@ -130,6 +130,7 @@ pub fn hello_msg_with_fec(caps: DecodeCaps, device_name: &str, media_fec: bool) 
         decode_caps,
         supports_444,
         media_fec,
+        supports_codec_switch: true,
     })
 }
 
@@ -139,10 +140,24 @@ pub fn hello_msg_with_fec(caps: DecodeCaps, device_name: &str, media_fec: bool) 
 
 /// `[1][VideoHeader][AU]`。
 pub fn encode_video_frame(h: &rd_transport::VideoHeader, au: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(1 + VIDEO_HEADER_LEN + au.len());
+    static TRACE_IPC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let trace =
+        *TRACE_IPC.get_or_init(|| std::env::var("RD_TRACE_FRAME_IPC").as_deref() == Ok("1"));
+    let mut out = Vec::with_capacity(1 + VIDEO_HEADER_LEN + au.len() + if trace { 12 } else { 0 });
     out.push(FRAME_VIDEO);
     out.extend_from_slice(&encode_video_header(h, au.len()));
     out.extend_from_slice(au);
+    // Optional local IPC trailer, outside the declared video payload. Existing
+    // decoders consume exactly payloadLen bytes and remain compatible. Never
+    // sent over QUIC. Opt in only for a controlled diagnostic run.
+    if trace {
+        let unix_us = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_micros() as u64;
+        out.extend_from_slice(b"RDTS");
+        out.extend_from_slice(&unix_us.to_le_bytes());
+    }
     out
 }
 
@@ -218,6 +233,17 @@ pub fn decode_tile_to_rgba(h: &rd_transport::TileHeader, data: &[u8]) -> anyhow:
 pub struct ReqTable {
     next: AtomicU32,
     pending: HashMap<u32, oneshot::Sender<Envelope>>,
+}
+
+struct RequestGuard<'a> {
+    table: &'a Mutex<ReqTable>,
+    id: u32,
+}
+
+impl Drop for RequestGuard<'_> {
+    fn drop(&mut self) {
+        self.table.lock().expect("req table").remove(self.id);
+    }
 }
 
 impl ReqTable {
@@ -573,7 +599,7 @@ struct Inner {
     ctrl_tx: tokio::sync::Mutex<ControlTx>,
     pending: Mutex<ReqTable>,
     events_tx: broadcast::Sender<Envelope>,
-    windows: Mutex<WindowRoutes<FrameChannel>>,
+    windows: Mutex<WindowRoutes<crate::frame_ipc::VideoChannel>>,
     terms: Mutex<TermRoutes<FrameChannel, TermTx>>,
     /// T-031：文件传输事件路由（xfer_id → 传输任务收件箱；req_id=0 的
     /// FileXferChunk/Ack/Cancel 按 id 投递，命令层阻塞消费）。
@@ -595,6 +621,10 @@ pub struct DeviceConn {
 }
 
 impl DeviceConn {
+    /// Reuse the authenticated, fingerprint-pinned device transport.
+    pub fn tunnel_connection(&self) -> Arc<Conn> {
+        Arc::clone(&self.conn)
+    }
     /// 连接 `host[:port]` 设备：解析地址 → QUIC 直连（`expected` 校验对端指纹）
     /// → 失败则逐个快试 `extra_addrs`（EasyTier 转发入口，本机回环，T-043）
     /// → 仍失败且配置了 `relay`（原生中继，T-032）时自动回退 → open_control →
@@ -946,11 +976,25 @@ impl DeviceConn {
             let id = table.allocate();
             (id, table.register(id))
         };
+        // Starting a tunnel can be cancelled while its capability RPC is
+        // pending. Remove the waiter even when this future is dropped.
+        let _request_guard = RequestGuard {
+            table: &self.inner.pending,
+            id: req_id,
+        };
         let env = Envelope {
             req_id,
             msg: Some(msg),
         };
-        if let Err(e) = self.inner.ctrl_tx.lock().await.send(&env).await {
+        // Complete the length-prefixed control frame even if the caller cancels
+        // this RPC midway. Dropping a JoinHandle detaches, rather than aborts,
+        // the short serialized write; the RequestGuard still removes its waiter.
+        let send_inner = Arc::clone(&self.inner);
+        let send_result =
+            tokio::spawn(async move { send_inner.ctrl_tx.lock().await.send(&env).await })
+                .await
+                .map_err(|e| anyhow::anyhow!("控制流发送任务失败：{e}"))?;
+        if let Err(e) = send_result {
             self.inner.pending.lock().expect("req table").remove(req_id);
             return Err(anyhow::anyhow!("发送 RPC 失败：{e:#}"));
         }
@@ -993,12 +1037,12 @@ impl DeviceConn {
     }
 
     /// 注册 root 窗口的帧 Channel（视频/瓦片按帧头 window_id 路由）。
-    pub fn register_window(&self, root_id: u64, ch: FrameChannel) {
+    pub fn register_window(&self, root_id: u64, ch: FrameChannel, webview: &tauri::Webview) {
         self.inner
             .windows
             .lock()
             .expect("window routes")
-            .register(root_id, ch);
+            .register(root_id, crate::frame_ipc::VideoChannel::new(ch, webview));
     }
 
     /// 子窗口 → root 映射（WindowEvent CHILD_ADDED 后由会话层登记）。
@@ -1429,8 +1473,17 @@ impl ConnManager {
     ///
     /// 数据目录由应用标识推断（与 tauri `app_data_dir` 一致：
     /// Windows `%APPDATA%\com.rd.controller`），身份存其下 `identity/`。
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn new() -> anyhow::Result<Self> {
-        let data_dir = default_data_dir();
+        Self::new_at(default_data_dir())
+    }
+
+    /// Mobile callers supply Tauri's resolved app_data_dir, never cwd/HOME.
+    pub fn new_at(data_dir: PathBuf) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            data_dir.is_absolute(),
+            "controller data directory must be absolute"
+        );
         let identity = Arc::new(rd_security::load_or_create_identity(
             &data_dir.join("identity"),
             "rd-controller",
@@ -1670,7 +1723,11 @@ fn remove_if_same<T>(
 }
 
 /// 应用数据目录（与 tauri identifier `com.rd.controller` 对齐）。
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn default_data_dir() -> PathBuf {
+    if let Some(root) = crate::platform::test_config_root() {
+        return root.join("controller");
+    }
     #[cfg(windows)]
     {
         std::env::var_os("APPDATA")
@@ -1702,6 +1759,24 @@ fn default_data_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_sandbox_keeps_identity_stable_and_rejects_relative_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let first_dir = temp.path().join("app-one");
+        let first = ConnManager::new_at(first_dir.clone()).unwrap();
+        let same = ConnManager::new_at(first_dir.clone()).unwrap();
+        let other = ConnManager::new_at(temp.path().join("app-two")).unwrap();
+        assert_eq!(first.data_dir(), first_dir);
+        assert_eq!(
+            first.identity().fingerprint(),
+            same.identity().fingerprint()
+        );
+        assert_ne!(
+            first.identity().fingerprint(),
+            other.identity().fingerprint()
+        );
+        assert!(ConnManager::new_at(PathBuf::from("relative-sandbox-is-invalid")).is_err());
+    }
 
     // ---- req_id 分配与响应匹配 ----
 
@@ -1943,6 +2018,7 @@ mod tests {
     #[test]
     fn frame_prefixes_and_headers() {
         let vh = rd_transport::VideoHeader {
+            codec: Some(rd_proto::v0::Codec::Hevc444),
             window_id: 9,
             seq: 1,
             pts_us: 2,
@@ -1953,6 +2029,7 @@ mod tests {
         let (decoded, len) =
             rd_transport::framing::decode_video_header(&v[1..1 + VIDEO_HEADER_LEN]).expect("头");
         assert_eq!(decoded.window_id, 9);
+        assert_eq!(decoded.codec, Some(rd_proto::v0::Codec::Hevc444));
         assert!(decoded.keyframe);
         assert_eq!(len, 2);
         assert_eq!(&v[1 + VIDEO_HEADER_LEN..], &[0xAA, 0xBB]);
@@ -2108,6 +2185,26 @@ mod tests {
             ]
         );
         assert!(s444);
+    }
+
+    #[tokio::test]
+    async fn cancelled_rpc_removes_its_pending_waiter() {
+        let table = Mutex::new(ReqTable::default());
+        let (id, rx) = {
+            let mut table = table.lock().unwrap();
+            let id = table.allocate();
+            (id, table.register(id))
+        };
+        let pending = async {
+            let _guard = RequestGuard { table: &table, id };
+            rx.await
+        };
+        assert!(
+            tokio::time::timeout(Duration::from_millis(5), pending)
+                .await
+                .is_err()
+        );
+        assert!(!table.lock().unwrap().remove(id));
     }
 
     // ---- 断线监听移除竞态（put_device 替换旧连接的根因修复） ----

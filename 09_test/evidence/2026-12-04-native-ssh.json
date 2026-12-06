@@ -1,0 +1,70 @@
+{
+  "nativeBridge": true,
+  "hostStatus": "new",
+  "fingerprint": "SHA256:/FlGHI2DpoKq2e4DCmzQBf7XTrgpdwYPR69KMKRC428",
+  "installerExit73Propagated": true,
+  "nativePreparedKeyRoutePassed": true,
+  "deploymentLog": "[本机] OpenSSH_for_Windows_9.5p1, LibreSSL 3.8.2\n[✓] SSH 连接 fixture@127.0.0.1:6700 成功（远端架构：x86_64）\n[…] 上传本地预编译二进制 dist/rd-relay-linux-x86_64 (2298 KB) → /opt/rd-relay/rd-relay\n[警告] 预编译二进制流式上传返回非零：Fixture received installer; deliberately did not execute Linux system changes.，将回退远端编译\n[准备] 已生成中继鉴权配置，将随安装脚本写入systemd；远端部署成功后生效。\n{\"bytes\": 66645, \"sha256\": \"ae5c212d90aabaa5f74fd893af147c910f39a1ed417d374644ed67214cb72cfb\"}\n[stderr]\nFixture received installer; deliberately did not execute Linux system changes.\n",
+  "keyDeploymentLog": "[本机] OpenSSH_for_Windows_9.5p1, LibreSSL 3.8.2\n[✓] 已就绪私钥文件 G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\local-qa\\native-ssh-nEKv7Q\\fixture\\client.pem（已自动隔离 Windows ACL 权限检查）\n[✓] SSH 连接 fixture@127.0.0.1:6700 成功（远端架构：x86_64）\n[…] 上传本地预编译二进制 dist/rd-relay-linux-x86_64 (2298 KB) → /opt/rd-relay/rd-relay\n[警告] 预编译二进制流式上传返回非零：Fixture received installer; deliberately did not execute Linux system changes.，将回退远端编译\n[准备] 已生成中继鉴权配置，将随安装脚本写入systemd；远端部署成功后生效。\n{\"bytes\": 66645, \"sha256\": \"ce95bea51bfc0a56ad580c21bd92418d2e80b02495a3884e9d507a082ff27a9e\"}\n[stderr]\nFixture received installer; deliberately did not execute Linux system changes.\n",
+  "relayAddr": "127.0.0.1:21119",
+  "excluded": [
+    "Linux installation",
+    "systemd/firewall",
+    "VPS/public-network acceptance",
+    "macOS/mobile"
+  ],
+  "sameAddressPreservesToken": true,
+  "differentAddressClearsToken": true,
+  "fixtureEvents": [
+    {
+      "kind": "password-auth",
+      "accepted": true
+    },
+    {
+      "kind": "password-auth",
+      "accepted": true
+    },
+    {
+      "kind": "upload",
+      "bytes": 2354128,
+      "sha256": "403aae03b60953c5ce551693eff4ebdf17403d5125365753efad94f38a8d2cdd",
+      "type": "binary"
+    },
+    {
+      "kind": "password-auth",
+      "accepted": true
+    },
+    {
+      "kind": "upload",
+      "bytes": 66645,
+      "sha256": "ae5c212d90aabaa5f74fd893af147c910f39a1ed417d374644ed67214cb72cfb",
+      "type": "installer"
+    },
+    {
+      "kind": "key-auth",
+      "accepted": true
+    },
+    {
+      "kind": "key-auth",
+      "accepted": true
+    },
+    {
+      "kind": "upload",
+      "bytes": 2354128,
+      "sha256": "403aae03b60953c5ce551693eff4ebdf17403d5125365753efad94f38a8d2cdd",
+      "type": "binary"
+    },
+    {
+      "kind": "key-auth",
+      "accepted": true
+    },
+    {
+      "kind": "upload",
+      "bytes": 66645,
+      "sha256": "ce95bea51bfc0a56ad580c21bd92418d2e80b02495a3884e9d507a082ff27a9e",
+      "type": "installer"
+    }
+  ],
+  "relayTokenPersisted": true,
+  "sshPasswordNotPersisted": true
+}

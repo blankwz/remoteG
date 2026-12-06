@@ -1,0 +1,10 @@
+{
+  "target": "aarch64",
+  "debugApk": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\apps\\rd-controller\\src-tauri\\gen\\android\\app\\build\\outputs\\apk\\arm64\\debug\\app-arm64-debug.apk",
+  "bytes": 552053011,
+  "sha256": "DB477A209ECA9F4C4A54724FDE111ADC8B28415813FF30D87DA64A3D95DF5056",
+  "packaging": "native-compiled-library-copy; Gradle cleanPackageArm64Debug then assembleArm64Debug",
+  "nativeLog": "target/local-qa/android-aarch64-a99d3edd24714bce9d79165e8496508d.log",
+  "packagingLog": "target/local-qa/android-ui-fresh-package.log",
+  "signatureVerified": "APK Signature Scheme v2, one signer"
+}

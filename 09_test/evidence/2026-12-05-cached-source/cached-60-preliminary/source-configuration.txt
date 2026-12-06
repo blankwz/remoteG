@@ -1,0 +1,1 @@
+RD_SOURCE_CONFIG={"height":600,"sourceMode":"cached","targetFps":60,"timerKind":"high-resolution-waitable","width":800}

@@ -1,0 +1,3 @@
+{ spaceId: 1, page: 'p1', url: 'http://127.0.0.1:1439/' }
+{ VideoDecoder: 'function', secure: true }
+

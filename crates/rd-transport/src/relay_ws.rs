@@ -290,6 +290,11 @@ impl AsyncUdpSocket for WsRelayUdpSocket {
             match rx.poll_recv(cx) {
                 Poll::Ready(Some(payload)) => {
                     let n = payload.len();
+                    // An untrusted WS relay can send a frame larger than the
+                    // caller's UDP buffer. Drop it like an oversized datagram.
+                    if n > bufs[got].len() {
+                        continue;
+                    }
                     bufs[got][..n].copy_from_slice(&payload);
                     meta[got] = RecvMeta {
                         addr: self.peer,
@@ -342,6 +347,29 @@ impl UdpPoller for AlwaysReadyPoller {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn oversized_relay_datagram_does_not_panic_or_hide_next_packet() {
+        let (tx, _out) = mpsc::unbounded_channel();
+        let (incoming, rx) = mpsc::unbounded_channel();
+        let socket = WsRelayUdpSocket {
+            tx,
+            rx: Mutex::new(rx),
+            peer: relay_virtual_addr(),
+            tag: 1,
+        };
+        incoming.send(vec![0; 1024]).unwrap();
+        incoming.send(vec![7; 8]).unwrap();
+        let mut buffer = [0u8; 16];
+        let mut bufs = [IoSliceMut::new(&mut buffer)];
+        let mut meta = [RecvMeta::default()];
+        let mut context = Context::from_waker(std::task::Waker::noop());
+        assert!(matches!(
+            socket.poll_recv(&mut context, &mut bufs, &mut meta),
+            Poll::Ready(Ok(1))
+        ));
+        assert_eq!(meta[0].len, 8);
+        assert_eq!(&buffer[..8], &[7; 8]);
+    }
     use crate::identity::Identity;
     use rd_proto::v0::{envelope, Hello};
     use tokio::net::TcpListener;

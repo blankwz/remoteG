@@ -1521,11 +1521,15 @@ async fn start_pipeline(ctx: &Arc<SessionCtx>, mut spec: PipeSpec) -> anyhow::Re
             au_tx,
             tile_tx: tile_out_tx,
             state: Arc::clone(&ctx.state),
+            trace_store: Arc::clone(&ctx.frame_traces),
             fps: spec.fps,
             kbps: spec.kbps,
             refine: spec.refine,
             codec: spec.codec,
             pixel_format: pixel_format_of(spec.codec),
+            allow_codec_switch: ctx.hello.supports_codec_switch,
+            can_decode_444: ctx.hello.supports_444
+                && ctx.hello.decode_caps.contains(&(Codec::H264444 as i32)),
             is_lan,
             backlog: Arc::clone(&backlog),
             in_flight_frames: Arc::clone(&in_flight_frames),
@@ -2049,9 +2053,10 @@ struct PipeRun {
     frame_rx: crossbeam_channel::Receiver<CapturedFrame>,
     #[cfg(windows)]
     zc_ctrl: Option<Arc<sys_capture::SharedControl>>,
-    au_tx: mpsc::Sender<(u32, EncodedAu)>,
+    au_tx: mpsc::Sender<(u32, EncodedAu, Option<Codec>)>,
     tile_tx: mpsc::Sender<(u32, TileOut)>,
     state: Arc<AgentState>,
+    trace_store: Arc<crate::frame_trace::FrameTraces>,
     fps: u32,
     kbps: u32,
     refine: bool,
@@ -2059,6 +2064,8 @@ struct PipeRun {
     codec: Codec,
     /// 编码输入色度采样（协商编解码器落地，420/444）。
     pixel_format: PixelFormat,
+    allow_codec_switch: bool,
+    can_decode_444: bool,
     /// 是否物理局域网/回环低延迟直连（false = P2P 打洞 / 中转 / Tailscale / EasyTier 跨网）。
     is_lan: bool,
     backlog: Arc<AtomicU64>,
@@ -2120,11 +2127,14 @@ fn encode_loop(run: PipeRun) {
         au_tx,
         tile_tx,
         state,
+        trace_store,
         fps,
         kbps,
         refine,
         codec,
         pixel_format,
+        allow_codec_switch,
+        can_decode_444,
         is_lan,
         backlog,
         in_flight_frames,
@@ -2138,10 +2148,14 @@ fn encode_loop(run: PipeRun) {
         window_id,
         is_root,
     } = run;
-    let mut pipe = FramePipeline::new(fps, kbps, refine, true, pixel_format).with_codec(codec);
+    let mut pipe = FramePipeline::new(fps, kbps, refine, true, pixel_format)
+        .with_codec(codec)
+        .with_codec_switch(allow_codec_switch, can_decode_444);
     let mut applied_kbps = kbps;
     let mut applied_gen = lab_state().config_gen.load(Ordering::Relaxed);
     let mut frame_seq: u32 = 0;
+    let mut trace = crate::frame_trace::Recorder::new(trace_store, window_id);
+    let mut last_capture_times = crate::frame_trace::CaptureTimes::default();
     // 最近一帧（瓦片 tick 与静止屏幕 IDR 重编共用）
     let mut last: Option<(u32, RawFrame)> = None;
     #[cfg(windows)]
@@ -2278,7 +2292,23 @@ fn encode_loop(run: PipeRun) {
                     }
                     continue;
                 }
+                #[cfg(windows)]
+                let capture_times = crate::frame_trace::CaptureTimes {
+                    compositor: frame
+                        .clock
+                        .map(|clock| clock.compositor_unix_us)
+                        .unwrap_or(0),
+                    callback: frame.clock.map(|clock| clock.callback_unix_us).unwrap_or(0),
+                    ready: frame.capture_ready_unix_us,
+                    error_us: frame
+                        .clock
+                        .map(|clock| clock.calibration_error_us)
+                        .unwrap_or(0),
+                };
+                #[cfg(not(windows))]
+                let capture_times = crate::frame_trace::CaptureTimes::default();
                 let dirty = dirty_rects(frame.dirty);
+                trace.begin(raw.pts_us, capture_times, false);
                 #[cfg(windows)]
                 let process_res =
                     pipe.process_with_gpu(&raw, gpu_surface.as_ref(), dirty.as_deref(), now);
@@ -2286,6 +2316,7 @@ fn encode_loop(run: PipeRun) {
                 let process_res = pipe.process(&raw, dirty.as_deref(), now);
                 match process_res {
                     Ok(step) => {
+                        last_capture_times = capture_times;
                         // 首帧或重建后同步 WGC 零拷贝模式：零拷贝激活则跳过常规 CPU 读回，
                         // 回退 CPU 编码器时立即关闭零拷贝以免后续帧缺少像素数据。
                         #[cfg(windows)]
@@ -2307,10 +2338,18 @@ fn encode_loop(run: PipeRun) {
                         }
                         if let Some(au) = step.au {
                             frame_seq = frame_seq.wrapping_add(1);
+                            trace.finish(frame_seq, au.pts_us);
                             frames.fetch_add(1, Ordering::Relaxed);
                             last_encode = Some(now);
                             in_flight_frames.fetch_add(1, Ordering::AcqRel);
-                            if au_tx.blocking_send((frame_seq, au)).is_err() {
+                            if au_tx
+                                .blocking_send((
+                                    frame_seq,
+                                    au,
+                                    allow_codec_switch.then_some(pipe.codec),
+                                ))
+                                .is_err()
+                            {
                                 in_flight_frames.fetch_sub(1, Ordering::AcqRel);
                                 return; // 视频发送任务已退出
                             }
@@ -2370,6 +2409,8 @@ fn encode_loop(run: PipeRun) {
                     continue;
                 }
                 pipe.force_key = true;
+                let repeat_pts = unix_us();
+                trace.begin(repeat_pts, last_capture_times, true);
                 #[cfg(windows)]
                 let idr_res = if pipe.is_zero_copy() {
                     if let Some((gw, gh, ref g)) = last_gpu {
@@ -2377,7 +2418,7 @@ fn encode_loop(run: PipeRun) {
                             width: gw,
                             height: gh,
                             stride: (gw * 4) as i32,
-                            pts_us: unix_us(),
+                            pts_us: repeat_pts,
                             data: Vec::new(),
                         };
                         Some(pipe.process_with_gpu(&stub, Some(g), None, now))
@@ -2386,7 +2427,7 @@ fn encode_loop(run: PipeRun) {
                     }
                 } else if let Some((_, ref raw_cached)) = last {
                     let mut cloned = raw_cached.clone();
-                    cloned.pts_us = unix_us();
+                    cloned.pts_us = repeat_pts;
                     Some(pipe.process_with_gpu(&cloned, None, None, now))
                 } else {
                     None
@@ -2394,7 +2435,7 @@ fn encode_loop(run: PipeRun) {
                 #[cfg(not(windows))]
                 let idr_res = if let Some((_, ref raw_cached)) = last {
                     let mut cloned = raw_cached.clone();
-                    cloned.pts_us = unix_us();
+                    cloned.pts_us = repeat_pts;
                     Some(pipe.process(&cloned, None, now))
                 } else {
                     None
@@ -2402,10 +2443,18 @@ fn encode_loop(run: PipeRun) {
                 if let Some(Ok(step)) = idr_res {
                     if let Some(au) = step.au {
                         frame_seq = frame_seq.wrapping_add(1);
+                        trace.finish(frame_seq, au.pts_us);
                         frames.fetch_add(1, Ordering::Relaxed);
                         last_encode = Some(now);
                         in_flight_frames.fetch_add(1, Ordering::AcqRel);
-                        if au_tx.blocking_send((frame_seq, au)).is_err() {
+                        if au_tx
+                            .blocking_send((
+                                frame_seq,
+                                au,
+                                allow_codec_switch.then_some(pipe.codec),
+                            ))
+                            .is_err()
+                        {
                             in_flight_frames.fetch_sub(1, Ordering::AcqRel);
                             return;
                         }
@@ -2475,7 +2524,9 @@ struct FramePipeline {
     refine: bool,
     prefer_hw: bool,
     codec: Codec,
-    /// 编码输入色度采样（协商编解码器落地；444 创建失败已在 ack 前回退）。
+    allow_codec_switch: bool,
+    can_decode_444: bool,
+    /// 实际编码输入色度；流内回退仅在对端声明支持帧头格式标记时允许。
     pixel_format: PixelFormat,
     encoder: Option<Box<dyn VideoEncoder>>,
     refiner: Option<TileRefiner>,
@@ -2497,6 +2548,8 @@ impl FramePipeline {
             refine,
             prefer_hw,
             codec,
+            allow_codec_switch: false,
+            can_decode_444: false,
             pixel_format,
             encoder: None,
             refiner: None,
@@ -2510,6 +2563,36 @@ impl FramePipeline {
         self.codec = codec;
         self.pixel_format = pixel_format_of(codec);
         self
+    }
+
+    fn with_codec_switch(mut self, allowed: bool, can_decode_444: bool) -> Self {
+        self.allow_codec_switch = allowed;
+        self.can_decode_444 = can_decode_444;
+        self
+    }
+
+    fn create_cpu_encoder(&mut self, cfg: &EncoderConfig) -> anyhow::Result<Box<dyn VideoEncoder>> {
+        match create_for_codec(cfg, self.codec) {
+            Ok(enc) => Ok(enc),
+            Err(err) if self.codec != Codec::H264420 && self.allow_codec_switch => {
+                let cfg420 = EncoderConfig {
+                    pixel_format: PixelFormat::Yuv420,
+                    ..*cfg
+                };
+                let enc = create_for_codec(&cfg420, Codec::H264420)
+                    .context("高阶编码与H264回退编码器均创建失败")?;
+                tracing::warn!(codec=?self.codec,"高阶编码器创建失败，随关键帧标注H264_420回退: {err:#}");
+                self.codec = Codec::H264420;
+                self.pixel_format = PixelFormat::Yuv420;
+                Ok(enc)
+            }
+            Err(err) => Err(err).with_context(|| {
+                format!(
+                    "无法创建已确认的{:?}编码器；对端未协商格式切换时禁止静默改码流",
+                    self.codec
+                )
+            }),
+        }
     }
 
     /// 当前编码尺寸（首帧后为 Some；供单测断言尺寸重建）。
@@ -2547,21 +2630,23 @@ impl FramePipeline {
         tile_enabled: bool,
         tile_still_ms: u32,
     ) {
-        let want_pf = if request_444 {
-            PixelFormat::Yuv444
+        let want_codec = if self.allow_codec_switch
+            && matches!(self.codec, Codec::H264420 | Codec::H264444)
+            && (!request_444 || self.can_decode_444)
+        {
+            if request_444 {
+                Codec::H264444
+            } else {
+                Codec::H264420
+            }
         } else {
-            PixelFormat::Yuv420
+            self.codec
         };
-        if self.prefer_hw != prefer_hw || self.pixel_format != want_pf {
+        let want_pf = pixel_format_of(want_codec);
+        if self.prefer_hw != prefer_hw || self.codec != want_codec {
             self.prefer_hw = prefer_hw;
             self.pixel_format = want_pf;
-            if self.codec == Codec::H264420 || self.codec == Codec::H264444 {
-                self.codec = if request_444 {
-                    Codec::H264444
-                } else {
-                    Codec::H264420
-                };
-            }
+            self.codec = want_codec;
             self.encoder = None;
             self.last_size = None;
             self.force_key = true;
@@ -2664,22 +2749,7 @@ impl FramePipeline {
                     }
                     let enc = match created_enc {
                         Some(e) => e,
-                        None => match create_for_codec(&cfg, self.codec) {
-                            Ok(e) => e,
-                            Err(e) if self.codec != Codec::H264420 => {
-                                tracing::warn!(
-                                    codec = ?self.codec,
-                                    "高阶硬编创建失败，自动回退 H264_420: {e:#}"
-                                );
-                                self.codec = Codec::H264420;
-                                self.pixel_format = PixelFormat::Yuv420;
-                                let mut cfg420 = cfg;
-                                cfg420.pixel_format = PixelFormat::Yuv420;
-                                create_for_codec(&cfg420, Codec::H264420)
-                                    .context("创建视频编码器失败")?
-                            }
-                            Err(e) => return Err(e).context("创建视频编码器失败"),
-                        },
+                        None => self.create_cpu_encoder(&cfg)?,
                     };
                     let info = enc.info();
                     let ls = lab_state();
@@ -2725,6 +2795,18 @@ impl FramePipeline {
             }
             (None, _) => !dirty.is_some_and(|d| d.is_empty()),
         };
+        // A GPU-only frame may still be in flight when a hardware encoder is
+        // replaced with a CPU fallback. Return control so SharedControl can
+        // request pixels; never feed empty BGRA into the new encoder.
+        if !has_cpu && !self.is_zero_copy() {
+            self.force_key = true;
+            self.need_feed = true;
+            return Ok(FrameStep {
+                au: None,
+                invalidates,
+                resized: was_initialized && size_changed,
+            });
+        }
         if !changed && !size_changed && !self.need_feed && !self.force_key {
             return Ok(FrameStep {
                 au: None,
@@ -2740,7 +2822,7 @@ impl FramePipeline {
         let au = if enc.supports_gpu_input() {
             if let Some(g) = gpu {
                 let gf = rd_encode::GpuFrame {
-                    texture: g.texture.clone(),
+                    texture: g.texture().clone(),
                     crop: (
                         g.crop_rect.x.max(0) as u32,
                         g.crop_rect.y.max(0) as u32,
@@ -2787,22 +2869,7 @@ impl FramePipeline {
                         prefer_hw: self.prefer_hw,
                         pixel_format: self.pixel_format,
                     };
-                    let enc = match create_for_codec(&cfg, self.codec) {
-                        Ok(e) => e,
-                        Err(e) if self.codec != Codec::H264420 => {
-                            tracing::warn!(
-                                codec = ?self.codec,
-                                "高阶硬编创建失败，自动回退 H264_420: {e:#}"
-                            );
-                            self.codec = Codec::H264420;
-                            self.pixel_format = PixelFormat::Yuv420;
-                            let mut cfg420 = cfg;
-                            cfg420.pixel_format = PixelFormat::Yuv420;
-                            create_for_codec(&cfg420, Codec::H264420)
-                                .context("创建视频编码器失败")?
-                        }
-                        Err(e) => return Err(e).context("创建视频编码器失败"),
-                    };
+                    let enc = self.create_cpu_encoder(&cfg)?;
                     let info = enc.info();
                     let ls = lab_state();
                     *ls.enc_name.lock().unwrap_or_else(lock_poisoned) = info.name;
@@ -2906,7 +2973,7 @@ async fn video_send_task(
     ctx: Arc<SessionCtx>,
     cancel: CancellationToken,
     mut video: VideoOut,
-    mut rx: mpsc::Receiver<(u32, EncodedAu)>,
+    mut rx: mpsc::Receiver<(u32, EncodedAu, Option<Codec>)>,
     id: PipeIdentity,
     errors: Arc<PipeError>,
     acct: SendAccounting,
@@ -2923,17 +2990,17 @@ async fn video_send_task(
             _ = cancel.cancelled() => break,
             msg = rx.recv() => match msg {
                 None => break, // 编码线程退出（通道关闭）
-                Some((seq, au)) => {
+                Some((seq, au, codec)) => {
                     // 陈旧帧丢弃（D-013 包2）：若极端抖动下通道仍有积压，跳到最新帧；
                     // 若丢弃过参考帧且末尾帧不是 IDR，绝不发送断链的孤儿 P 帧（防花屏糊块），
                     // 直接请求编码线程下一帧生成干净 IDR！
-                    let mut current = (seq, au);
+                    let mut current = (seq, au, codec);
                     let mut dropped = 0u32;
                     while !current.1.keyframe {
                         match rx.try_recv() {
-                            Ok((s2, au2)) => {
+                            Ok((s2, au2, codec2)) => {
                                 dropped += 1;
-                                current = (s2, au2);
+                                current = (s2, au2, codec2);
                             }
                             Err(_) => break,
                         }
@@ -2952,8 +3019,9 @@ async fn video_send_task(
                             continue;
                         }
                     }
-                    let (seq, au) = current;
+                    let (seq, au, codec) = current;
                     let header = VideoHeader {
+                        codec,
                         window_id,
                         seq,
                         pts_us: au.pts_us,
@@ -3606,9 +3674,15 @@ fn resolve_codec(attrs: &WindowAttrs, negotiated: Codec, fps: u32, kbps: u32) ->
         return Codec::H264420;
     }
     // 进程级缓存校验结果：避免每次 OpenWindow 重复创建并丢弃一个探测编码器（省下 ~150ms 首帧延迟）
-    static VERIFIED: OnceLock<Mutex<HashMap<(i32, bool), Codec>>> = OnceLock::new();
-    let is_uhd = attrs.rect.w > 2560 || attrs.rect.h > 1440;
-    let key = (negotiated as i32, is_uhd);
+    type ProbeKey = (i32, u32, u32, u32, u32);
+    static VERIFIED: OnceLock<Mutex<HashMap<ProbeKey, Codec>>> = OnceLock::new();
+    let key = (
+        negotiated as i32,
+        attrs.rect.w.max(2),
+        attrs.rect.h.max(2),
+        fps.max(1),
+        kbps.max(1),
+    );
     if let Some(cached) = VERIFIED
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -3641,6 +3715,9 @@ fn resolve_codec(attrs: &WindowAttrs, negotiated: Codec, fps: u32, kbps: u32) ->
         }
     };
     if let Ok(mut g) = VERIFIED.get_or_init(|| Mutex::new(HashMap::new())).lock() {
+        if g.len() >= 64 {
+            g.clear();
+        }
         g.insert(key, resolved);
     }
     resolved
@@ -4001,6 +4078,91 @@ mod tests {
         let au = step.au.expect("首帧应有 AU 输出");
         assert!(au.keyframe, "首帧必须为 IDR keyframe");
         assert_eq!(p.size(), Some((320, 240)));
+    }
+
+    #[test]
+    fn failed_nextgen_creation_switches_to_real_h264_only_for_capable_peers() {
+        for codec in [Codec::Hevc444, Codec::Av1, Codec::H264444] {
+            let raw = frame(320, 240, 10, 1000);
+            let mut legacy = pipe().with_codec(codec);
+            assert!(legacy.process(&raw, None, Instant::now()).is_err());
+            assert_eq!(legacy.codec, codec);
+            assert!(legacy.encoder.is_none());
+            let mut capable = pipe().with_codec(codec).with_codec_switch(true, false);
+            let output = capable
+                .process(&raw, None, Instant::now())
+                .unwrap()
+                .au
+                .unwrap();
+            assert!(output.keyframe);
+            assert!(!output.data.is_empty());
+            assert_eq!(capable.codec, Codec::H264420);
+            assert_eq!(capable.encoder.as_ref().unwrap().info().name, "openh264");
+            let mut decoder = openh264::decoder::Decoder::new().unwrap();
+            let decoded = decoder
+                .decode(&output.data)
+                .unwrap()
+                .expect("真实H264回退帧可解码");
+            use openh264::formats::YUVSource;
+            assert_eq!(decoded.dimensions(), (320, 240));
+            if let Some(folder) = std::env::var_os("RD_CODEC_SWITCH_ARTIFACT_DIR") {
+                let folder = std::path::PathBuf::from(folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                let header = VideoHeader {
+                    window_id: 1,
+                    seq: 1,
+                    pts_us: output.pts_us,
+                    keyframe: output.keyframe,
+                    codec: Some(capable.codec),
+                };
+                let mut wire =
+                    rd_transport::framing::encode_video_header(&header, output.data.len()).to_vec();
+                wire.extend_from_slice(&output.data);
+                std::fs::write(folder.join(format!("{}.json",codec.as_str_name())),serde_json::to_vec_pretty(&serde_json::json!({
+                    "initialAckCodec":codec.as_str_name(),"actualCodec":capable.codec.as_str_name(),
+                    "encoder":capable.encoder.as_ref().unwrap().info().name,"width":320,"height":240,"wireFrame":wire,
+                    "scope":"controlled unavailable advanced encoder (prefer_hw=false), real OpenH264 encode/decode; not HEVC/AV1 hardware validation"})).unwrap()).unwrap();
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn gpu_only_inflight_frame_waits_for_pixels_after_cpu_fallback() {
+        let mut p = pipe().with_codec(Codec::Av1).with_codec_switch(true, false);
+        let mut empty = frame(320, 240, 10, 1000);
+        empty.data.clear();
+        assert!(p
+            .process(&empty, None, Instant::now())
+            .unwrap()
+            .au
+            .is_none());
+        assert_eq!(p.codec, Codec::H264420);
+        assert!(p.need_feed && p.force_key);
+        let output = p
+            .process(&frame(320, 240, 10, 2000), None, Instant::now())
+            .unwrap()
+            .au
+            .unwrap();
+        assert!(output.keyframe);
+        assert!(!output.data.is_empty());
+    }
+
+    #[test]
+    fn lab_color_changes_respect_peer_capabilities_and_nextgen_pixel_format() {
+        let mut legacy = pipe().with_codec(Codec::H264444);
+        legacy.apply_lab_config(false, false, true, 300);
+        assert_eq!(legacy.codec, Codec::H264444);
+        assert_eq!(legacy.pixel_format, PixelFormat::Yuv444);
+        let mut unsupported = pipe().with_codec_switch(true, false);
+        unsupported.apply_lab_config(false, true, true, 300);
+        assert_eq!(unsupported.codec, Codec::H264420);
+        for codec in [Codec::Hevc444, Codec::Av1] {
+            let mut p = pipe().with_codec(codec).with_codec_switch(true, true);
+            p.apply_lab_config(false, true, true, 300);
+            assert_eq!(p.codec, codec);
+            assert_eq!(p.pixel_format, PixelFormat::Yuv420);
+        }
     }
 
     #[test]

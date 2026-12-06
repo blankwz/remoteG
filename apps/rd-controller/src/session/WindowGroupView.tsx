@@ -99,6 +99,7 @@ import {
   type SessionStore,
 } from "./SessionStore";
 import styles from "./Session.module.css";
+import { recordFrameDiagnostics } from "../video/frameDiagnostics";
 
 /** Fit 视口上报去抖（任务卡步骤 6；Agent 侧另有 150ms trailing 去抖）。 */
 const VIEWPORT_DEBOUNCE_MS = 150;
@@ -560,6 +561,7 @@ export function WindowGroupView({
 
   const onSurfaceStats = useCallback(
     (winId: string, stats: DecodeStats) => {
+      recordFrameDiagnostics(deviceIdRef.current, winId, stats);
       if (winId === windowId) {
         setRootStats(stats);
       }
@@ -1643,12 +1645,13 @@ export function WindowGroupView({
       : "-";
   const fitLabel =
     snapshot.fit === "FIT" ? "适应" : snapshot.fit === "SCALE" ? "等比" : "原始";
+  const actualCodec = rootStats?.codec ?? snapshot.ack?.codec;
   const codecLabel =
-    snapshot.ack?.codec === "H264_444"
+    actualCodec === "H264_444"
       ? "H.264 4:4:4"
-      : snapshot.ack?.codec === "HEVC_444"
+      : actualCodec === "HEVC_444"
         ? "HEVC"
-        : snapshot.ack?.codec === "AV1"
+        : actualCodec === "AV1"
           ? "AV1"
           : "H.264";
   const colorLabel = rootStats?.colorSpace ?? "BT.709";

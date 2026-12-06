@@ -1,0 +1,212 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling rd-vdisplay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-vdisplay)
+   Compiling rd-agent v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-agent)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.55s
+     Running unittests src\lib.rs (target\debug\build\rd-agent/6904c422586a692c\out\rd_agent-6904c422586a692c.exe)
+
+running 73 tests
+test easytier::tests::cli路径_同目录兜底 ... ok
+test easytier::tests::完整配置_转换无损 ... ok
+test config::tests::旧配置_无easytier节_默认关闭 ... ok
+test config::tests::virtual_display节_完整解析 ... ok
+test config::tests::easytier节_完整解析 ... ok
+test config::tests::旧配置_无virtual_display节_默认开启 ... ok
+test config::tests::desktop_virtual_display_profile_is_explicit_and_preserves_phone_defaults ... ok
+test easytier::tests::未启用_或无网络名_返回none ... ok
+test easytier::tests::转发入口地址_非法项跳过 ... ok
+test easytier::tests::转发规则解析 ... ok
+test easytier::tests::静态ip_前缀剥离解析 ... ok
+test file_handler::tests::sanitize_rejects_reserved_device_names ... ok
+test file_handler::tests::sanitize_caps_length ... ok
+test file_handler::tests::sanitize_rejects_traversal_and_empty ... ok
+test file_handler::tests::sanitize_replaces_illegal_chars ... ok
+test file_handler::tests::receive_dir_env_override ... ok
+test file_handler::tests::sanitize_takes_last_component ... ok
+test file_handler::tests::sanitize_trailing_dots_trimmed ... ok
+test frame_trace::tests::expires_without_extending_when_read ... ok
+test frame_trace::tests::disabled_and_session_isolation_and_delayed_encoder_output ... ok
+test frame_trace::tests::bounds_capacity_pending_and_windows_and_stops_without_losing_samples ... ok
+test input_handler::tests::negative_coordinates_survive_roundtrip ... ok
+test input_handler::tests::parses_mouse_move_datagram ... ok
+test input_handler::tests::rejects_unknown_type ... ok
+test input_handler::tests::rejects_wrong_length ... ok
+test input_handler::tests::seq_ordering_follows_wrapping_semantics ... ok
+test updater::tests::anchored_pubkey_is_not_placeholder ... ok
+test netinfo::tests::local_ip_addrs_全为可用单播 ... ok
+test updater::tests::env_pubkey_must_be_hex64 ... ok
+[h264_nvenc @ 000001e7c8d4d380] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[h264_nvenc @ 000001e7c8d4d380] The minimum required Nvidia driver for nvenc is 610.00 or newer
+test file_handler::tests::dedupe_first_fit_then_increments ... ok
+test file_handler::tests::list_dir_sorts_dirs_first_and_counts_files ... ok
+test file_handler::tests::chosen_destination_and_duplicate_names_do_not_overwrite ... ok
+test privacy::tests::state_file_roundtrip ... ok
+test vdisplay::fit_sched::tests::demand_table_roundtrip ... ok
+test vdisplay::fit_sched::tests::resolve_target_manual_hold_semantics ... ok
+test vdisplay::orch::wire_tests::display_handle_is_object_safe_and_send ... ok
+[h264_nvenc @ 000001e7c8d4d380] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[h264_nvenc @ 000001e7c8d4d380] The minimum required Nvidia driver for nvenc is 610.00 or newer
+test vdisplay::tests::configured_desktop_rate_reaches_the_actual_mode_plan ... ok
+[h264_qsv @ 000001e7c8d4d380] [Eval @ 000000503fdfdf90] Undefined constant or missing '(' in 'high444p'
+[h264_qsv @ 000001e7c8d4d380] Unable to parse "profile" option value "high444p"
+[h264_qsv @ 000001e7c8d4d380] Error setting option profile to value high444p.
+[h264_qsv @ 000001e7c8d4d380] Specified pixel format yuv444p is not supported by the h264_qsv encoder.
+[h264_qsv @ 000001e7c8d4d380] Supported pixel formats:
+[h264_qsv @ 000001e7c8d4d380]   nv12
+[h264_qsv @ 000001e7c8d4d380]   qsv
+[h264_amf @ 000001e7c8d4d380] [Eval @ 000000503fdfdf90] Undefined constant or missing '(' in 'high444p'
+[h264_amf @ 000001e7c8d4d380] Unable to parse "profile" option value "high444p"
+[h264_amf @ 000001e7c8d4d380] Error setting option profile to value high444p.
+[h264_amf @ 000001e7c8d4d380] Specified pixel format yuv444p is not supported by the h264_amf encoder.
+[h264_amf @ 000001e7c8d4d380] Supported pixel formats:
+[h264_amf @ 000001e7c8d4d380]   nv12
+[h264_amf @ 000001e7c8d4d380]   yuv420p
+[h264_amf @ 000001e7c8d4d380]   d3d11
+[h264_amf @ 000001e7c8d4d380]   dxva2_vld
+[h264_amf @ 000001e7c8d4d380]   p010le
+[h264_amf @ 000001e7c8d4d380]   amf
+[h264_amf @ 000001e7c8d4d380]   bgr0
+[h264_amf @ 000001e7c8d4d380]   rgb0
+[h264_amf @ 000001e7c8d4d380]   bgra
+[h264_amf @ 000001e7c8d4d380]   argb
+[h264_amf @ 000001e7c8d4d380]   rgba
+[h264_amf @ 000001e7c8d4d380]   x2bgr10le
+[h264_amf @ 000001e7c8d4d380]   rgbaf16le
+[h264_mf @ 000001e7c8d4d380] Specified pixel format yuv444p is not supported by the h264_mf encoder.
+[h264_mf @ 000001e7c8d4d380] Supported pixel formats:
+[h264_mf @ 000001e7c8d4d380]   nv12
+[h264_mf @ 000001e7c8d4d380]   yuv420p
+[h264_mf @ 000001e7c8d4d380]   d3d11
+[h264_mf @ 000001e7c8d4d380] Specified pixel format yuv444p is not supported by the h264_mf encoder.
+[h264_mf @ 000001e7c8d4d380] Supported pixel formats:
+[h264_mf @ 000001e7c8d4d380]   nv12
+[h264_mf @ 000001e7c8d4d380]   yuv420p
+[h264_mf @ 000001e7c8d4d380]   d3d11
+test vdisplay::tests::factory_failure_reports_failed_and_session_retries ... ok
+[hevc_nvenc @ 000001e7ca5c9b80] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001e7ca5c9b80] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001e7c8d4d380] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001e7c8d4d380] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001e7c8d4d380] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001e7c8d4d380] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001e7c8d4d380] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001e7c8d4d380] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001e7c8d4d380] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001e7c8d4d380] The minimum required Nvidia driver for nvenc is 610.00 or newer
+test vdisplay::tests::display_ready_after_refs_dropped_is_withdrawn ... ok
+test vdisplay::tests::happy_path_acquire_ensure_reuse_release_destroy ... ok
+test vdisplay::tests::queued_ensure_with_zero_refs_skips_factory ... ok
+test window_session::tests::allocate_kbps_min_share_is_one ... ok
+test window_session::tests::allocate_kbps_single_window_gets_all ... ok
+test window_session::tests::allocate_kbps_splits_by_area ... ok
+test window_session::tests::effective_codec_passes_negotiated_result_through ... ok
+test vdisplay::tests::stop_racing_new_session_leaves_display_for_reuse ... ok
+test window_session::tests::allocate_kbps_zero_total_area_splits_evenly ... ok
+test window_session::tests::group_diff_added_keeps_z_order ... ok
+test window_session::tests::first_frame_is_idr ... ok
+test window_session::tests::group_diff_moved_on_offset_change_only ... ok
+test window_session::tests::group_diff_mixed_add_remove_move ... ok
+[hevc_nvenc @ 000001e7c8d4d380] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001e7c8d4d380] The minimum required Nvidia driver for nvenc is 610.00 or newer
+test window_session::tests::change_after_refine_produces_invalidation ... ok
+test window_session::tests::group_diff_empty_next_reports_all_removed ... ok
+test window_session::tests::group_diff_removed_reports_hwnds ... ok
+test window_session::tests::negotiate_matches_caps_both_sides ... ok
+test window_session::tests::pixel_format_of_maps_codec ... ok
+test window_session::tests::preset_roundtrip ... ok
+test window_session::tests::register_replaces_same_window_pipeline ... ok
+test window_session::tests::preset_tables_align_with_proto_enum ... ok
+test window_session::tests::preset_tables_monotonic ... ok
+test window_session::tests::refine_disabled_skips_tiles ... ok
+test window_session::tests::retune_pipeline_noop_on_same_value ... ok
+test updater::tests::swap_and_cleanup_roundtrip ... ok
+test window_session::tests::stale_pipe_cleanup_never_kills_newer_generation ... ok
+test window_session::tests::tile_budget_matches_spec ... ok
+test window_session::tests::retune_updates_target_and_encoder ... ok
+test window_session::tests::static_frame_skips_video_encode_refine_off ... ok
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+test window_session::tests::static_frame_skips_video_encode_refine_on ... ok
+test window_session::tests::tiles_emitted_only_after_still_300ms ... ok
+test window_session::tests::resize_reconfigures_and_forces_idr ... ok
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[hevc_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[AMF @ 000001e7c8d6d580] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001e7c8cc9880] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001e7c8d6c800] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001e7c8cc96c0] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001e7c8d6e0c0] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001e7c8cc9380] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001e7c8d6e280] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001e7c8cc9d40] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001e7c8d6d440] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001e7c8cc96c0] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001e7c8d6cd00] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001e7c8cc9bc0] Failed to create  hardware device context (AMF) : Unknown error occurred
+test audit::tests::audit_lifecycle ... ok
+[hevc_mf @ 000001e7c8d4d380] MFT name: 'NVIDIA HEVC Encoder MFT'
+[hevc_mf @ 000001e7cbd0e000] MFT name: 'NVIDIA HEVC Encoder MFT'
+[av1_nvenc @ 000001e7ca5c0780] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001e7ca5c0780] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001e7ca5c0780] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001e7ca5c0780] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001e7ca5c0780] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001e7ca5c0780] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001e7ca5c0780] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001e7ca5c0780] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001e7ca5c0780] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001e7ca5c0780] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001e7ca5c0780] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001e7ca5c0780] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_qsv @ 000001e7ca5c0780] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7ca5c0780] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001e7ca5c0780] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+test updater::tests::compute_ranges_chunked_vs_full ... ok
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_qsv @ 000001e7c8d4d380] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001e7c8d4d380] Error creating a MFX session: -9.
+[av1_amf @ 000001e7c8d4d380] [Eval @ 000000503fdfcfc0] Undefined constant or missing '(' in 'idr'
+[av1_amf @ 000001e7c8d4d380] Unable to parse "header_insertion_mode" option value "idr"
+[av1_amf @ 000001e7c8d4d380] Error setting option header_insertion_mode to value idr.
+[AMF @ 000001e7ccf61300] DLL amfrt64.dll failed to open
+[av1_amf @ 000001e7cb315f40] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001e7ccf61140] DLL amfrt64.dll failed to open
+[av1_amf @ 000001e7cb316900] Failed to create  hardware device context (AMF) : Unknown error occurred
+[av1_amf @ 000001e7c8d4d380] [Eval @ 000000503fdfcfc0] Undefined constant or missing '(' in 'idr'
+[av1_amf @ 000001e7c8d4d380] Unable to parse "header_insertion_mode" option value "idr"
+[av1_amf @ 000001e7c8d4d380] Error setting option header_insertion_mode to value idr.
+[AMF @ 000001e7ccf60080] DLL amfrt64.dll failed to open
+[av1_amf @ 000001e7cb315a40] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001e7ccf61300] DLL amfrt64.dll failed to open
+[av1_amf @ 000001e7cb315240] Failed to create  hardware device context (AMF) : Unknown error occurred
+test session::tests::encode_caps_always_advertise_420 ... ok
+
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.00s
+

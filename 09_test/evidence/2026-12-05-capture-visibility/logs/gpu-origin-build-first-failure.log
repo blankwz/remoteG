@@ -1,0 +1,13 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling clarity-bench v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\tools\clarity-bench)
+error: no rules expected `.`
+   --> tools\clarity-bench\src\source_probe.rs:399:64
+    |
+399 |             "cornerOwned":[(8,8),(3832,8),(8,2152),(3832,2152)].map(owns_point),
+    |                                                                ^ no rules expected this token in macro call
+    |
+    = note: while trying to match end of macro
+
+error: could not compile `clarity-bench` (bin "clarity-bench") due to 1 previous error

@@ -1,0 +1,18 @@
+[
+  {
+    "name": "scope-60-monitor",
+    "exit": 0
+  },
+  {
+    "name": "scope-144-monitor-a",
+    "exit": 2
+  },
+  {
+    "name": "scope-144-monitor-b",
+    "exit": 2
+  },
+  {
+    "name": "scope-144-window",
+    "exit": 2
+  }
+]

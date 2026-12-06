@@ -1,0 +1,82 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Checking windows-sys v0.61.2
+    Checking rustls v0.23.46
+   Compiling rd-proto v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-proto)
+    Checking windows v0.62.2
+    Checking rd-update-pack v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-update-pack)
+    Checking rd-crash v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-crash)
+    Checking tungstenite v0.24.0
+    Checking socket2 v0.6.5
+    Checking mio v1.2.4
+    Checking rustls-platform-verifier v0.7.1
+    Checking nu-ansi-term v0.50.3
+    Checking anstyle-wincon v3.0.11
+    Checking anstyle-query v1.1.5
+    Checking serial2 v0.2.38
+    Checking dirs-sys v0.5.0
+    Checking anstream v1.0.0
+    Checking portable-pty v0.9.0
+    Checking directories v6.0.0
+    Checking quinn-proto v0.11.19
+    Checking quinn-udp v0.5.16
+    Checking clap_builder v4.6.7
+    Checking tracing-subscriber v0.3.23
+    Checking tempfile v3.27.0
+    Checking tokio v1.53.3
+    Checking tracing-appender v0.2.5
+    Checking clap v4.6.7
+    Checking tokio-rustls v0.26.6
+    Checking quinn v0.11.12
+    Checking rd-relay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-relay)
+    Checking hyper v1.12.0
+    Checking switchboard-core v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-core)
+    Checking tower v0.5.3
+    Checking tokio-util v0.7.20
+    Checking tokio-tungstenite v0.24.0
+    Checking rd-term v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-term)
+    Checking tower-http v0.6.11
+    Checking rd-transport v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-transport)
+    Checking rd-tunnel v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-tunnel)
+    Checking switchboard-mod-fec-rs v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-mod-fec-rs)
+    Checking hyper-util v0.1.21
+error: manual implementation of `.is_multiple_of()`
+   --> crates\rd-transport\src\relay.rs:798:47
+    |
+798 |                     let probe_pkt: &[u8] = if round % 2 == 0 { PUNCH_PROBE } else { &ping };
+    |                                               ^^^^^^^^^^^^^^ help: replace with: `round.is_multiple_of(2)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_is_multiple_of
+    = note: `-D clippy::manual-is-multiple-of` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_is_multiple_of)]`
+
+error: manual implementation of `.is_multiple_of()`
+   --> crates\rd-transport\src\relay.rs:802:70
+    |
+802 |                     if matches!(round, 1 | 3 | 6) || (round >= 12 && round % 4 == 0) {
+    |                                                                      ^^^^^^^^^^^^^^ help: replace with: `round.is_multiple_of(4)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_is_multiple_of
+
+error: using `chunks_exact` with a constant chunk size
+   --> crates\rd-transport\src\turn.rs:691:22
+    |
+691 |     for chunk in msg.chunks_exact(64) {
+    |                      ^^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<64>().0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+    = note: `-D clippy::chunks-exact-to-as-chunks` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::chunks_exact_to_as_chunks)]`
+
+error: using `chunks_exact` with a constant chunk size
+   --> crates\rd-transport\src\turn.rs:746:22
+    |
+746 |     for chunk in msg.chunks_exact(64) {
+    |                      ^^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<64>().0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+error: could not compile `rd-transport` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rd-transport` (lib test) due to 4 previous errors

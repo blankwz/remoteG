@@ -1,0 +1,3 @@
+RD_GPU_SOURCE_PROBE={"captureMode":"duplication","closeError":null,"driverStateRestored":true,"integrityPassed":false,"measurement":null,"observedModeHz":144,"operationError":"实际4K四角标记失败，保留角点和遮挡诊断","ratePassed":false,"rateThresholdFraction":0.95,"requestedModeHz":144,"scope":"GPU source and real capture CRC only; no encode/network/controller/physical scan-out","sourcePresentation":{"statisticsEnabled":true,"syncInterval":1},"topologyRestored":true}
+Evidence: target/local-qa\gpu-source-1796488122086190
+clarity-bench: 实际4K四角标记失败，保留角点和遮挡诊断

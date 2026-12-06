@@ -27,6 +27,9 @@ rd-sandbox = { path = "../../../crates/rd-sandbox" }
 rd-security = { path = "../../../crates/rd-security" }
 rd-touch-translate = { path = "../../../crates/rd-touch-translate" }
 rd-transport = { path = "../../../crates/rd-transport" }
+rd-tunnel = { path = "../../../crates/rd-tunnel" }
+rd-launcher = { path = "../../../crates/rd-launcher" }
+rd-ssh = { path = "../../../crates/rd-ssh" }
 rd-switch = { path = "../../../crates/rd-switch" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 switchboard-core = { path = "../../../switchboard/sdk/rust/switchboard-core" }
@@ -34,12 +37,14 @@ switchboard-mod-fec-rs = { path = "../../../switchboard/sdk/rust/switchboard-mod
 toml = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-opener = "2.7.2"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -4,7 +4,7 @@
  * 另含 codec string 选择（444 协商命中映射 High 4:4:4，未知值回退 420），
  * 以及 resetForKeyframe 契约（P0-3 后台标签降流的恢复路径）。
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AV1_CODEC,
   H264_CODEC_420,
@@ -67,11 +67,21 @@ describe("parseVideoHeader", () => {
     expect(header.keyframe).toBe(false);
   });
 
-  it("ignores reserved flag bits beyond bit0", () => {
-    // 帧头只定义 bit0=key，保留位不得影响 keyframe 判定
-    const header = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0xfe }));
+  it("parses actual codecs without changing keyframe or payload fields", () => {
+    for (const [id, codec] of ["H264_420","H264_444","HEVC_444","AV1"].entries()) {
+      const h=parseVideoHeader(buildHeader({...SAMPLE,flags:0x81|(id<<1)}));
+      expect(h.codec).toBe(codec);
+      expect(h.keyframe).toBe(true);
+      expect(h.payloadLen).toBe(SAMPLE.payloadLen);
+    }
+    expect(parseVideoHeader(buildHeader(SAMPLE)).codec).toBeUndefined();
+    expect(()=>parseVideoHeader(buildHeader({...SAMPLE,flags:0x88}))).toThrow("unknown video codec");
+  });
+
+  it("ignores reserved flag bits when codec metadata is absent", () => {
+    const header = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0x7e }));
     expect(header.keyframe).toBe(false);
-    const header2 = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0xff }));
+    const header2 = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0x7f }));
     expect(header2.keyframe).toBe(true);
   });
 
@@ -142,12 +152,13 @@ class StubVideoDecoder {
   static readonly all: StubVideoDecoder[] = [];
   readonly decoded: string[] = [];
 
-  constructor(cfg: { output: (f: unknown) => void; error: (e: unknown) => void }) {
-    void cfg;
+  decodeQueueSize = 0;
+  constructor(readonly cfg: { output: (f: unknown) => void; error: (e: unknown) => void }) {
     StubVideoDecoder.all.push(this);
   }
 
-  configure(): void {}
+  configure(_config: VideoDecoderConfig): void {}
+  reset(): void {}
 
   decode(chunk: { type: string }): void {
     this.decoded.push(chunk.type);
@@ -158,8 +169,10 @@ class StubVideoDecoder {
 
 class StubEncodedVideoChunk {
   readonly type: string;
+  readonly timestamp: number;
   constructor(desc: { type: string; timestamp: number; data: Uint8Array }) {
     this.type = desc.type;
+    this.timestamp = desc.timestamp;
   }
 }
 
@@ -219,5 +232,186 @@ describe("H264Decoder.resetForKeyframe（P0-3 恢复路径）", () => {
     expect(stub.decoded).toEqual([]);
     decoder.push(videoFrame(true));
     expect(stub.decoded).toEqual(["key"]);
+  });
+});
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+function incoming(seq: number, ptsUs: bigint, key = false): ArrayBuffer {
+  return buildFrame({ ...SAMPLE, seq, ptsUs, flags: key ? 1 : 0, payloadLen: 4 }, new Uint8Array(4));
+}
+function decodedFrame(timestamp: number) {
+  return { timestamp, displayWidth: 800, displayHeight: 600, colorSpace: null, close: vi.fn() };
+}
+
+describe("codec changes carried by keyframes",()=>{
+  const frame=(seq:number,id:number,key=true)=>buildFrame({...SAMPLE,seq,ptsUs:BigInt(seq),
+    flags:0x80|(id<<1)|(key?1:0),payloadLen:4},new Uint8Array(4));
+  it("reports the actually drawn codec immediately even inside the stats throttle interval",async()=>{
+    let now=1000;vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const {decoder,stub,stats}=drawingDecoder();
+    decoder.push(frame(1,0));stub.cfg.output(decodedFrame(1));await Promise.resolve();
+    expect(stats.mock.lastCall?.[0].codec).toBe("H264_420");
+    now+=10;decoder.push(frame(2,3));
+    expect(stats.mock.lastCall?.[0].codec).toBe("H264_420");
+    StubVideoDecoder.all[StubVideoDecoder.all.length-1]!.cfg.output(decodedFrame(2));await Promise.resolve();
+    expect(stats.mock.lastCall?.[0].codec).toBe("AV1");
+    expect(stats).toHaveBeenCalledTimes(2);decoder.close();
+  });
+  it("accepts a new codec keyframe after initial configure failed, but never after dispose",()=>{
+    vi.spyOn(console,"error").mockImplementation(()=>undefined);
+    vi.spyOn(StubVideoDecoder.prototype,"configure").mockImplementation((config)=>{
+      if(config.codec===HEVC_CODEC) throw new Error("HEVC unavailable");
+    });
+    const decoder=new H264Decoder({} as HTMLCanvasElement,()=>undefined,HEVC_CODEC);
+    decoder.push(frame(1,0));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length-1]!;
+    expect(current.decoded).toEqual(["key"]);
+    decoder.close();
+    decoder.push(frame(2,3));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length-1]).toBe(current);
+  });
+  it("recreates the decoder for a H264 fallback, discards old callbacks and old codec packets",()=>{
+    const configure=vi.spyOn(StubVideoDecoder.prototype,"configure");
+    const decoder=new H264Decoder({} as HTMLCanvasElement,()=>undefined,HEVC_CODEC);
+    const old=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    decoder.push(frame(10,2));
+    decoder.push(frame(11,0));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    expect(current).not.toBe(old);
+    expect(configure.mock.lastCall?.[0].codec).toBe(H264_CODEC_420);
+    expect(current.decoded).toEqual(["key"]);
+    const stale=decodedFrame(10); old.cfg.output(stale);
+    expect(stale.close).toHaveBeenCalledOnce();
+    decoder.push(frame(10,2));
+    decoder.push(frame(12,0,false));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length - 1]).toBe(current);
+    expect(current.decoded).toEqual(["key","delta"]);
+    decoder.close();
+  });
+  it("does not switch on deltas or accept missing metadata after a switch",()=>{
+    const decoder=new H264Decoder({} as HTMLCanvasElement,()=>undefined,AV1_CODEC);
+    const old=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    decoder.push(frame(20,3));
+    decoder.push(frame(21,0,false));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length - 1]).toBe(old);
+    expect(old.decoded).toEqual(["key"]);
+    decoder.push(frame(22,0));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    decoder.push(incoming(23,23n));
+    decoder.push(frame(24,0,false));
+    expect(current.decoded).toEqual(["key","delta"]);
+    decoder.close();
+  });
+  it("handles uint32 sequence wrap while rejecting a delayed pre-switch keyframe",()=>{
+    const {decoder,stub}=makeDecoder();
+    decoder.push(frame(0xfffffffe,0));
+    decoder.push(frame(1,3));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    expect(current).not.toBe(stub);
+    decoder.push(frame(0xffffffff,0));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length - 1]).toBe(current);
+    expect(current.decoded).toEqual(["key"]);
+    decoder.close();
+  });
+});
+function drawingDecoder(context: { drawImage: ReturnType<typeof vi.fn> } | null = { drawImage: vi.fn() }, drawn = vi.fn()) {
+  const ack = vi.fn(); const stats = vi.fn();
+  const canvas = { width: 800, height: 600, getContext: vi.fn(() => context) };
+  const decoder = new H264Decoder(canvas as unknown as HTMLCanvasElement, stats, H264_CODEC_420, undefined, ack, drawn);
+  const stub = StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+  return { decoder, stub, ack, stats, context, drawn };
+}
+describe("绘制回执与真实单端耗时", () => {
+  it("preserves in-band color range rather than overriding limited or full-range streams", () => {
+    const configure = vi.spyOn(StubVideoDecoder.prototype, "configure");
+    const { decoder } = drawingDecoder();
+    expect(configure.mock.lastCall?.[0]).not.toHaveProperty("colorSpace");
+    decoder.close();
+  });
+  it("observes every successful draw independently of throttled acknowledgments", async () => {
+    let now = 1000; vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { decoder, stub, ack, drawn } = drawingDecoder();
+    for (let seq = 1; seq <= 5; seq++) {
+      now++;
+      decoder.push(incoming(seq, BigInt(seq), seq === 1));
+      stub.cfg.output(decodedFrame(seq)); await Promise.resolve();
+    }
+    expect(drawn.mock.calls.map(([timing]) => timing.header.seq)).toEqual([1,2,3,4,5]);
+    expect(ack).toHaveBeenCalledTimes(2);
+    decoder.close();
+  });
+  it("keeps diagnostic readback time out of render metrics and contains observer failures", async () => {
+    let now = 1000; vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { decoder, stub, ack } = drawingDecoder({ drawImage: vi.fn(() => { now += 2; }) }, vi.fn(() => { now += 50; throw new Error("observer failed"); }));
+    decoder.push(incoming(1, 1n, true)); stub.cfg.output(decodedFrame(1)); await Promise.resolve();
+    expect(ack.mock.lastCall?.[0].renderMs).toBe(2);
+    expect(decoder.diagnostics().drawMs?.p50).toBe(2);
+    decoder.close();
+  });
+  it("still releases the decoder when configure failed and marked it closed", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(StubVideoDecoder.prototype, "configure").mockImplementation(() => { throw new Error("unsupported codec"); });
+    const { decoder, stub } = drawingDecoder(); const close = vi.spyOn(stub, "close");
+    decoder.close(); decoder.close(); expect(close).toHaveBeenCalledOnce();
+  });
+  it("reads the optional IPC trailer without including it in the encoded payload", () => {
+    const raw = incoming(1, 100n, true); const framed = new Uint8Array(raw.byteLength + 12);
+    framed.set(new Uint8Array(raw)); framed.set([82,68,84,83], raw.byteLength);
+    new DataView(framed.buffer).setBigUint64(raw.byteLength + 4, 1796345678901000n, true);
+    expect(parseVideoHeader(framed.buffer)).toMatchObject({ payloadLen: 4, nativeReceivedUnixUs: 1796345678901000n });
+    framed[raw.byteLength] = 0; expect(parseVideoHeader(framed.buffer).nativeReceivedUnixUs).toBeUndefined();
+  });
+  it("acks the decoded frame rather than a newer frame still waiting in the decoder", async () => {
+    let now = 1000; vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { decoder, stub, ack, stats } = drawingDecoder();
+    decoder.push(incoming(10, 100n, true)); now = 1002;
+    decoder.push(incoming(11, 110n)); now = 1005;
+    const first = decodedFrame(100); stub.cfg.output(first);
+    now = 1007; await Promise.resolve();
+    expect(ack).toHaveBeenCalledWith({ lastRenderedSeq: 10, decodeQueue: 0, decodeMs: 5, renderMs: 0 });
+    expect(first.close).toHaveBeenCalledOnce();
+    expect(stats.mock.lastCall?.[0].pipeline.receiveToDrawMs.p50).toBe(7);
+    expect(stats.mock.lastCall?.[0].pipeline.outputToDrawMs.p50).toBe(2);
+    decoder.close();
+  });
+  it("counts only the newest successfully drawn output as painted and acknowledges its sequence", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    const { decoder, stub, ack } = drawingDecoder();
+    decoder.push(incoming(1, 1n, true)); decoder.push(incoming(2, 2n)); decoder.push(incoming(3, 3n));
+    const older = decodedFrame(1); const latest = decodedFrame(2);
+    stub.cfg.output(older); stub.cfg.output(latest); await Promise.resolve();
+    expect(ack.mock.lastCall?.[0].lastRenderedSeq).toBe(2);
+    expect(older.close).toHaveBeenCalledOnce(); expect(latest.close).toHaveBeenCalledOnce();
+    expect(decoder.diagnostics()).toMatchObject({ received: 3, submitted: 3, decoded: 2, painted: 1, replacedBeforeDraw: 1, samples: 1 });
+    decoder.close();
+  });
+  it.each(["missing", "throws"])("does not acknowledge or count a frame when Canvas %s", async mode => {
+    const context = mode === "missing" ? null : { drawImage: vi.fn(() => { throw new Error("GPU context lost"); }) };
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { decoder, stub, ack, stats, drawn } = drawingDecoder(context);
+    decoder.push(incoming(1, 1n, true)); const frame = decodedFrame(1); stub.cfg.output(frame); await Promise.resolve();
+    expect(ack).not.toHaveBeenCalled(); expect(stats).not.toHaveBeenCalled(); expect(frame.close).toHaveBeenCalledOnce();
+    expect(drawn).not.toHaveBeenCalled();
+    expect(decoder.diagnostics()).toMatchObject({ painted: 0, samples: 0, drawFailures: 1, receiveToDrawMs: null });
+    decoder.close();
+  });
+  it("drops stale decoder outputs and pending paints after recovery", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { decoder, stub, ack } = drawingDecoder();
+    decoder.push(incoming(1, 1n, true)); const pending = decodedFrame(1); stub.cfg.output(pending);
+    stub.cfg.error(new Error("decoder lost")); const stale = decodedFrame(1); stub.cfg.output(stale);
+    await Promise.resolve();
+    expect(ack).not.toHaveBeenCalled(); expect(pending.close).toHaveBeenCalledOnce(); expect(stale.close).toHaveBeenCalledOnce();
+    expect(decoder.diagnostics()).toMatchObject({ resets: 1, painted: 0 });
+    decoder.close();
+  });
+  it("drops unmatched timestamps without inventing latency or a render receipt", async () => {
+    const { decoder, stub, ack } = drawingDecoder(); const frame = decodedFrame(404);
+    stub.cfg.output(frame); await Promise.resolve();
+    expect(frame.close).toHaveBeenCalledOnce(); expect(ack).not.toHaveBeenCalled();
+    expect(decoder.diagnostics()).toMatchObject({ unmatchedOutput: 1, painted: 0, samples: 0 });
+    decoder.close();
   });
 });

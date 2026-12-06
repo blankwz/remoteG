@@ -1,0 +1,57 @@
+{
+  "checkedUtc": "2026-12-04T11:04:04.8748608Z",
+  "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "cargoLockSha256": "2B02F5EED169A19096B57D0E8D08F74FB6AAFC9168F33EBFADFDF3A7BC9BA9B2",
+  "results": [
+    {
+      "target": "aarch64-linux-android",
+      "packages": [
+        "rd-proto",
+        "rd-transport",
+        "rd-security",
+        "rd-relay",
+        "rd-switch",
+        "rd-touch-translate",
+        "rd-tunnel",
+        "rd-launcher",
+        "rd-ssh"
+      ],
+      "scope": "Shared core metadata + native dependency compilation; not app installation",
+      "passed": true,
+      "exitCode": 0,
+      "log": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\local-qa\\shared-aarch64-linux-android.log"
+    },
+    {
+      "target": "aarch64-apple-darwin",
+      "packages": [
+        "rd-proto",
+        "rd-touch-translate",
+        "rd-launcher",
+        "rd-ssh",
+        "rd-apple-screen",
+        "rd-crash",
+        "rd-sandbox"
+      ],
+      "scope": "Portable library metadata only; no Xcode SDK, app linking, signing or execution",
+      "passed": true,
+      "exitCode": 0,
+      "log": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\local-qa\\shared-aarch64-apple-darwin.log"
+    },
+    {
+      "target": "aarch64-apple-ios",
+      "packages": [
+        "rd-proto",
+        "rd-touch-translate",
+        "rd-launcher",
+        "rd-ssh",
+        "rd-apple-screen",
+        "rd-crash",
+        "rd-sandbox"
+      ],
+      "scope": "Portable library metadata only; no Xcode SDK, app linking, signing or execution",
+      "passed": true,
+      "exitCode": 0,
+      "log": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\local-qa\\shared-aarch64-apple-ios.log"
+    }
+  ]
+}

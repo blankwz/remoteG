@@ -1,0 +1,29 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Checking clarity-bench v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\tools\clarity-bench)
+warning: unused `BOOL` that must be used
+   --> tools\clarity-bench\src\testwin.rs:527:27
+    |
+527 |     if w <= 0 || h <= 0 { ValidateRect(Some(hwnd), None); return Ok(()); }
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+527 |     if w <= 0 || h <= 0 { let _ = ValidateRect(Some(hwnd), None); return Ok(()); }
+    |                           +++++++
+
+warning: unused `BOOL` that must be used
+   --> tools\clarity-bench\src\testwin.rs:543:5
+    |
+543 |     ValidateRect(Some(hwnd),None);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: use `let _ = ...` to ignore the resulting value
+    |
+543 |     let _ = ValidateRect(Some(hwnd),None);
+    |     +++++++
+
+warning: `clarity-bench` (bin "clarity-bench") generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.07s

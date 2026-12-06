@@ -1,0 +1,5 @@
+{
+  "path": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\ffmpeg-62-0cee1dee0f18\\debug\\rd-agent.exe",
+  "sha256": "2aa9611d1de095196e2ea1671a84085c54b529bda4eae0bf3750563cc82c0fd8",
+  "scope": "exact agent executable selected for this run; controller and source use existing target/debug binaries"
+}

@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-05",
+  "baseCommit": "1c666aab4d261ea7afb670da9db028d6ad423d2a",
+  "scope": "OS-reported 4K144/60 modes, width changes, real Agent configuration/authentication/session and cleanup; not 144fps video or physical scan-out",
+  "firstAgentLogPolicy": {
+    "archived": "mode summary only",
+    "reason": "Unrelated notification payloads omitted; shared test logger was then changed to header-only and independently rerun",
+    "originalRawSha256": "4be916a776b4ee0cfd65673526ef789b29696356b25c29318bd630e08aebd9d9"
+  },
+  "currentBinarySha256": {
+    "target/debug/examples/high_refresh_probe.exe": "91759447a068105c3999255e96c5c6ab7feceaf49a23279d6868a09ef8fc2650",
+    "target/debug/rd-agent.exe": "39a541825218f2b744a495f7cef2a727377f7a2e5e7ede54eb8bd65c4dba059f",
+    "target/debug/rd-controller.exe": "e5f3bf872812df0b3093f7a3de06db4cbab47fbdd9d768b4c54b88c97c76c1b6"
+  },
+  "hashCaveat": "Binary hashes describe end-of-turn build artifacts. Formatting/test-log changes occurred between early runs; these hashes are not retroactive proof that every earlier executable had identical bytes.",
+  "configDirectories": [
+    "target/local-qa/agent-vd4k-1796455915527259",
+    "target/local-qa/agent-vd4k-1796456042771717"
+  ],
+  "files": {
+    ".gitattributes": {
+      "bytes": 22,
+      "sha256": "114be51ae2a860640592d03ad6569c2a987a74221c689bc9b1497b3321093ee9"
+    },
+    "agent-probe.json": {
+      "bytes": 298,
+      "sha256": "c664e6634553561c701afbd31df59bde29807d4cc79cb26046c2c4e3b9345f3c"
+    },
+    "driver-probe.json": {
+      "bytes": 1594,
+      "sha256": "24a2bb05069f8a27099167b9afa429fd39e61bde1256177b7acdd68ac6622ee0"
+    },
+    "tested-agent-config.toml": {
+      "bytes": 133,
+      "sha256": "53072de7ff098b54ddf00b1d2ba450a03e032ff76de067778428eae9b69318e0"
+    },
+    "vdisplay-refresh-agent-real-compile-failure.log": {
+      "bytes": 836,
+      "sha256": "cda07292982028526ec0a8be908194c30976763a4cf4fdf7eba7022cc03a5032"
+    },
+    "vdisplay-refresh-agent-real-safe.log": {
+      "bytes": 11334,
+      "sha256": "9e27df78e9017e653dff2736e2d533f171913ba94df1265d2239359319bb5400"
+    },
+    "vdisplay-refresh-agent-real-summary.log": {
+      "bytes": 366,
+      "sha256": "745b2e28e2d87c0481172839639b53f24759682cf4c4b75a2a2658618a1d65e0"
+    },
+    "vdisplay-refresh-agent-tests.log": {
+      "bytes": 15887,
+      "sha256": "9ac15cd12923b6fe72f9f462e1a121e6a5647c13749eb0b9f8d493fad306ca26"
+    },
+    "vdisplay-refresh-android-check.log": {
+      "bytes": 955,
+      "sha256": "30630646521eb87e2fc6016988fac51a1dc0fb6310a32a43cc4a022e1652176c"
+    },
+    "vdisplay-refresh-build.log": {
+      "bytes": 441,
+      "sha256": "100f47f2e9991fa10c5eea4d79aae8e6fa6bf5417df26213dd75b2304bee33e3"
+    },
+    "vdisplay-refresh-clippy.log": {
+      "bytes": 441,
+      "sha256": "d11564bd9629467d95c6b39e1ff676eeb42f3906b5855f7f0bd38e6bde2fd713"
+    },
+    "vdisplay-refresh-controller-build.log": {
+      "bytes": 646,
+      "sha256": "e3f9e2e28897604ffe834754e5132fb5baf2c9684218044e003a4f4808129519"
+    },
+    "vdisplay-refresh-controller-tests.log": {
+      "bytes": 9115,
+      "sha256": "1d18675a87ccd4ddf7fa137f86f3946b3c5ede08b1e1f43651629daf987dbc10"
+    },
+    "vdisplay-refresh-ios-check.log": {
+      "bytes": 532,
+      "sha256": "ed29295bb149a1b28a60ee77bd10036d55dd7e73003412621b108b201c621e2b"
+    },
+    "vdisplay-refresh-macos-check.log": {
+      "bytes": 532,
+      "sha256": "45dac7d245b923f13c38b78657fd0a6e4228e478ccfd076b4b28a2084ab4db1f"
+    },
+    "vdisplay-refresh-phone-real.log": {
+      "bytes": 912,
+      "sha256": "e934bd494fb1be328b97cf9c5f5b604f34ce89c5d3f751a63701788e3b00bec6"
+    },
+    "vdisplay-refresh-real.log": {
+      "bytes": 946,
+      "sha256": "4f15edae36c3b8214f6b5772b2bf575ecb42675c8a39f410668a25ef0a3afd6d"
+    },
+    "vdisplay-refresh-release-check.log": {
+      "bytes": 636,
+      "sha256": "e201a0a70de7afe182e68c49bd9adce9e395d309d069c3f8cf72930180b60f28"
+    },
+    "vdisplay-refresh-tests.log": {
+      "bytes": 4011,
+      "sha256": "eb4a0654367285c67ba059d6a47cabb9dac1d7d3e3c7452feccbd892910eca23"
+    }
+  }
+}

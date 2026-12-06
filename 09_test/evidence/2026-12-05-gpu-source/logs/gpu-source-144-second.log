@@ -1,0 +1,3 @@
+RD_GPU_SOURCE_PROBE={"closeError":null,"driverStateRestored":true,"measurement":null,"observedModeHz":144,"operationError":"CreateForWindow 失败: 参数错误。 (0x80070057)","requestedModeHz":144,"scope":"GPU source and WGC CRC only; no encode/network/controller/physical scan-out","topologyRestored":true}
+Evidence: target/local-qa\gpu-source-1796457600329081
+clarity-bench: CreateForWindow 失败: 参数错误。 (0x80070057)

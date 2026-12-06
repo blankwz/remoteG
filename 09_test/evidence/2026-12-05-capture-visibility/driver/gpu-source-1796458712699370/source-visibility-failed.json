@@ -1,0 +1,11 @@
+{
+  "cornerOwned": [
+    true,
+    true,
+    false,
+    false
+  ],
+  "foregroundOwned": false,
+  "markerOwned": false,
+  "topmost": true
+}

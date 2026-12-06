@@ -1,0 +1,123 @@
+{
+  "captureMode": "duplication",
+  "closeError": null,
+  "driverStateRestored": true,
+  "integrityPassed": false,
+  "measurement": {
+    "actualHeight": 2160,
+    "actualWidth": 3840,
+    "captureCounters": {
+      "accumulatedUpdates": 301,
+      "acquired": 301,
+      "backend": "desktop_duplication",
+      "delivered": 301,
+      "gpuPoolBusy": 0,
+      "pointerOnly": 0,
+      "polls": 301,
+      "scope": "synchronous poller counter deltas",
+      "timeouts": 0
+    },
+    "captureMode": "duplication",
+    "captureStartupErrors": [],
+    "cornerRgb": [
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ]
+    ],
+    "durationSeconds": 5.0163108,
+    "invalidCornerFrames": 120,
+    "invalidCrcCodes": 120,
+    "observer": "160x60 marker plus four 1px corners in a 160x64 GPU staging atlas per captured frame",
+    "roiReadP95Us": 1115,
+    "sourceCpuPaintP95Us": 2085,
+    "sourceMode": "gpu",
+    "sourcePaintTrace": true,
+    "sourcePlacement": [
+      1920,
+      0,
+      5760,
+      2160
+    ],
+    "sourcePlacementAtEnd": [
+      1920,
+      0,
+      5760,
+      2160
+    ],
+    "sourcePlacementUnchanged": true,
+    "sourcePresentApiP95Us": 107,
+    "sourceSubmissionsInMeasurementWindow": 722,
+    "sourceSubmissionsPerSecond": 143.99840223686837,
+    "sourceVerification": {
+      "checkedFrames": 1036,
+      "checksWithoutPaint": 0,
+      "enabled": true,
+      "invalidChecks": 0,
+      "paintSubmissions": 1036,
+      "passed": true,
+      "readbackP95Us": 1162,
+      "scope": "all logged source paints have matching pre-Present checks; trailing checks may be in flight at owned child teardown; not capture/display proof",
+      "unmatchedPaints": 0
+    },
+    "targetSourceFps": 144,
+    "uniqueCodes": 181,
+    "uniqueCodesPerMeasuredSecond": 36.082293784507925,
+    "uniqueCodesPerSourceSecond": 36.00720144028806,
+    "validCapturedCodes": 181,
+    "validSourceCodesSpanSeconds": 4.999,
+    "warmupDurationMs": 532.5411,
+    "warmupObservedFrames": 32
+  },
+  "observedModeHz": 144,
+  "operationError": null,
+  "outputTiming": {
+    "device": "\\\\.\\DISPLAY25",
+    "intervalMedianUs": 6998.8,
+    "intervalP95Us": 7294.8,
+    "intervals": 119,
+    "scope": "API wait-return timing only; no presented/captured/decoded frame count",
+    "spanSeconds": 0.8267978,
+    "waitCalls": 120,
+    "waitReturnRateHz": 143.92878161988335
+  },
+  "outputTimingError": null,
+  "ratePassed": false,
+  "rateThresholdFraction": 0.95,
+  "requestedModeHz": 144,
+  "scope": "GPU source and real capture CRC only; no encode/network/controller/physical scan-out",
+  "sourcePresentation": {
+    "gpuVerificationEnabled": true,
+    "statisticsEnabled": true,
+    "syncInterval": 0
+  },
+  "sourceVerification": {
+    "checkedFrames": 1036,
+    "checksWithoutPaint": 0,
+    "enabled": true,
+    "invalidChecks": 0,
+    "paintSubmissions": 1036,
+    "passed": true,
+    "readbackP95Us": 1162,
+    "scope": "all logged source paints have matching pre-Present checks; trailing checks may be in flight at owned child teardown; not capture/display proof",
+    "unmatchedPaints": 0
+  },
+  "sourceVerificationError": null,
+  "topologyRestored": true
+}

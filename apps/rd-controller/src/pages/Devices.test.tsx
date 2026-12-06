@@ -7,8 +7,9 @@
  */
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Devices } from "./Devices";
+import { saveAdvancedMode } from "../ui/advancedMode";
 
 const { callMock } = vi.hoisted(() => ({ callMock: vi.fn() }));
 
@@ -164,7 +165,20 @@ describe("删除确认武装期（P2①）", () => {
 });
 
 describe("线路测试结果块（P2②）", () => {
+  it("简洁模式收起设备调优入口，全局开启后当前设备菜单立即可用", async () => {
+    render(<Devices />);
+    await screen.findByText("测试机");
+    fireEvent.click(screen.getByLabelText("测试机 的更多操作"));
+    expect(screen.queryByRole("menuitem", { name: /实验室/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "线路测试" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "连通测试" })).toBeTruthy();
+    await act(async () => { await saveAdvancedMode(true); });
+    expect(screen.getByRole("menuitem", { name: /实验室/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "线路测试" })).toBeTruthy();
+  });
+
   it("结果归位到触发它的设备卡内，成功/失败各有样式标记", async () => {
+    window.localStorage.setItem("rd.advancedMode", "1");
     render(<Devices />);
     await screen.findByText("测试机");
 

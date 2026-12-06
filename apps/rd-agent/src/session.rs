@@ -153,6 +153,8 @@ pub struct AgentState {
     pub license: Option<rd_security::License>,
     pub pairing: Mutex<AgentPairing>,
     pub terms: TermManager,
+    pub launcher: Arc<rd_launcher::Launcher>,
+    pub launcher_jobs: Arc<tokio::sync::Semaphore>,
     pub injector: Mutex<Injector>,
     pub paused: AtomicBool,
     /// 连接 id → 在线对端(托盘显示与断开清理用)。
@@ -246,6 +248,7 @@ pub struct SessionCtx {
     pub terms: TermAttachments,
     /// 文件传输状态(T-031):推送接收槽 + 拉取任务取消令牌。
     pub files: crate::file_handler::FileState,
+    pub frame_traces: Arc<crate::frame_trace::FrameTraces>,
 }
 
 impl SessionCtx {
@@ -380,6 +383,7 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
         windows: WindowSessions,
         terms: TermAttachments,
         files: crate::file_handler::FileState::default(),
+        frame_traces: Arc::new(crate::frame_trace::FrameTraces::default()),
     });
 
     {
@@ -398,6 +402,21 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
     }
 
     spawn_datagram_loop(&ctx, cancel.clone());
+    // Bidi tunnel streams are accepted only after pairing and local approval.
+    // Abort all active flows on pause, trust revocation or session teardown.
+    {
+        let tunnel_ctx = Arc::clone(&ctx);
+        let tunnel_cancel = cancel.clone();
+        tokio::spawn(async move {
+            rd_tunnel::serve_guarded(
+                tunnel_ctx.conn.raw_conn(),
+                tunnel_ctx.state.config.tunnel.clone(),
+                tunnel_cancel,
+                || !tunnel_ctx.state.paused.load(Ordering::SeqCst),
+            )
+            .await;
+        });
+    }
     // 启动光标形态同步（0ms 本地原生光标体验）、剪贴板双向自动同步与按需音频内录
     crate::cursor_watch::spawn(&ctx, cancel.clone());
     crate::clipboard::spawn_auto_sync(Arc::clone(&ctx), cancel.clone());
@@ -672,6 +691,31 @@ async fn dispatch_loop(
                 window_session::request_keyframe(ctx, m.window_id);
             }
             // 多方案真实连机测速（v0.4）：纯 RTT echo 或分片下行吞吐压测
+            envelope::Msg::FrameTraceRequest(request) => {
+                crate::frame_trace::handle(ctx, env.req_id, request).await?;
+            }
+            envelope::Msg::LauncherRequest(request) => {
+                crate::launcher_handler::spawn(ctx, env.req_id, request);
+            }
+            envelope::Msg::TunnelStatus(_) => {
+                ctx.send(
+                    envelope::Msg::TunnelStatus(rd_proto::v0::TunnelStatus {
+                        version: 1,
+                        enabled: ctx.state.config.tunnel.enabled
+                            && !ctx.state.paused.load(Ordering::SeqCst),
+                        allowed_ips: ctx
+                            .state
+                            .config
+                            .tunnel
+                            .allowed_ips
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect(),
+                    }),
+                    env.req_id,
+                )
+                .await?;
+            }
             envelope::Msg::SpeedtestPing(m) => {
                 handle_speedtest_ping(ctx, env.req_id, m).await?;
             }

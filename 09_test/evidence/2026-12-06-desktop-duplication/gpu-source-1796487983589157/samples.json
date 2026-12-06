@@ -1,0 +1,116 @@
+[
+  {
+    "receivedMs": 14.5931,
+    "roiReadUs": 945,
+    "sourceFrame": 244,
+    "sourceUnixMs": 1796487989566
+  },
+  {
+    "receivedMs": 30.9912,
+    "roiReadUs": 738,
+    "sourceFrame": 247,
+    "sourceUnixMs": 1796487989586
+  },
+  {
+    "receivedMs": 48.4169,
+    "roiReadUs": 883,
+    "sourceFrame": 249,
+    "sourceUnixMs": 1796487989599
+  },
+  {
+    "receivedMs": 64.7696,
+    "roiReadUs": 528,
+    "sourceFrame": 252,
+    "sourceUnixMs": 1796487989621
+  },
+  {
+    "receivedMs": 81.3143,
+    "roiReadUs": 464,
+    "sourceFrame": 254,
+    "sourceUnixMs": 1796487989635
+  },
+  {
+    "receivedMs": 97.8541,
+    "roiReadUs": 680,
+    "sourceFrame": 256,
+    "sourceUnixMs": 1796487989650
+  },
+  {
+    "receivedMs": 114.7991,
+    "roiReadUs": 484,
+    "sourceFrame": 259,
+    "sourceUnixMs": 1796487989670
+  },
+  {
+    "receivedMs": 131.57330000000002,
+    "roiReadUs": 938,
+    "sourceFrame": 261,
+    "sourceUnixMs": 1796487989684
+  },
+  {
+    "receivedMs": 147.80489999999998,
+    "roiReadUs": 1016,
+    "sourceFrame": 264,
+    "sourceUnixMs": 1796487989703
+  },
+  {
+    "receivedMs": 165.64329999999998,
+    "roiReadUs": 496,
+    "sourceFrame": 266,
+    "sourceUnixMs": 1796487989718
+  },
+  {
+    "receivedMs": 183.2636,
+    "roiReadUs": 807,
+    "sourceFrame": 268,
+    "sourceUnixMs": 1796487989732
+  },
+  {
+    "receivedMs": 198.7419,
+    "roiReadUs": 501,
+    "sourceFrame": 271,
+    "sourceUnixMs": 1796487989753
+  },
+  {
+    "receivedMs": 215.865,
+    "roiReadUs": 1745,
+    "sourceFrame": 273,
+    "sourceUnixMs": 1796487989767
+  },
+  {
+    "receivedMs": 231.1259,
+    "roiReadUs": 560,
+    "sourceFrame": 276,
+    "sourceUnixMs": 1796487989787
+  },
+  {
+    "receivedMs": 247.8351,
+    "roiReadUs": 716,
+    "sourceFrame": 278,
+    "sourceUnixMs": 1796487989802
+  },
+  {
+    "receivedMs": 264.59549999999996,
+    "roiReadUs": 784,
+    "sourceFrame": 280,
+    "sourceUnixMs": 1796487989814
+  },
+  {
+    "receivedMs": 4984.3925,
+    "roiReadUs": 970,
+    "sourceFrame": 955,
+    "sourceUnixMs": 1796487994533
+  },
+  {
+    "receivedMs": 4999.0545,
+    "roiReadUs": 1491,
+    "sourceFrame": 958,
+    "sourceUnixMs": 1796487994553
+  },
+  {
+    "receivedMs": 5017.320299999999,
+    "roiReadUs": 1364,
+    "sourceFrame": 960,
+    "sourceUnixMs": 1796487994569
+  }
+]

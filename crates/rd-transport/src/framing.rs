@@ -5,9 +5,9 @@
 
 use prost::Message;
 
-use rd_proto::v0::Envelope;
 #[cfg(test)]
 use rd_proto::v0::Hello;
+use rd_proto::v0::{Codec, Envelope};
 
 /// 数据流种类（流开头 1 字节 kind）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,13 +49,17 @@ impl TryFrom<u8> for StreamKind {
     }
 }
 
-/// 视频帧头字段（05_api §3）：`u64 window_id, u32 seq, u64 pts_us, u8 flags(bit0=key), u32 len`。
+/// 视频帧头（25字节）：bit0=key，bit7=codec present，bits1..3=Codec。
+/// 未协商格式切换时codec为None，保持旧flags字节和OpenWindowAck约束。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoHeader {
     pub window_id: u64,
     pub seq: u32,
     pub pts_us: u64,
     pub keyframe: bool,
+    /// Actual bitstream codec. None preserves the legacy OpenWindowAck contract.
+    /// Only send metadata when Hello.supports_codec_switch was declared.
+    pub codec: Option<Codec>,
 }
 
 /// 瓦片帧头字段（05_api §3）：
@@ -89,6 +93,8 @@ pub const MAX_DATA_FRAME_LEN: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FrameError {
+    #[error("unknown video codec in frame header: {0}")]
+    UnknownVideoCodec(u8),
     #[error("frame header too short: need {need} bytes, got {got}")]
     HeaderTooShort { need: usize, got: usize },
     #[error("frame too large: {len} bytes (max {max})")]
@@ -103,7 +109,7 @@ pub fn encode_video_header(h: &VideoHeader, payload_len: usize) -> [u8; VIDEO_HE
     out[0..8].copy_from_slice(&h.window_id.to_le_bytes());
     out[8..12].copy_from_slice(&h.seq.to_le_bytes());
     out[12..20].copy_from_slice(&h.pts_us.to_le_bytes());
-    out[20] = u8::from(h.keyframe);
+    out[20] = u8::from(h.keyframe) | h.codec.map_or(0, |c| 0x80 | ((c as u8) << 1));
     out[21..25].copy_from_slice(&trunc_len(payload_len).to_le_bytes());
     out
 }
@@ -121,6 +127,15 @@ pub fn decode_video_header(buf: &[u8]) -> Result<(VideoHeader, u32), FrameError>
         seq: u32::from_le_bytes(buf[8..12].try_into().expect("4 bytes")),
         pts_us: u64::from_le_bytes(buf[12..20].try_into().expect("8 bytes")),
         keyframe: buf[20] & 0x01 != 0,
+        codec: if buf[20] & 0x80 != 0 {
+            let value = (buf[20] >> 1) & 7;
+            Some(
+                Codec::try_from(i32::from(value))
+                    .map_err(|_| FrameError::UnknownVideoCodec(value))?,
+            )
+        } else {
+            None
+        },
     };
     let len = u32::from_le_bytes(buf[21..25].try_into().expect("4 bytes"));
     Ok((header, len))
@@ -188,6 +203,7 @@ mod tests {
     #[test]
     fn video_header_exact_layout() {
         let h = VideoHeader {
+            codec: None,
             window_id: 0x0102030405060708,
             seq: 0x0A0B_0C0D,
             pts_us: 0x1112_1314_1516_1718,
@@ -207,6 +223,7 @@ mod tests {
     #[test]
     fn video_header_non_key_flag() {
         let h = VideoHeader {
+            codec: None,
             window_id: 7,
             seq: 9,
             pts_us: 123_456,
@@ -218,6 +235,38 @@ mod tests {
         let (decoded, len) = decode_video_header(&out).expect("decode");
         assert_eq!(decoded, h);
         assert_eq!(len, 42);
+    }
+
+    #[test]
+    fn codec_metadata_keeps_legacy_size_key_bit_and_roundtrips_all_codecs() {
+        for codec in [Codec::H264420, Codec::H264444, Codec::Hevc444, Codec::Av1] {
+            let header = VideoHeader {
+                window_id: 8,
+                seq: 9,
+                pts_us: 10,
+                keyframe: true,
+                codec: Some(codec),
+            };
+            let bytes = encode_video_header(&header, 123);
+            assert_eq!(bytes.len(), 25);
+            assert_eq!(bytes[20] & 1, 1);
+            assert_eq!(decode_video_header(&bytes).unwrap(), (header, 123));
+        }
+        let header = VideoHeader {
+            window_id: 8,
+            seq: 9,
+            pts_us: 10,
+            keyframe: false,
+            codec: None,
+        };
+        let mut bytes = encode_video_header(&header, 0);
+        bytes[20] = 0x7e; // codec bits remain reserved without the presence bit
+        assert_eq!(decode_video_header(&bytes).unwrap().0, header);
+        bytes[20] = 0x88; // presence + unknown enum 4 must not mean H264
+        assert!(matches!(
+            decode_video_header(&bytes),
+            Err(FrameError::UnknownVideoCodec(4))
+        ));
     }
 
     /// 帧头字节布局必须与 05_api §3 逐字段一致。

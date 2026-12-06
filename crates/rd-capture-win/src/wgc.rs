@@ -3,10 +3,10 @@
 //! 管线：`D3D11CreateDevice`（BGRA_SUPPORT）→ `CreateDirect3D11DeviceFromDXGIDevice`
 //! → `IGraphicsCaptureItemInterop::CreateForWindow` → `Direct3D11CaptureFramePool::
 //! CreateFreeThreaded`（BGRA8、2 缓冲）→ `FrameArrived` 回调中取纹理 → staging
-//! 拷贝 → `Map` 读回 → 按 `crop` 裁客户区 → `crossbeam_channel::bounded(2)`
+//! 拷贝 → `Map` 读回 → 按 `crop` 裁客户区 → `crossbeam_channel::bounded(1)`
 //! 满则丢旧帧。
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -35,8 +35,7 @@ use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, IDXGIAdapter, IDXGIDevice, IDXGIFactory1,
 };
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, HDC, HMONITOR,
-    MONITORINFOEXW, MONITOR_DEFAULTTOPRIMARY,
+    ClientToScreen, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
 };
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::System::WinRT::Direct3D11::{
@@ -71,7 +70,7 @@ pub struct CaptureOptions {
 
 impl Default for CaptureOptions {
     fn default() -> Self {
-        Self { max_fps: 60 }
+        Self { max_fps: 144 }
     }
 }
 
@@ -81,9 +80,36 @@ pub struct GpuSurface {
     pub device: ID3D11Device,
     pub context: ID3D11DeviceContext,
     /// 已从 WGC 帧池显存内 `CopyResource` 出的独立 `DEFAULT` 纹理（BGRA8），可安全跨线程消费。
-    pub texture: ID3D11Texture2D,
+    texture: Arc<ID3D11Texture2D>,
     /// 源纹理内客户区物理裁剪区域（全屏为 `0,0,w,h`；单窗口为客户区矩形）。
     pub crop_rect: Rect,
+}
+
+impl GpuSurface {
+    pub(crate) fn from_lease(
+        device: ID3D11Device,
+        context: ID3D11DeviceContext,
+        texture: Arc<ID3D11Texture2D>,
+        crop_rect: Rect,
+    ) -> Self {
+        Self {
+            device,
+            context,
+            texture,
+            crop_rect,
+        }
+    }
+    /// Submit all reads on `context` before releasing this surface. The capture
+    /// pool cannot overwrite the texture while any surface clone is held.
+    pub fn texture(&self) -> &ID3D11Texture2D {
+        &self.texture
+    }
+}
+
+fn available_slot<T>(pool: &[Arc<T>], start: usize) -> Option<usize> {
+    (0..pool.len())
+        .map(|offset| (start + offset) % pool.len())
+        .find(|&idx| Arc::strong_count(&pool[idx]) == 1)
 }
 
 /// 一帧客户区像素。`data` 为紧凑行排布（行距 = `stride`），BGRA8。
@@ -103,6 +129,9 @@ pub struct CapturedFrame {
     /// 会转移到后续帧，消费端不会因背压而错过。
     pub resized: bool,
     pub captured_at: Instant,
+    /// Compositor QPC projected onto this host's wall clock; missing on API failure.
+    pub clock: Option<crate::clock::CaptureClock>,
+    pub capture_ready_unix_us: u64,
     /// GPU→CPU 读回耗时（CopyResource + Map + 行拷贝），供 DoD「60fps 单帧读回 <8ms」验证。
     /// 纯 GPU 零拷贝帧记录显存内 `CopyResource` 耗时（通常 <0.1ms）。
     pub readback: Duration,
@@ -210,26 +239,10 @@ impl WindowCapture {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
-        let mut hmon = HMONITOR(hmonitor as *mut core::ffi::c_void);
-        let item = match create_item_for_monitor(hmon) {
-            Ok(it) => it,
-            Err(first_err) => {
-                // 显示拓扑刚变化或句柄失效时，兜底取主显示器 HMONITOR 重试
-                let primary =
-                    unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
-                if !primary.0.is_null() && primary != hmon {
-                    if let Ok(it) = create_item_for_monitor(primary) {
-                        tracing::info!("CreateForMonitor 句柄失效，已自动回退到主显示器句柄");
-                        hmon = primary;
-                        it
-                    } else {
-                        return Err(first_err);
-                    }
-                } else {
-                    return Err(first_err);
-                }
-            }
-        };
+        let hmon = HMONITOR(hmonitor as *mut core::ffi::c_void);
+        // Keep the requested capture scope. A stale secondary-monitor handle
+        // must never silently expose the user's primary desktop instead.
+        let item = create_item_for_monitor(hmon)?;
         // 双显卡（Intel/AMD 核显 + NVIDIA/AMD 独显 Optimus）关键兼容：
         // 优先在物理驱动该 HMONITOR 的同一块 DXGI Adapter 上创建 D3D11Device，避免跨卡全屏捕获黑屏或 0 帧。
         let (device, context) =
@@ -317,10 +330,11 @@ impl WindowCapture {
             min_interval: Duration::from_secs_f64(0.9 / opts.max_fps.max(1) as f64),
             gpu_zero_copy: AtomicBool::new(false),
             cpu_readback_once: AtomicBool::new(false),
+            counters: ProbeCounters::default(),
             state: Mutex::new(State {
                 staging: None,
                 staging_size: (0, 0),
-                gpu_pool: [None, None],
+                gpu_pool: Vec::new(),
                 gpu_pool_size: (0, 0),
                 gpu_pool_idx: 0,
                 pool_size: item_size,
@@ -374,6 +388,29 @@ impl WindowCapture {
     /// 获取本捕获会话绑定的 D3D11Device（供下游 `rd-encode` 零拷贝硬编共享同一 GPU 设备）。
     pub fn d3d_device(&self) -> ID3D11Device {
         self._shared.d3d_device.clone()
+    }
+
+    /// Runtime API readback in 100ns units, not an observed frame rate.
+    /// Older Windows may not implement this optional WGC interface.
+    pub fn min_update_interval_100ns(&self) -> windows::core::Result<i64> {
+        self.session.MinUpdateInterval().map(|value| value.Duration)
+    }
+
+    /// Opt-in aggregate diagnostics; no per-frame logging or pacing changes.
+    pub fn enable_counters(&self) {
+        self._shared.counters.enabled.store(true, Ordering::Relaxed);
+    }
+    /// Separate relaxed loads, so an in-flight callback can cross a snapshot.
+    pub fn counters(&self) -> CaptureCounters {
+        let c = &self._shared.counters;
+        CaptureCounters {
+            callbacks: c.callbacks.load(Ordering::Relaxed),
+            frames_drained: c.frames_drained.load(Ordering::Relaxed),
+            throttled: c.throttled.load(Ordering::Relaxed),
+            delivered: c.delivered.load(Ordering::Relaxed),
+            processing_failed: c.processing_failed.load(Ordering::Relaxed),
+            gpu_pool_busy: c.gpu_pool_busy.load(Ordering::Relaxed),
+        }
     }
 
     /// 运行时开启/关闭 GPU 显存零拷贝模式：
@@ -433,14 +470,36 @@ struct Shared {
     min_interval: Duration,
     gpu_zero_copy: AtomicBool,
     cpu_readback_once: AtomicBool,
+    counters: ProbeCounters,
     state: Mutex<State>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CaptureCounters {
+    pub callbacks: u64,
+    pub frames_drained: u64,
+    pub throttled: u64,
+    pub delivered: u64,
+    pub processing_failed: u64,
+    pub gpu_pool_busy: u64,
+}
+#[derive(Default)]
+struct ProbeCounters {
+    enabled: AtomicBool,
+    callbacks: AtomicU64,
+    frames_drained: AtomicU64,
+    throttled: AtomicU64,
+    delivered: AtomicU64,
+    processing_failed: AtomicU64,
+    gpu_pool_busy: AtomicU64,
 }
 
 struct State {
     staging: Option<ID3D11Texture2D>,
     staging_size: (u32, u32),
-    /// 2 槽显存内 `DEFAULT` 纹理环形缓冲，用于立刻拷贝 WGC 池帧并归还帧池。
-    gpu_pool: [Option<ID3D11Texture2D>; 2],
+    /// Bounded leases: two queued frames, one cached still frame, one encoding.
+    /// A slot is reusable only after all consumer surface clones are dropped.
+    gpu_pool: Vec<Arc<ID3D11Texture2D>>,
     gpu_pool_size: (u32, u32),
     gpu_pool_idx: usize,
     pool_size: SizeInt32,
@@ -469,12 +528,24 @@ fn lock_state(state: &Mutex<State>) -> MutexGuard<'_, State> {
 }
 
 fn on_frame_arrived(shared: &Shared, pool: &Direct3D11CaptureFramePool) {
+    let count = shared.counters.enabled.load(Ordering::Relaxed);
+    if count {
+        shared.counters.callbacks.fetch_add(1, Ordering::Relaxed);
+    }
     // 关键：无论是否节流都必须排空帧池——WGC 池（2 缓冲）满后不再触发
     // FrameArrived，一旦某次回调不取帧，事件流就会永久停止。
     // 只保留最后一帧做处理，其余（过时）帧直接丢弃。
     let mut latest = None;
+    let mut drained = 0;
     while let Ok(f) = pool.TryGetNextFrame() {
+        drained += 1;
         latest = Some(f);
+    }
+    if count {
+        shared
+            .counters
+            .frames_drained
+            .fetch_add(drained, Ordering::Relaxed);
     }
     let Some(frame) = latest else { return };
 
@@ -483,6 +554,9 @@ fn on_frame_arrived(shared: &Shared, pool: &Direct3D11CaptureFramePool) {
         let st = lock_state(&shared.state);
         if let Some(t) = st.last_sent {
             if now.duration_since(t) < shared.min_interval {
+                if count {
+                    shared.counters.throttled.fetch_add(1, Ordering::Relaxed);
+                }
                 tracing::debug!("frame arrived but throttled");
                 return; // 超出 max_fps，丢弃本次更新
             }
@@ -491,7 +565,15 @@ fn on_frame_arrived(shared: &Shared, pool: &Direct3D11CaptureFramePool) {
 
     tracing::debug!("frame arrived, processing");
     if process_frame(shared, pool, &frame, now) {
+        if count {
+            shared.counters.delivered.fetch_add(1, Ordering::Relaxed);
+        }
         lock_state(&shared.state).last_sent = Some(now);
+    } else if count {
+        shared
+            .counters
+            .processing_failed
+            .fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -503,6 +585,10 @@ fn process_frame(
     frame: &Direct3D11CaptureFrame,
     now: Instant,
 ) -> bool {
+    let clock = frame
+        .SystemRelativeTime()
+        .ok()
+        .and_then(|time| crate::clock::sample(time.Duration));
     let content = match frame.ContentSize() {
         Ok(s) => s,
         Err(e) => {
@@ -519,10 +605,13 @@ fn process_frame(
     {
         let mut st = lock_state(&shared.state);
         if content.Width != st.pool_size.Width || content.Height != st.pool_size.Height {
-            if let Err(e) = pool.Recreate(&shared.winrt_device.0, FORMAT, BUFFER_COUNT, content) {
-                tracing::warn!("帧池 Recreate 失败: {e}");
+            match pool.Recreate(&shared.winrt_device.0, FORMAT, BUFFER_COUNT, content) {
+                Ok(()) => st.pool_size = content,
+                Err(error) => {
+                    tracing::warn!("帧池 Recreate 失败，将在后续帧重试: {error}");
+                    return false;
+                }
             }
-            st.pool_size = content;
         }
     }
 
@@ -550,22 +639,19 @@ fn process_frame(
 
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     unsafe { src.GetDesc(&mut desc) };
-    if desc.Width == 0 || desc.Height == 0 {
+    let Some(bounds) = valid_content_rect((desc.Width, desc.Height), content) else {
+        // Resize can leave a clipped old surface or undefined padding. Never
+        // label a clipped texture as a complete new desktop frame.
         return false;
-    }
+    };
 
     let client = if shared.is_monitor {
-        Some(Rect {
-            x: 0,
-            y: 0,
-            w: desc.Width,
-            h: desc.Height,
-        })
+        Some(bounds)
     } else {
         client_rect_physical(
             HWND(shared.hwnd as *mut core::ffi::c_void),
-            desc.Width,
-            desc.Height,
+            bounds.w,
+            bounds.h,
         )
     };
     let Some(rect) = client else {
@@ -597,35 +683,48 @@ fn process_frame(
                     CPUAccessFlags: 0,
                     MiscFlags: 0,
                 };
-                let mut t0_tex = None;
-                let mut t1_tex = None;
-                let ok0 = unsafe {
-                    shared
-                        .d3d_device
-                        .CreateTexture2D(&gpu_desc, None, Some(&mut t0_tex))
+                let mut textures = Vec::with_capacity(4);
+                for _ in 0..4 {
+                    let mut texture = None;
+                    if unsafe {
+                        shared
+                            .d3d_device
+                            .CreateTexture2D(&gpu_desc, None, Some(&mut texture))
+                    }
+                    .is_err()
+                    {
+                        break;
+                    }
+                    if let Some(texture) = texture {
+                        textures.push(Arc::new(texture));
+                    }
                 }
-                .is_ok();
-                let ok1 = unsafe {
-                    shared
-                        .d3d_device
-                        .CreateTexture2D(&gpu_desc, None, Some(&mut t1_tex))
-                }
-                .is_ok();
-                if ok0 && ok1 && t0_tex.is_some() && t1_tex.is_some() {
-                    st.gpu_pool = [t0_tex, t1_tex];
+                if textures.len() == 4 {
+                    st.gpu_pool = textures;
                     st.gpu_pool_size = (desc.Width, desc.Height);
                     st.gpu_pool_idx = 0;
                 } else {
-                    st.gpu_pool = [None, None];
+                    st.gpu_pool.clear();
                     st.gpu_pool_size = (0, 0);
                 }
             }
-            let idx = st.gpu_pool_idx % 2;
-            st.gpu_pool_idx = st.gpu_pool_idx.wrapping_add(1);
-            st.gpu_pool[idx].clone()
+            if let Some(idx) = available_slot(&st.gpu_pool, st.gpu_pool_idx) {
+                st.gpu_pool_idx = idx + 1;
+                Some(Arc::clone(&st.gpu_pool[idx]))
+            } else if st.gpu_pool.is_empty() {
+                None // Allocation failed: retain the existing CPU fallback.
+            } else {
+                if shared.counters.enabled.load(Ordering::Relaxed) {
+                    shared
+                        .counters
+                        .gpu_pool_busy
+                        .fetch_add(1, Ordering::Relaxed);
+                }
+                return false; // Bounded backpressure; never overwrite a leased image.
+            }
         };
         if let Some(dst_tex) = gpu_dst {
-            unsafe { shared.context.CopyResource(&dst_tex, &src) };
+            unsafe { shared.context.CopyResource(dst_tex.as_ref(), &src) };
             gpu_surface = Some(GpuSurface {
                 device: shared.d3d_device.clone(),
                 context: shared.context.clone(),
@@ -728,9 +827,22 @@ fn process_frame(
             dirty,
             resized: false,
             captured_at: now,
+            clock,
+            capture_ready_unix_us: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|time| time.as_micros() as u64)
+                .unwrap_or(0),
             readback,
         },
     )
+}
+
+fn valid_content_rect(texture: (u32, u32), content: SizeInt32) -> Option<Rect> {
+    let (w, h) = (
+        u32::try_from(content.Width).ok()?,
+        u32::try_from(content.Height).ok()?,
+    );
+    (w > 0 && h > 0 && w <= texture.0 && h <= texture.1).then_some(Rect { x: 0, y: 0, w, h })
 }
 
 /// 投递一帧并维护 `resized` 信号基线（纯逻辑，`wgc.rs` 内单测覆盖）。
@@ -1026,12 +1138,128 @@ fn create_item_for_monitor(hmon: HMONITOR) -> Result<GraphicsCaptureItem> {
     let interop: IGraphicsCaptureItemInterop =
         factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
             .context("获取 IGraphicsCaptureItemInterop 工厂失败")?;
-    unsafe { interop.CreateForMonitor(hmon) }.context("CreateForMonitor 失败")
+    retry_requested_monitor(hmon, |requested| unsafe {
+        interop.CreateForMonitor(requested)
+    })
+    .context("CreateForMonitor 失败（未切换到其他显示器）")
+}
+
+fn retry_requested_monitor<T>(
+    requested: HMONITOR,
+    mut create: impl FnMut(HMONITOR) -> windows::core::Result<T>,
+) -> windows::core::Result<T> {
+    for attempt in 0..3 {
+        match create(requested) {
+            Err(error) if error.code().0 as u32 == 0x8007_0057 && attempt < 2 => {
+                std::thread::sleep(Duration::from_millis(180))
+            }
+            result => return result,
+        }
+    }
+    unreachable!("the final attempt always returns")
 }
 
 #[cfg(test)]
 mod delivery_tests {
     use super::*;
+    #[test]
+    fn actual_content_excludes_padding_and_rejects_clipped_resize_surfaces() {
+        let full = SizeInt32 {
+            Width: 3840,
+            Height: 2160,
+        };
+        assert_eq!(
+            valid_content_rect((4096, 2304), full),
+            Some(Rect {
+                x: 0,
+                y: 0,
+                w: 3840,
+                h: 2160
+            })
+        );
+        assert_eq!(
+            valid_content_rect((3840, 2160), full),
+            Some(Rect {
+                x: 0,
+                y: 0,
+                w: 3840,
+                h: 2160
+            })
+        );
+        assert_eq!(valid_content_rect((1920, 1080), full), None);
+        for content in [
+            SizeInt32 {
+                Width: 0,
+                Height: 2160,
+            },
+            SizeInt32 {
+                Width: -1,
+                Height: 2160,
+            },
+            SizeInt32 {
+                Width: 3840,
+                Height: 0,
+            },
+        ] {
+            assert_eq!(valid_content_rect((4096, 2304), content), None);
+        }
+    }
+
+    #[test]
+    fn monitor_retry_keeps_the_requested_target_on_transient_errors() {
+        let requested = HMONITOR(0x1234usize as *mut core::ffi::c_void);
+        let mut calls = Vec::new();
+        let result = retry_requested_monitor(requested, |target| {
+            calls.push(target);
+            if calls.len() < 3 {
+                Err(windows::core::Error::from_hresult(windows::core::HRESULT(
+                    0x80070057u32 as i32,
+                )))
+            } else {
+                Ok(target)
+            }
+        })
+        .unwrap();
+        assert_eq!(result, requested);
+        assert_eq!(calls, vec![requested; 3]);
+    }
+
+    #[test]
+    fn invalid_or_denied_monitor_never_changes_capture_scope() {
+        let requested = HMONITOR(0x1234usize as *mut core::ffi::c_void);
+        for (code, count) in [(0x80070057u32, 3), (0x80070005u32, 1)] {
+            let mut calls = Vec::new();
+            let result: windows::core::Result<()> = retry_requested_monitor(requested, |target| {
+                calls.push(target);
+                Err(windows::core::Error::from_hresult(windows::core::HRESULT(
+                    code as i32,
+                )))
+            });
+            assert_eq!(result.unwrap_err().code().0 as u32, code);
+            assert_eq!(calls, vec![requested; count]);
+        }
+    }
+
+    #[test]
+    fn slow_consumer_and_cached_clone_keep_texture_slots_leased() {
+        let pool: Vec<_> = (0..4).map(Arc::new).collect();
+        let queued: Vec<_> = pool.iter().map(Arc::clone).collect();
+        let cached = Arc::clone(&queued[0]);
+        assert_eq!(available_slot(&pool, 0), None);
+        let (released, wait) = std::sync::mpsc::channel();
+        let slow = std::thread::spawn(move || {
+            wait.recv().unwrap();
+            assert_eq!(*queued[0], 0); // Original frame survives later captures.
+            drop(queued);
+        });
+        assert_eq!(available_slot(&pool, 3), None);
+        released.send(()).unwrap();
+        slow.join().unwrap();
+        assert_eq!(available_slot(&pool, 0), Some(1));
+        drop(cached);
+        assert_eq!(available_slot(&pool, 0), Some(0));
+        assert_eq!(available_slot::<usize>(&[], 0), None);
+    }
 
     fn frame(resized: bool) -> CapturedFrame {
         CapturedFrame {
@@ -1043,6 +1271,8 @@ mod delivery_tests {
             dirty: None,
             resized,
             captured_at: Instant::now(),
+            clock: None,
+            capture_ready_unix_us: 0,
             readback: Duration::ZERO,
         }
     }

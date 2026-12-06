@@ -1,0 +1,16 @@
+[package]
+name = "rd-tunnel"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+quinn.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+socket2 = "0.6"
+tokio.workspace = true
+tokio-util = "0.7"
+
+[dev-dependencies]
+rd-transport = { path = "../rd-transport" }

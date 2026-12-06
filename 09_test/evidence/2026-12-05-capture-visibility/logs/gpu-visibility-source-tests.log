@@ -1,0 +1,28 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling rd-capture-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-capture-win)
+   Compiling clarity-bench v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\tools\clarity-bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.46s
+     Running unittests src\main.rs (target\debug\build\clarity-bench/48cfb18a5cc4dbdb\out\clarity_bench-48cfb18a5cc4dbdb.exe)
+
+running 6 tests
+test latency_code::tests::wire_vector ... ok
+test testwin::options_tests::cached_pacing_is_opt_in_and_invalid_requests_are_rejected ... ok
+test testwin::options_tests::fullscreen_requires_explicit_unambiguous_signed_monitor_origin ... ok
+test testwin::pacing::tests::late_source_drops_missed_ticks_instead_of_bursting_stale_frames ... ok
+test controller_state::tests::an_absent_pid_cannot_be_reported_as_visible_or_foreground ... ok
+test testwin::cached::tests::repeated_cache_recreation_releases_its_actual_gdi_objects ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\compare.rs (target\debug\build\clarity-bench/8bf408a3b665cc32\out\compare-8bf408a3b665cc32.exe)
+
+running 4 tests
+test identical_image_is_100_percent ... ok
+test png_roundtrip_preserves_pixels ... ok
+test shift_by_3px_aligns_successfully ... ok
+test blur_3x3_sharply_reduces_ratio ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+

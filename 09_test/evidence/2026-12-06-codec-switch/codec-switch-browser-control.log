@@ -1,0 +1,2 @@
+{ baseline: '017c35d', initialAckCodec: 'AV1', initialCodecSupported: true, drawn: false, diagnostics: { scope: 'controller-receive-to-canvas-submit', received: 1, submitted: 1, decoded: 0, painted: 0, droppedBeforeKey: 0, droppedForBacklog: 0, replacedBeforeDraw: 0, unmatchedOutput: 0, drawFailures: 0, resets: 1, samples: 0, decodeMs: null, outputToDrawMs: null, drawMs: null, receiveToDrawMs: null }, scope: 'legacy repository decoder, same actual H264 AU and new header; real browser control, not full native session' }
+

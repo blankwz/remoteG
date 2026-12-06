@@ -1,0 +1,75 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Blocking waiting for file lock on build directory
+   Compiling rd-capture-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-capture-win)
+   Compiling rd-window-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-window-win)
+   Compiling rd-vdisplay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-vdisplay)
+   Compiling clarity-bench v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\tools\clarity-bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 21s
+     Running unittests src\main.rs (target\debug\build\clarity-bench/7506407575fd0823\out\clarity_bench-7506407575fd0823.exe)
+
+running 7 tests
+test testwin::options_tests::cached_pacing_is_opt_in_and_invalid_requests_are_rejected ... ok
+test latency_code::tests::wire_vector ... ok
+test testwin::options_tests::fullscreen_requires_explicit_unambiguous_signed_monitor_origin ... ok
+test testwin::pacing::tests::late_source_drops_missed_ticks_instead_of_bursting_stale_frames ... ok
+test testwin::options_tests::presentation_experiments_are_explicit_and_gpu_only ... ok
+test testwin::cached::tests::repeated_cache_recreation_releases_its_actual_gdi_objects ... ok
+test controller_state::tests::an_absent_pid_cannot_be_reported_as_visible_or_foreground ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests\compare.rs (target\debug\build\clarity-bench/9425553f55f38136\out\compare-9425553f55f38136.exe)
+
+running 4 tests
+test identical_image_is_100_percent ... ok
+test shift_by_3px_aligns_successfully ... ok
+test png_roundtrip_preserves_pixels ... ok
+test blur_3x3_sharply_reduces_ratio ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running unittests src\lib.rs (target\debug\build\rd-capture-win/31a04fbaae67026c\out\rd_capture_win-31a04fbaae67026c.exe)
+
+running 11 tests
+test clock::tests::handles_non_ten_megahertz_qpc_and_subtraction_without_float_loss ... ok
+test clock::tests::preserves_future_compositor_phase_instead_of_claiming_zero_latency ... ok
+test wgc::delivery_tests::actual_content_excludes_padding_and_rejects_clipped_resize_surfaces ... ok
+test clock::tests::dxgi_ticks_use_the_actual_frequency_and_reject_invalid_values ... ok
+test wgc::delivery_tests::flag_survives_backpressure_drop ... ok
+test clock::tests::rejects_wrong_epochs_future_frames_invalid_frequency_and_underflow ... ok
+test desktop_duplication::tests::leased_pool_never_reuses_a_texture_held_by_a_consumer_or_cached_clone ... ok
+test wgc::delivery_tests::resize_sets_flag_once_each_direction ... ok
+test wgc::delivery_tests::slow_consumer_and_cached_clone_keep_texture_slots_leased ... ok
+test wgc::delivery_tests::invalid_or_denied_monitor_never_changes_capture_scope ... ok
+test wgc::delivery_tests::monitor_retry_keeps_the_requested_target_on_transient_errors ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests\crop.rs (target\debug\build\rd-capture-win/88e46a0573acd7bc\out\crop-88e46a0573acd7bc.exe)
+
+running 7 tests
+test client_outside_frame_returns_none ... ok
+test dpi_100_titled_window ... ok
+test dpi_150_titled_window ... ok
+test client_overhang_clamped_to_frame ... ok
+test minimized_empty_client_returns_none ... ok
+test secondary_monitor_negative_origin ... ok
+test borderless_window_no_offset ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\resize_signal.rs (target\debug\build\rd-capture-win/17438d128b36c0bf\out\resize_signal-17438d128b36c0bf.exe)
+
+running 1 test
+test resize_signal_fires_on_window_resize ... ignored, 需要 GUI 与 clarity-bench 可执行文件（先 cargo build -p clarity-bench）
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rd_capture_win
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

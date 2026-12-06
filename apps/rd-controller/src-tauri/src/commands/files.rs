@@ -48,6 +48,7 @@ pub struct FileEntryDto {
     pub name: String,
     pub dir: bool,
     pub size: u64,
+    pub modified_at: Option<u64>,
 }
 
 /// 传输进度事件（on_progress Channel 推送）。
@@ -156,6 +157,89 @@ pub struct FileListResultDto {
     pub entries: Vec<FileEntryDto>,
 }
 
+fn local_list(path: &str) -> Result<FileListResultDto, String> {
+    if path == "__DRIVES__" {
+        #[cfg(windows)]
+        let roots: Vec<String> = (b'A'..=b'Z')
+            .map(|ch| format!("{}:\\", ch as char))
+            .filter(|p| Path::new(p).is_dir())
+            .collect();
+        #[cfg(not(windows))]
+        let roots = vec!["/".to_string()];
+        return Ok(FileListResultDto {
+            path: path.into(),
+            entries: roots
+                .into_iter()
+                .map(|name| FileEntryDto {
+                    name,
+                    dir: true,
+                    size: 0,
+                    modified_at: None,
+                })
+                .collect(),
+        });
+    }
+    let target = if path.is_empty() {
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(PathBuf::from)
+            .ok_or("无法确定本机主目录")?
+    } else {
+        PathBuf::from(path)
+    };
+    if !target.is_absolute() {
+        return Err("请使用本机绝对路径".into());
+    }
+    let target = target
+        .canonicalize()
+        .map_err(|e| format!("打开本机目录失败：{e}"))?;
+    let mut entries = Vec::new();
+    for item in std::fs::read_dir(&target).map_err(|e| format!("读取本机目录失败：{e}"))? {
+        let item = item.map_err(|e| format!("读取本机目录条目失败：{e}"))?;
+        let Ok(meta) = item.metadata() else {
+            continue;
+        };
+        entries.push(FileEntryDto {
+            name: item.file_name().to_string_lossy().into_owned(),
+            dir: meta.is_dir(),
+            size: if meta.is_dir() { 0 } else { meta.len() },
+            modified_at: meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs()),
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.dir
+            .cmp(&a.dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(FileListResultDto {
+        path: target.display().to_string(),
+        entries,
+    })
+}
+
+#[tauri::command]
+pub async fn file_local_list(path: String) -> Result<FileListResultDto, String> {
+    tokio::task::spawn_blocking(move || local_list(&path))
+        .await
+        .map_err(|e| format!("本机目录任务失败：{e}"))?
+}
+
+#[tauri::command]
+pub async fn file_local_mkdir(path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let path = PathBuf::from(path);
+        if !path.is_absolute() || !path.parent().is_some_and(Path::is_dir) {
+            return Err("请在已有绝对路径下新建文件夹".into());
+        }
+        std::fs::create_dir(path).map_err(|e| format!("新建本机文件夹失败：{e}"))
+    })
+    .await
+    .map_err(|e| format!("新建文件夹任务失败：{e}"))?
+}
+
 /// 列被控端目录：path 为绝对路径，空 = 被控端主目录。
 #[tauri::command]
 pub async fn file_list(
@@ -176,7 +260,19 @@ pub async fn file_list(
             path,
             entries: entries
                 .into_iter()
-                .map(|FileEntry { name, dir, size }| FileEntryDto { name, dir, size })
+                .map(
+                    |FileEntry {
+                         name,
+                         dir,
+                         size,
+                         modified_unix_secs,
+                     }| FileEntryDto {
+                        name,
+                        dir,
+                        size,
+                        modified_at: (modified_unix_secs > 0).then_some(modified_unix_secs),
+                    },
+                )
                 .collect(),
         }),
         Some(envelope::Msg::Error(e)) => Err(agent_error(&e)),
@@ -190,10 +286,24 @@ pub async fn file_list(
 pub async fn file_send(
     device_id: String,
     paths: Vec<String>,
+    dest_dir: Option<String>,
     on_progress: Channel<XferProgressDto>,
     state: State<'_, ConnManager>,
 ) -> Result<(), String> {
     let conn = get_conn(&state, &device_id)?;
+    let dest_dir = dest_dir.unwrap_or_default();
+    if !dest_dir.is_empty() {
+        let info = conn
+            .rpc(envelope::Msg::FileListReq(FileListReq {
+                path: "__FILE_TRANSFER_INFO__".into(),
+            }))
+            .await
+            .map_err(|e| format!("确认远端文件传输能力失败：{e:#}"))?;
+        if !matches!(info.msg, Some(envelope::Msg::FileListAck(ref info)) if info.entries.iter().any(|e| e.name == "destination_dir_v1"))
+        {
+            return Err("被控端不支持指定接收目录，请升级被控端后重试".into());
+        }
+    }
     for local in paths {
         let path = PathBuf::from(&local);
         let name = path
@@ -201,13 +311,19 @@ pub async fn file_send(
             .and_then(|n| n.to_str())
             .ok_or_else(|| format!("路径不含文件名：{local}"))?
             .to_string();
-        let size = std::fs::metadata(&path)
-            .map_err(|e| format!("读取文件信息失败（{local}）：{e}"))?
-            .len();
         let xfer_id = next_xfer_id();
         let (tx, mut rx) = tokio::sync::mpsc::channel::<rd_proto::v0::Envelope>(64);
         conn.register_xfer(xfer_id, tx);
-        let result = push_one(&conn, xfer_id, &name, size, &path, &on_progress, &mut rx).await;
+        let result = push_one(
+            &conn,
+            xfer_id,
+            &name,
+            &path,
+            &dest_dir,
+            &on_progress,
+            &mut rx,
+        )
+        .await;
         conn.unregister_xfer(xfer_id);
         result?;
     }
@@ -219,20 +335,28 @@ async fn push_one(
     conn: &Arc<DeviceConn>,
     xfer_id: u64,
     name: &str,
-    size: u64,
     path: &Path,
+    dest_dir: &str,
     on_progress: &Channel<XferProgressDto>,
     rx: &mut tokio::sync::mpsc::Receiver<rd_proto::v0::Envelope>,
 ) -> Result<(), String> {
     let mut file = tokio::fs::File::open(path)
         .await
         .map_err(|e| format!("打开文件失败：{e}"))?;
+    let metadata = file
+        .metadata()
+        .await
+        .map_err(|e| format!("读取文件信息失败：{e}"))?;
+    if !metadata.is_file() {
+        return Err("请选择普通文件进行传输".into());
+    }
+    let size = metadata.len();
     let offer = envelope::Msg::FileXferOffer(FileXferOffer {
         xfer_id,
         name: name.to_string(),
         size,
         pull: false,
-        remote_path: String::new(),
+        remote_path: dest_dir.to_string(),
     });
     conn.send(offer)
         .await
@@ -253,6 +377,21 @@ async fn push_one(
     let mut seq: u32 = 0;
     let mut buf = vec![0u8; CHUNK_SIZE];
     loop {
+        if rx.is_closed() {
+            return Err("传输已取消".into());
+        }
+        // A receiver may refuse the offer before we finish sending a large file.
+        if let Ok(env) = rx.try_recv() {
+            match env.msg {
+                Some(envelope::Msg::FileXferAck(ack)) if !ack.ok => {
+                    return Err(format!("被控端接收失败：{}", ack.message));
+                }
+                Some(envelope::Msg::FileCancel(m)) => {
+                    return Err(format!("传输已取消：{}", m.reason));
+                }
+                _ => {}
+            }
+        }
         let n = file
             .read(&mut buf)
             .await
@@ -529,6 +668,31 @@ pub async fn file_cancel(
 #[cfg(test)]
 mod tests {
     use super::{dedupe_target, sanitize_file_name};
+
+    #[test]
+    fn local_directory_listing_has_real_paths_types_sizes_and_dates() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("folder")).unwrap();
+        std::fs::write(dir.path().join("file.bin"), b"abcd").unwrap();
+        let listing = super::local_list(&dir.path().display().to_string()).unwrap();
+        assert!(std::path::Path::new(&listing.path).is_absolute());
+        assert!(listing.entries[0].dir);
+        let file = listing
+            .entries
+            .iter()
+            .find(|e| e.name == "file.bin")
+            .unwrap();
+        assert_eq!(file.size, 4);
+        assert!(file.modified_at.is_some());
+        assert!(super::local_list("relative/path").is_err());
+        assert!(
+            super::local_list("__DRIVES__")
+                .unwrap()
+                .entries
+                .iter()
+                .all(|e| e.dir)
+        );
+    }
 
     #[test]
     fn 消毒取末段替换非法字符() {

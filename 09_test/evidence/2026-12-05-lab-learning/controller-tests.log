@@ -1,0 +1,118 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Blocking waiting for file lock on build directory
+   Compiling rd-controller v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 29s
+     Running unittests src\lib.rs (target\debug\build\rd-controller/17936a9864fe688a\out\rd_controller_lib-17936a9864fe688a.exe)
+
+running 106 tests
+test commands::devices::addr_tests::无端口自动补默认 ... ok
+test commands::devices::wol_tests::旧版devices_json缺mac字段可反序列化 ... ok
+test commands::devices::addr_tests::已带端口原样保留 ... ok
+test commands::devices::wol_tests::mac列表解析_去空白转大写 ... ok
+test commands::devices::wol_tests::魔术包拒绝非法mac ... ok
+test commands::devices::wol_tests::魔术包结构_6xff加16次mac ... ok
+test commands::devices::easytier_invite_tests::self_discovery_filters_local_ip_and_fingerprint ... ok
+test commands::devices::easytier_invite_tests::easytier_invite_roundtrip ... ok
+test commands::files::tests::消毒取末段替换非法字符 ... ok
+test commands::input::tests::mouse_move_datagram_layout_is_little_endian ... ok
+test commands::input::tests::mouse_move_datagram_negative_coords_encode_signed_le ... ok
+test commands::input::tests::mouse_move_datagram_zero_values_match_reference_bytes ... ok
+test commands::input::tests::seq_increments_per_device_independently ... ok
+test commands::input::tests::seq_first_value_is_one ... ok
+test commands::lab::stun_and_pool_tests::benchmark_p99_uses_upper_tail_not_p95_or_placeholder ... ok
+test commands::lab::stun_and_pool_tests::p2p_token_roundtrip ... ok
+test commands::lab::stun_and_pool_tests::extract_easytier_uris_from_json_and_text ... ok
+test commands::lab::stun_and_pool_tests::parse_rfc5389_xor_mapped_ipv4 ... ok
+test commands::launcher::tests::rejects_incompatible_peer_catalog_and_unknown_kinds ... ok
+test commands::files::tests::去重_存在才递增 ... ok
+test commands::relay_deploy::tests::docker_deploy_embeds_real_websocket_relay_and_requires_health ... ok
+test commands::relay_deploy::tests::env_live_ssh_deploy ... ignored
+test commands::relay_deploy::tests::normalize_key_path_strips_quotes ... ok
+test commands::relay_deploy::tests::validate_host_accepts_ip_and_domain ... ok
+test commands::relay_deploy::tests::parse_ssh_endpoint_handles_host_port_and_user ... ok
+test commands::relay_deploy::tests::validate_user_rejects_injection ... ok
+test commands::relay_deploy::tests::validate_host_rejects_injection_and_unsplit_port ... ok
+test commands::session::tests::ack_to_dto_maps_fields_and_string_id ... ok
+test commands::session::tests::ack_to_dto_tolerates_unknown_enum_values ... ok
+test commands::session::tests::agent_error_includes_code_and_message ... ok
+test commands::session::tests::child_added_event_carries_child_info ... ok
+test commands::session::tests::child_events_forwarded_when_root_matches ... ok
+test commands::session::tests::empty_fit_degraded_message_is_none ... ok
+test commands::session::tests::events_of_other_roots_are_dropped ... ok
+test commands::session::tests::fit_degraded_error_maps_to_event ... ok
+test commands::session::tests::fit_dto_maps_to_proto_values ... ok
+test commands::session::tests::fit_dto_deserializes_uppercase_json ... ok
+test commands::session::tests::group_window_dto_maps_id_to_string ... ok
+test commands::session::tests::non_group_messages_are_dropped ... ok
+test commands::session::tests::other_errors_are_not_forwarded ... ok
+test commands::session::tests::parse_window_id_accepts_decimal_and_strips_space ... ok
+test commands::session::tests::parse_window_id_rejects_garbage_and_negative ... ok
+test commands::session::tests::stats_report_forwarded_without_window_id ... ok
+test commands::term::tests::opened_to_dto_serializes_camel_case ... ok
+test commands::term::tests::terminal_error_includes_code_and_message ... ok
+test commands::touch::tests::drag_scrolls_then_fling ... ok
+test commands::touch::tests::long_press_right_clicks ... ok
+test commands::touch::tests::momentum_frames_end_phase_then_none ... ok
+test commands::touch::tests::missing_snapshot_degrades_to_plain_click ... ok
+test commands::touch::tests::scale_enlarges_slop_threshold ... ok
+test commands::touch::tests::outside_region_passes_as_basic_mouse ... ok
+test commands::touch::tests::snapshot_persists_across_batches ... ok
+test commands::touch::tests::tap_on_close_yields_close_command ... ok
+test commands::touch::tests::tap_outside_close_is_plain_click ... ok
+test commands::touch::tests::tap_replays_click_at_press_position ... ok
+test commands::touch::tests::to_client_rel_shifts_origin ... ok
+test commands::tunnels::tests::rejects_public_listeners_and_ssh_argument_injection ... ok
+test commands::tunnels::tests::ssh_host_key_identity_tracks_remote_device_and_target ... ok
+test commands::waystation::tests::normalize_url_handles_cf_worker_and_ip_port ... ok
+test commands::windows::tests::base64_matches_rfc4648_vectors ... ok
+test commands::windows::tests::child_window_event_is_filtered ... ok
+test commands::windows::tests::destroyed_with_empty_info_is_top_level_by_root_zero ... ok
+test commands::windows::tests::icon_data_url_is_png_mime_with_base64_body ... ok
+test commands::windows::tests::kind_name_maps_all_proto_kinds ... ok
+test commands::windows::tests::non_window_event_envelope_is_ignored ... ok
+test commands::windows::tests::to_dto_maps_fields_and_string_id ... ok
+test commands::windows::tests::top_level_when_root_id_self_referencing ... ok
+test commands::windows::tests::top_level_when_root_id_zero ... ok
+test commands::files::tests::local_directory_listing_has_real_paths_types_sizes_and_dates ... ok
+test conn::tests::child_chain_and_cycles_terminate ... ok
+test conn::tests::child_window_maps_to_root_channel ... ok
+test conn::tests::decode_caps_to_hello_fields ... ok
+test commands::preferences::tests::failed_replace_preserves_existing_target_and_cleans_temporary_file ... ok
+test conn::tests::frame_prefixes_and_headers ... ok
+test conn::tests::host_display_name_is_nonempty ... ok
+test conn::tests::pair_error_messages_are_user_friendly ... ok
+test conn::tests::cancelled_rpc_removes_its_pending_waiter ... ok
+test commands::preferences::tests::mode_is_atomic_and_readable_after_reopening ... ok
+test commands::preferences::tests::corrupt_value_is_reported_and_explicit_user_save_repairs_only_this_flag ... ok
+test commands::tunnels::tests::persisted_rules_replace_atomically_and_reload_stopped ... ok
+test conn::tests::explicit_sandbox_keeps_identity_stable_and_rejects_relative_paths ... ok
+test conn::tests::remove_if_same_is_noop_for_missing_or_other_instance ... ok
+test conn::tests::parse_pair_reply_maps_agent_error_codes ... ok
+test conn::tests::req_table_allocates_unique_nonzero_ids ... ok
+test conn::tests::req_table_routes_response_to_matching_waiter ... ok
+test conn::tests::pairing_empty_payload_ok_is_protocol_error ... ok
+test conn::tests::pairing_agent_reject_maps_to_fail ... ok
+test conn::tests::req_table_timeout_removes_waiter ... ok
+test conn::tests::req_table_unknown_id_is_broadcast ... ok
+test conn::tests::resolve_addr_fills_default_port ... ok
+test conn::tests::term_register_and_buffer_then_flush_in_order ... ok
+test conn::tests::term_buffer_expires_after_ttl ... ok
+test conn::tests::term_remove_clears_all_state ... ok
+test conn::tests::tile_qoi_roundtrip_and_size_check ... ok
+test conn::tests::tile_unknown_fmt_rejected ... ok
+test conn::tests::unmapped_window_resolves_to_none ... ok
+test conn::tests::watcher_of_replaced_conn_keeps_new_connection ... ok
+test conn::tests::unregister_root_clears_child_mapping ... ok
+test conn::tests::watcher_cleans_up_own_truly_closed_connection ... ok
+test conn::tests::tile_zstd_bgra_converted_to_rgba ... ok
+test platform::tests::forward_addrs_collects_localhost_ports ... ok
+test platform::tests::forward_rule_valid_and_invalid ... ok
+test conn::tests::pairing_rejects_bogus_agent_mac ... ok
+test conn::tests::pairing_full_flow_against_mock_agent ... ok
+test commands::relay_deploy::tests::prepared_key_is_normalized_and_removed_on_drop ... ok
+test commands::lab::stun_and_pool_tests::two_step_port_restricted_nat_punch_succeeds ... ok
+
+test result: ok. 105 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.55s
+

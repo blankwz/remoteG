@@ -1,0 +1,27 @@
+{
+  "error": null,
+  "result": {
+    "cachedCloneBlocksReuse": true,
+    "fourLeasesBlockReuse": true,
+    "releasedSlotResumesCapture": true,
+    "replacementCode": [
+      1796488648875,
+      576
+    ],
+    "retainedCodes": [
+      [
+        1796488648777,
+        562
+      ],
+      [
+        1796488648814,
+        567
+      ],
+      [
+        1796488648826,
+        569
+      ]
+    ],
+    "retainedTexturesUnchanged": true
+  }
+}

@@ -1,0 +1,3 @@
+12-05 09:46:47.629 I/am_anr  (  651): [0,1048,com.android.phone,952647245,Broadcast of Intent { act=android.safetycenter.action.REFRESH_SAFETY_SOURCES flg=0x10000010 xflg=0x4 pkg=com.android.phone cmp=com.android.phone/.security.SafetySourceReceiver (has extras) }]
+12-05 09:46:52.937 I/am_anr  (  651): [0,892,com.android.systemui,550026765,executing service com.android.systemui/.SystemUIService, waited 20135ms]
+12-05 09:47:08.932 I/am_anr  (  651): [0,1400,com.google.android.apps.messaging:rcs,684441157,Process ProcessRecord{1402bff 1400:com.google.android.apps.messaging:rcs/u0a145} failed to complete startup]

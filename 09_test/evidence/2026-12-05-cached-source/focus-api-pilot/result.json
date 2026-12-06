@@ -1,0 +1,6106 @@
+{
+  "sourceWindowId": "8064596",
+  "controllerEnvironment": {
+    "beforeFocusRequest": {
+      "nativeVisible": true,
+      "nativeMinimized": false,
+      "nativeFocused": false,
+      "documentVisibility": "visible",
+      "documentHasFocus": true,
+      "screenWidth": 1920,
+      "screenHeight": 1080,
+      "dpr": 1
+    },
+    "before": {
+      "nativeVisible": true,
+      "nativeMinimized": false,
+      "nativeFocused": false,
+      "documentVisibility": "visible",
+      "documentHasFocus": true,
+      "screenWidth": 1920,
+      "screenHeight": 1080,
+      "dpr": 1
+    },
+    "after": {
+      "nativeVisible": true,
+      "nativeMinimized": false,
+      "nativeFocused": false,
+      "documentVisibility": "visible",
+      "documentHasFocus": true,
+      "screenWidth": 1920,
+      "screenHeight": 1080,
+      "dpr": 1
+    },
+    "focusRequestError": null
+  },
+  "decodedWhitePatch": [
+    255,
+    255,
+    255
+  ],
+  "scope": "same-host-source-GDI-marker-to-controller-Canvas-submit",
+  "stages": [
+    "GDI source paint",
+    "WGC",
+    "encoder",
+    "QUIC",
+    "Tauri raw Channel",
+    "WebCodecs",
+    "Canvas drawImage"
+  ],
+  "sampling": "first appearance of each unique optical code, observed on every successful draw; independent of throttled FrameAck",
+  "excluded": [
+    "monitor scan-out",
+    "cross-host clock synchronization",
+    "4K/144Hz acceptance"
+  ],
+  "nativeBridge": true,
+  "requestedFps": 144,
+  "width": 800,
+  "height": 600,
+  "codec": "H264_420",
+  "uniqueOpticalSamples": 30,
+  "rejectedCodes": 0,
+  "duplicateCodes": 0,
+  "warmupSamples": 10,
+  "observedUniqueCodeHz": 54.30711610486891,
+  "sourceTimerTargetHz": 144,
+  "elapsedMs": 2343.2999999998137,
+  "clockBeforeMs": -0.800048828125,
+  "clockAfterMs": -0.199951171875,
+  "latencyMs": {
+    "p50": 15.5,
+    "p95": 105.900146484375,
+    "p99": 123.800048828125
+  },
+  "acceptance": {
+    "baselineP95LimitMs": 25,
+    "baselinePassed": false,
+    "controllerEnvironmentValid": false
+  },
+  "stageLatencyMs": {
+    "sourceToSenderMs": {
+      "samples": 30,
+      "p50": 8.408935546875,
+      "p95": 11.06494140625,
+      "p99": 12.361083984375
+    },
+    "senderToNativeMs": {
+      "samples": 30,
+      "p50": 2.573974609375,
+      "p95": 4.47607421875,
+      "p99": 4.873046875
+    },
+    "nativeToWebViewMs": {
+      "samples": 30,
+      "p50": 3.31005859375,
+      "p95": 71.55224609375,
+      "p99": 88.406982421875
+    },
+    "webViewToDrawMs": {
+      "samples": 30,
+      "p50": 1.199951171875,
+      "p95": 25.10009765625,
+      "p99": 27.800048828125
+    },
+    "captureReadbackMs": {
+      "samples": 30,
+      "p50": 0.043,
+      "p95": 0.105,
+      "p99": 0.117
+    },
+    "captureQueueMs": {
+      "samples": 30,
+      "p50": 0.035,
+      "p95": 0.071,
+      "p99": 0.073
+    },
+    "encodeCallMs": {
+      "samples": 30,
+      "p50": 1.883,
+      "p95": 2.249,
+      "p99": 2.499
+    },
+    "callbackToDrawMs": {
+      "samples": 30,
+      "p50": 7.045166015625,
+      "p95": 98.590087890625,
+      "p99": 112.9951171875
+    },
+    "sourceToCallbackMs": {
+      "samples": 30,
+      "p50": 8.301025390625,
+      "p95": 11,
+      "p99": 12.2109375
+    }
+  },
+  "compositorPhaseMs": {
+    "interpretation": "WGC SystemRelativeTime projected from QPC. Observed ahead of callback on this host; signed phase offsets, NOT elapsed stage latency or an acceptance gate.",
+    "sourceToCompositorPhaseMs": {
+      "samples": 30,
+      "p50": 21.737060546875,
+      "p95": 25.071044921875,
+      "p99": 25.12890625
+    },
+    "compositorPhaseToCallbackMs": {
+      "samples": 30,
+      "p50": -13.61,
+      "p95": -12.807,
+      "p99": -12.746
+    },
+    "compositorPhaseToDrawMs": {
+      "samples": 30,
+      "p50": -6.65087890625,
+      "p95": 85.84423828125,
+      "p99": 99.4150390625
+    }
+  },
+  "captureTrace": {
+    "samples": 40,
+    "overwritten": 0,
+    "unmatched": 0,
+    "calibrated": 30,
+    "firstUncalibrated": null
+  },
+  "decoder": {
+    "scope": "controller-receive-to-canvas-submit",
+    "received": 40,
+    "submitted": 40,
+    "decoded": 40,
+    "painted": 40,
+    "droppedBeforeKey": 0,
+    "droppedForBacklog": 0,
+    "replacedBeforeDraw": 0,
+    "unmatchedOutput": 0,
+    "drawFailures": 0,
+    "resets": 0,
+    "samples": 40,
+    "decodeMs": {
+      "p50": 1.2000000001862645,
+      "p95": 173,
+      "p99": 176.79999999981374
+    },
+    "outputToDrawMs": {
+      "p50": 0,
+      "p95": 0.09999999962747097,
+      "p99": 0.39999999944120646
+    },
+    "drawMs": {
+      "p50": 0.2999999998137355,
+      "p95": 0.40000000037252903,
+      "p99": 7.6000000005587935
+    },
+    "receiveToDrawMs": {
+      "p50": 1.400000000372529,
+      "p95": 173.5,
+      "p99": 177.1000000005588
+    }
+  },
+  "latestStats": {
+    "fps": 27,
+    "decodedFps": 27,
+    "pipeline": {
+      "scope": "controller-receive-to-canvas-submit",
+      "received": 27,
+      "submitted": 27,
+      "decoded": 27,
+      "painted": 27,
+      "droppedBeforeKey": 0,
+      "droppedForBacklog": 0,
+      "replacedBeforeDraw": 0,
+      "unmatchedOutput": 0,
+      "drawFailures": 0,
+      "resets": 0,
+      "samples": 27,
+      "decodeMs": {
+        "p50": 3.199999999254942,
+        "p95": 175.5,
+        "p99": 176.79999999981374
+      },
+      "outputToDrawMs": {
+        "p50": 0,
+        "p95": 0.09999999962747097,
+        "p99": 0.39999999944120646
+      },
+      "drawMs": {
+        "p50": 0.2999999998137355,
+        "p95": 0.599999999627471,
+        "p99": 7.6000000005587935
+      },
+      "receiveToDrawMs": {
+        "p50": 3.7000000001862645,
+        "p95": 175.6000000005588,
+        "p99": 177.1000000005588
+      }
+    },
+    "decodeMs": 0.8999999994412065,
+    "width": 800,
+    "height": 600,
+    "colorSpace": "BT.709 Limited"
+  },
+  "samples": [
+    {
+      "sourceUnixMs": 1796438125475,
+      "sourceFrame": 356,
+      "renderedSeq": 11,
+      "senderPtsUs": "1796438125485917",
+      "drawnUnixMs": 1796438125598.8,
+      "latencyMs": 123.800048828125,
+      "sourceToSenderMs": 10.9169921875,
+      "senderToNativeMs": 4.47607421875,
+      "nativeToWebViewMs": 88.406982421875,
+      "webViewToDrawMs": 20,
+      "trace": {
+        "seq": 11,
+        "ptsUs": 1796438125485917,
+        "compositorUnixUs": 1796438125499385,
+        "callbackUnixUs": 1796438125485805,
+        "captureReadyUnixUs": 1796438125485886,
+        "encodeStartUnixUs": 1796438125485927,
+        "encodeEndUnixUs": 1796438125487810,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.041,
+      "encodeCallMs": 1.883,
+      "captureReadbackMs": 0.081,
+      "sourceToCompositorPhaseMs": 24.385009765625,
+      "compositorPhaseToCallbackMs": -13.58,
+      "compositorPhaseToDrawMs": 99.4150390625,
+      "callbackToDrawMs": 112.9951171875,
+      "sourceToCallbackMs": 10.804931640625
+    },
+    {
+      "sourceUnixMs": 1796438125496,
+      "sourceFrame": 359,
+      "renderedSeq": 12,
+      "senderPtsUs": "1796438125503380",
+      "drawnUnixMs": 1796438125601.9001,
+      "latencyMs": 105.900146484375,
+      "sourceToSenderMs": 7.3798828125,
+      "senderToNativeMs": 3.968017578125,
+      "nativeToWebViewMs": 71.55224609375,
+      "webViewToDrawMs": 23,
+      "trace": {
+        "seq": 12,
+        "ptsUs": 1796438125503380,
+        "compositorUnixUs": 1796438125516056,
+        "callbackUnixUs": 1796438125503310,
+        "captureReadyUnixUs": 1796438125503354,
+        "encodeStartUnixUs": 1796438125503390,
+        "encodeEndUnixUs": 1796438125505492,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.036,
+      "encodeCallMs": 2.102,
+      "captureReadbackMs": 0.044,
+      "sourceToCompositorPhaseMs": 20.055908203125,
+      "compositorPhaseToCallbackMs": -12.746,
+      "compositorPhaseToDrawMs": 85.84423828125,
+      "callbackToDrawMs": 98.590087890625,
+      "sourceToCallbackMs": 7.31005859375
+    },
+    {
+      "sourceUnixMs": 1796438125510,
+      "sourceFrame": 361,
+      "renderedSeq": 13,
+      "senderPtsUs": "1796438125519360",
+      "drawnUnixMs": 1796438125604.1,
+      "latencyMs": 94.10009765625,
+      "sourceToSenderMs": 9.360107421875,
+      "senderToNativeMs": 4.08984375,
+      "nativeToWebViewMs": 55.550048828125,
+      "webViewToDrawMs": 25.10009765625,
+      "trace": {
+        "seq": 13,
+        "ptsUs": 1796438125519360,
+        "compositorUnixUs": 1796438125532727,
+        "callbackUnixUs": 1796438125519281,
+        "captureReadyUnixUs": 1796438125519321,
+        "encodeStartUnixUs": 1796438125519371,
+        "encodeEndUnixUs": 1796438125521549,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.05,
+      "encodeCallMs": 2.178,
+      "captureReadbackMs": 0.04,
+      "sourceToCompositorPhaseMs": 22.72705078125,
+      "compositorPhaseToCallbackMs": -13.446,
+      "compositorPhaseToDrawMs": 71.373046875,
+      "callbackToDrawMs": 84.819091796875,
+      "sourceToCallbackMs": 9.281005859375
+    },
+    {
+      "sourceUnixMs": 1796438125531,
+      "sourceFrame": 364,
+      "renderedSeq": 14,
+      "senderPtsUs": "1796438125536585",
+      "drawnUnixMs": 1796438125606.9001,
+      "latencyMs": 75.900146484375,
+      "sourceToSenderMs": 5.5849609375,
+      "senderToNativeMs": 4.873046875,
+      "nativeToWebViewMs": 37.64208984375,
+      "webViewToDrawMs": 27.800048828125,
+      "trace": {
+        "seq": 14,
+        "ptsUs": 1796438125536585,
+        "compositorUnixUs": 1796438125549395,
+        "callbackUnixUs": 1796438125536505,
+        "captureReadyUnixUs": 1796438125536559,
+        "encodeStartUnixUs": 1796438125536596,
+        "encodeEndUnixUs": 1796438125539095,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.037,
+      "encodeCallMs": 2.499,
+      "captureReadbackMs": 0.054,
+      "sourceToCompositorPhaseMs": 18.39501953125,
+      "compositorPhaseToCallbackMs": -12.89,
+      "compositorPhaseToDrawMs": 57.505126953125,
+      "callbackToDrawMs": 70.395263671875,
+      "sourceToCallbackMs": 5.5048828125
+    },
+    {
+      "sourceUnixMs": 1796438125593,
+      "sourceFrame": 373,
+      "renderedSeq": 15,
+      "senderPtsUs": "1796438125602622",
+      "drawnUnixMs": 1796438125615.3,
+      "latencyMs": 22.300048828125,
+      "sourceToSenderMs": 9.6220703125,
+      "senderToNativeMs": 3.718017578125,
+      "nativeToWebViewMs": 7.4599609375,
+      "webViewToDrawMs": 1.5,
+      "trace": {
+        "seq": 15,
+        "ptsUs": 1796438125602622,
+        "compositorUnixUs": 1796438125616106,
+        "callbackUnixUs": 1796438125602547,
+        "captureReadyUnixUs": 1796438125602592,
+        "encodeStartUnixUs": 1796438125602628,
+        "encodeEndUnixUs": 1796438125604678,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.036,
+      "encodeCallMs": 2.05,
+      "captureReadbackMs": 0.045,
+      "sourceToCompositorPhaseMs": 23.10595703125,
+      "compositorPhaseToCallbackMs": -13.559,
+      "compositorPhaseToDrawMs": -0.805908203125,
+      "callbackToDrawMs": 12.7529296875,
+      "sourceToCallbackMs": 9.547119140625
+    },
+    {
+      "sourceUnixMs": 1796438125614,
+      "sourceFrame": 376,
+      "renderedSeq": 16,
+      "senderPtsUs": "1796438125618920",
+      "drawnUnixMs": 1796438125625.9001,
+      "latencyMs": 11.900146484375,
+      "sourceToSenderMs": 4.919921875,
+      "senderToNativeMs": 2.2890625,
+      "nativeToWebViewMs": 3.291015625,
+      "webViewToDrawMs": 1.400146484375,
+      "trace": {
+        "seq": 16,
+        "ptsUs": 1796438125618920,
+        "compositorUnixUs": 1796438125632718,
+        "callbackUnixUs": 1796438125618855,
+        "captureReadyUnixUs": 1796438125618892,
+        "encodeStartUnixUs": 1796438125618925,
+        "encodeEndUnixUs": 1796438125620466,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.033,
+      "encodeCallMs": 1.541,
+      "captureReadbackMs": 0.037,
+      "sourceToCompositorPhaseMs": 18.718017578125,
+      "compositorPhaseToCallbackMs": -13.863,
+      "compositorPhaseToDrawMs": -6.81787109375,
+      "callbackToDrawMs": 7.045166015625,
+      "sourceToCallbackMs": 4.85498046875
+    },
+    {
+      "sourceUnixMs": 1796438125628,
+      "sourceFrame": 378,
+      "renderedSeq": 17,
+      "senderPtsUs": "1796438125635730",
+      "drawnUnixMs": 1796438125642.9001,
+      "latencyMs": 14.900146484375,
+      "sourceToSenderMs": 7.72998046875,
+      "senderToNativeMs": 2.72509765625,
+      "nativeToWebViewMs": 2.945068359375,
+      "webViewToDrawMs": 1.5,
+      "trace": {
+        "seq": 17,
+        "ptsUs": 1796438125635730,
+        "compositorUnixUs": 1796438125649389,
+        "callbackUnixUs": 1796438125635591,
+        "captureReadyUnixUs": 1796438125635696,
+        "encodeStartUnixUs": 1796438125635739,
+        "encodeEndUnixUs": 1796438125637901,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.043,
+      "encodeCallMs": 2.162,
+      "captureReadbackMs": 0.105,
+      "sourceToCompositorPhaseMs": 21.388916015625,
+      "compositorPhaseToCallbackMs": -13.798,
+      "compositorPhaseToDrawMs": -6.48876953125,
+      "callbackToDrawMs": 7.30908203125,
+      "sourceToCallbackMs": 7.591064453125
+    },
+    {
+      "sourceUnixMs": 1796438125641,
+      "sourceFrame": 380,
+      "renderedSeq": 18,
+      "senderPtsUs": "1796438125652065",
+      "drawnUnixMs": 1796438125659.8,
+      "latencyMs": 18.800048828125,
+      "sourceToSenderMs": 11.06494140625,
+      "senderToNativeMs": 2.573974609375,
+      "nativeToWebViewMs": 3.461181640625,
+      "webViewToDrawMs": 1.699951171875,
+      "trace": {
+        "seq": 18,
+        "ptsUs": 1796438125652065,
+        "compositorUnixUs": 1796438125666071,
+        "callbackUnixUs": 1796438125652000,
+        "captureReadyUnixUs": 1796438125652039,
+        "encodeStartUnixUs": 1796438125652070,
+        "encodeEndUnixUs": 1796438125654028,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.031,
+      "encodeCallMs": 1.958,
+      "captureReadbackMs": 0.039,
+      "sourceToCompositorPhaseMs": 25.071044921875,
+      "compositorPhaseToCallbackMs": -14.071,
+      "compositorPhaseToDrawMs": -6.27099609375,
+      "callbackToDrawMs": 7.800048828125,
+      "sourceToCallbackMs": 11
+    },
+    {
+      "sourceUnixMs": 1796438125662,
+      "sourceFrame": 383,
+      "renderedSeq": 19,
+      "senderPtsUs": "1796438125668922",
+      "drawnUnixMs": 1796438125675.6,
+      "latencyMs": 13.60009765625,
+      "sourceToSenderMs": 6.922119140625,
+      "senderToNativeMs": 2.394775390625,
+      "nativeToWebViewMs": 3.083251953125,
+      "webViewToDrawMs": 1.199951171875,
+      "trace": {
+        "seq": 19,
+        "ptsUs": 1796438125668922,
+        "compositorUnixUs": 1796438125682727,
+        "callbackUnixUs": 1796438125668854,
+        "captureReadyUnixUs": 1796438125668894,
+        "encodeStartUnixUs": 1796438125668927,
+        "encodeEndUnixUs": 1796438125670623,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.033,
+      "encodeCallMs": 1.696,
+      "captureReadbackMs": 0.04,
+      "sourceToCompositorPhaseMs": 20.72705078125,
+      "compositorPhaseToCallbackMs": -13.873,
+      "compositorPhaseToDrawMs": -7.126953125,
+      "callbackToDrawMs": 6.74609375,
+      "sourceToCallbackMs": 6.85400390625
+    },
+    {
+      "sourceUnixMs": 1796438125676,
+      "sourceFrame": 385,
+      "renderedSeq": 20,
+      "senderPtsUs": "1796438125685618",
+      "drawnUnixMs": 1796438125692.9001,
+      "latencyMs": 16.900146484375,
+      "sourceToSenderMs": 9.617919921875,
+      "senderToNativeMs": 2.692138671875,
+      "nativeToWebViewMs": 3.2900390625,
+      "webViewToDrawMs": 1.300048828125,
+      "trace": {
+        "seq": 20,
+        "ptsUs": 1796438125685618,
+        "compositorUnixUs": 1796438125699409,
+        "callbackUnixUs": 1796438125685554,
+        "captureReadyUnixUs": 1796438125685591,
+        "encodeStartUnixUs": 1796438125685623,
+        "encodeEndUnixUs": 1796438125687594,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.032,
+      "encodeCallMs": 1.971,
+      "captureReadbackMs": 0.037,
+      "sourceToCompositorPhaseMs": 23.408935546875,
+      "compositorPhaseToCallbackMs": -13.855,
+      "compositorPhaseToDrawMs": -6.5087890625,
+      "callbackToDrawMs": 7.34619140625,
+      "sourceToCallbackMs": 9.553955078125
+    },
+    {
+      "sourceUnixMs": 1796438125697,
+      "sourceFrame": 388,
+      "renderedSeq": 21,
+      "senderPtsUs": "1796438125702500",
+      "drawnUnixMs": 1796438125709.5,
+      "latencyMs": 12.5,
+      "sourceToSenderMs": 5.5,
+      "senderToNativeMs": 2.74609375,
+      "nativeToWebViewMs": 2.85400390625,
+      "webViewToDrawMs": 1.39990234375,
+      "trace": {
+        "seq": 21,
+        "ptsUs": 1796438125702500,
+        "compositorUnixUs": 1796438125716061,
+        "callbackUnixUs": 1796438125702432,
+        "captureReadyUnixUs": 1796438125702470,
+        "encodeStartUnixUs": 1796438125702505,
+        "encodeEndUnixUs": 1796438125704561,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.035,
+      "encodeCallMs": 2.056,
+      "captureReadbackMs": 0.038,
+      "sourceToCompositorPhaseMs": 19.06103515625,
+      "compositorPhaseToCallbackMs": -13.629,
+      "compositorPhaseToDrawMs": -6.56103515625,
+      "callbackToDrawMs": 7.068115234375,
+      "sourceToCallbackMs": 5.431884765625
+    },
+    {
+      "sourceUnixMs": 1796438125711,
+      "sourceFrame": 390,
+      "renderedSeq": 22,
+      "senderPtsUs": "1796438125719891",
+      "drawnUnixMs": 1796438125726.9001,
+      "latencyMs": 15.900146484375,
+      "sourceToSenderMs": 8.89111328125,
+      "senderToNativeMs": 2.60400390625,
+      "nativeToWebViewMs": 3.0048828125,
+      "webViewToDrawMs": 1.400146484375,
+      "trace": {
+        "seq": 22,
+        "ptsUs": 1796438125719891,
+        "compositorUnixUs": 1796438125732755,
+        "callbackUnixUs": 1796438125719709,
+        "captureReadyUnixUs": 1796438125719826,
+        "encodeStartUnixUs": 1796438125719899,
+        "encodeEndUnixUs": 1796438125721964,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.073,
+      "encodeCallMs": 2.065,
+      "captureReadbackMs": 0.117,
+      "sourceToCompositorPhaseMs": 21.7548828125,
+      "compositorPhaseToCallbackMs": -13.046,
+      "compositorPhaseToDrawMs": -5.854736328125,
+      "callbackToDrawMs": 7.191162109375,
+      "sourceToCallbackMs": 8.708984375
+    },
+    {
+      "sourceUnixMs": 1796438125732,
+      "sourceFrame": 393,
+      "renderedSeq": 23,
+      "senderPtsUs": "1796438125735492",
+      "drawnUnixMs": 1796438125743.2,
+      "latencyMs": 11.199951171875,
+      "sourceToSenderMs": 3.491943359375,
+      "senderToNativeMs": 2.636962890625,
+      "nativeToWebViewMs": 3.571044921875,
+      "webViewToDrawMs": 1.5,
+      "trace": {
+        "seq": 23,
+        "ptsUs": 1796438125735492,
+        "compositorUnixUs": 1796438125749414,
+        "callbackUnixUs": 1796438125735428,
+        "captureReadyUnixUs": 1796438125735466,
+        "encodeStartUnixUs": 1796438125735497,
+        "encodeEndUnixUs": 1796438125737555,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.031,
+      "encodeCallMs": 2.058,
+      "captureReadbackMs": 0.038,
+      "sourceToCompositorPhaseMs": 17.4140625,
+      "compositorPhaseToCallbackMs": -13.986,
+      "compositorPhaseToDrawMs": -6.214111328125,
+      "callbackToDrawMs": 7.77197265625,
+      "sourceToCallbackMs": 3.427978515625
+    },
+    {
+      "sourceUnixMs": 1796438125746,
+      "sourceFrame": 395,
+      "renderedSeq": 24,
+      "senderPtsUs": "1796438125751491",
+      "drawnUnixMs": 1796438125758.7,
+      "latencyMs": 12.699951171875,
+      "sourceToSenderMs": 5.490966796875,
+      "senderToNativeMs": 2.924072265625,
+      "nativeToWebViewMs": 2.885009765625,
+      "webViewToDrawMs": 1.39990234375,
+      "trace": {
+        "seq": 24,
+        "ptsUs": 1796438125751491,
+        "compositorUnixUs": 1796438125766073,
+        "callbackUnixUs": 1796438125751431,
+        "captureReadyUnixUs": 1796438125751469,
+        "encodeStartUnixUs": 1796438125751495,
+        "encodeEndUnixUs": 1796438125753744,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.026,
+      "encodeCallMs": 2.249,
+      "captureReadbackMs": 0.038,
+      "sourceToCompositorPhaseMs": 20.072998046875,
+      "compositorPhaseToCallbackMs": -14.642,
+      "compositorPhaseToDrawMs": -7.373046875,
+      "callbackToDrawMs": 7.26904296875,
+      "sourceToCallbackMs": 5.430908203125
+    },
+    {
+      "sourceUnixMs": 1796438125760,
+      "sourceFrame": 397,
+      "renderedSeq": 25,
+      "senderPtsUs": "1796438125769980",
+      "drawnUnixMs": 1796438125776.7,
+      "latencyMs": 16.699951171875,
+      "sourceToSenderMs": 9.97998046875,
+      "senderToNativeMs": 2.617919921875,
+      "nativeToWebViewMs": 3.2021484375,
+      "webViewToDrawMs": 0.89990234375,
+      "trace": {
+        "seq": 25,
+        "ptsUs": 1796438125769980,
+        "compositorUnixUs": 1796438125782724,
+        "callbackUnixUs": 1796438125769917,
+        "captureReadyUnixUs": 1796438125769956,
+        "encodeStartUnixUs": 1796438125769986,
+        "encodeEndUnixUs": 1796438125772022,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.03,
+      "encodeCallMs": 2.036,
+      "captureReadbackMs": 0.039,
+      "sourceToCompositorPhaseMs": 22.72412109375,
+      "compositorPhaseToCallbackMs": -12.807,
+      "compositorPhaseToDrawMs": -6.024169921875,
+      "callbackToDrawMs": 6.782958984375,
+      "sourceToCallbackMs": 9.9169921875
+    },
+    {
+      "sourceUnixMs": 1796438125780,
+      "sourceFrame": 400,
+      "renderedSeq": 26,
+      "senderPtsUs": "1796438125786543",
+      "drawnUnixMs": 1796438125793.2,
+      "latencyMs": 13.199951171875,
+      "sourceToSenderMs": 6.54296875,
+      "senderToNativeMs": 2.85693359375,
+      "nativeToWebViewMs": 3.000244140625,
+      "webViewToDrawMs": 0.7998046875,
+      "trace": {
+        "seq": 26,
+        "ptsUs": 1796438125786543,
+        "compositorUnixUs": 1796438125799399,
+        "callbackUnixUs": 1796438125786468,
+        "captureReadyUnixUs": 1796438125786511,
+        "encodeStartUnixUs": 1796438125786549,
+        "encodeEndUnixUs": 1796438125788746,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.038,
+      "encodeCallMs": 2.197,
+      "captureReadbackMs": 0.043,
+      "sourceToCompositorPhaseMs": 19.39892578125,
+      "compositorPhaseToCallbackMs": -12.931,
+      "compositorPhaseToDrawMs": -6.198974609375,
+      "callbackToDrawMs": 6.73193359375,
+      "sourceToCallbackMs": 6.468017578125
+    },
+    {
+      "sourceUnixMs": 1796438125794,
+      "sourceFrame": 402,
+      "renderedSeq": 27,
+      "senderPtsUs": "1796438125802548",
+      "drawnUnixMs": 1796438125809.2,
+      "latencyMs": 15.199951171875,
+      "sourceToSenderMs": 8.548095703125,
+      "senderToNativeMs": 2.599853515625,
+      "nativeToWebViewMs": 2.85205078125,
+      "webViewToDrawMs": 1.199951171875,
+      "trace": {
+        "seq": 27,
+        "ptsUs": 1796438125802548,
+        "compositorUnixUs": 1796438125816092,
+        "callbackUnixUs": 1796438125802482,
+        "captureReadyUnixUs": 1796438125802522,
+        "encodeStartUnixUs": 1796438125802553,
+        "encodeEndUnixUs": 1796438125804594,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.031,
+      "encodeCallMs": 2.041,
+      "captureReadbackMs": 0.04,
+      "sourceToCompositorPhaseMs": 22.092041015625,
+      "compositorPhaseToCallbackMs": -13.61,
+      "compositorPhaseToDrawMs": -6.89208984375,
+      "callbackToDrawMs": 6.718017578125,
+      "sourceToCallbackMs": 8.48193359375
+    },
+    {
+      "sourceUnixMs": 1796438125808,
+      "sourceFrame": 404,
+      "renderedSeq": 28,
+      "senderPtsUs": "1796438125818867",
+      "drawnUnixMs": 1796438125826,
+      "latencyMs": 18,
+      "sourceToSenderMs": 10.866943359375,
+      "senderToNativeMs": 2.4130859375,
+      "nativeToWebViewMs": 3.919921875,
+      "webViewToDrawMs": 0.800048828125,
+      "trace": {
+        "seq": 28,
+        "ptsUs": 1796438125818867,
+        "compositorUnixUs": 1796438125832748,
+        "callbackUnixUs": 1796438125818801,
+        "captureReadyUnixUs": 1796438125818840,
+        "encodeStartUnixUs": 1796438125818872,
+        "encodeEndUnixUs": 1796438125820577,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.032,
+      "encodeCallMs": 1.705,
+      "captureReadbackMs": 0.039,
+      "sourceToCompositorPhaseMs": 24.748046875,
+      "compositorPhaseToCallbackMs": -13.947,
+      "compositorPhaseToDrawMs": -6.748046875,
+      "callbackToDrawMs": 7.198974609375,
+      "sourceToCallbackMs": 10.801025390625
+    },
+    {
+      "sourceUnixMs": 1796438125829,
+      "sourceFrame": 407,
+      "renderedSeq": 29,
+      "senderPtsUs": "1796438125835494",
+      "drawnUnixMs": 1796438125842,
+      "latencyMs": 13,
+      "sourceToSenderMs": 6.493896484375,
+      "senderToNativeMs": 2.47509765625,
+      "nativeToWebViewMs": 3.131103515625,
+      "webViewToDrawMs": 0.89990234375,
+      "trace": {
+        "seq": 29,
+        "ptsUs": 1796438125835494,
+        "compositorUnixUs": 1796438125849398,
+        "callbackUnixUs": 1796438125835417,
+        "captureReadyUnixUs": 1796438125835463,
+        "encodeStartUnixUs": 1796438125835499,
+        "encodeEndUnixUs": 1796438125837281,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.036,
+      "encodeCallMs": 1.782,
+      "captureReadbackMs": 0.046,
+      "sourceToCompositorPhaseMs": 20.39794921875,
+      "compositorPhaseToCallbackMs": -13.981,
+      "compositorPhaseToDrawMs": -7.39794921875,
+      "callbackToDrawMs": 6.5830078125,
+      "sourceToCallbackMs": 6.4169921875
+    },
+    {
+      "sourceUnixMs": 1796438125843,
+      "sourceFrame": 409,
+      "renderedSeq": 30,
+      "senderPtsUs": "1796438125852566",
+      "drawnUnixMs": 1796438125858.5,
+      "latencyMs": 15.5,
+      "sourceToSenderMs": 9.56591796875,
+      "senderToNativeMs": 1.864013671875,
+      "nativeToWebViewMs": 2.97021484375,
+      "webViewToDrawMs": 1.099853515625,
+      "trace": {
+        "seq": 30,
+        "ptsUs": 1796438125852566,
+        "compositorUnixUs": 1796438125866089,
+        "callbackUnixUs": 1796438125852500,
+        "captureReadyUnixUs": 1796438125852538,
+        "encodeStartUnixUs": 1796438125852571,
+        "encodeEndUnixUs": 1796438125853779,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.033,
+      "encodeCallMs": 1.208,
+      "captureReadbackMs": 0.038,
+      "sourceToCompositorPhaseMs": 23.089111328125,
+      "compositorPhaseToCallbackMs": -13.589,
+      "compositorPhaseToDrawMs": -7.589111328125,
+      "callbackToDrawMs": 6,
+      "sourceToCallbackMs": 9.5
+    },
+    {
+      "sourceUnixMs": 1796438125864,
+      "sourceFrame": 412,
+      "renderedSeq": 31,
+      "senderPtsUs": "1796438125869266",
+      "drawnUnixMs": 1796438125876.1,
+      "latencyMs": 12.10009765625,
+      "sourceToSenderMs": 5.26611328125,
+      "senderToNativeMs": 2.5419921875,
+      "nativeToWebViewMs": 3.491943359375,
+      "webViewToDrawMs": 0.800048828125,
+      "trace": {
+        "seq": 31,
+        "ptsUs": 1796438125869266,
+        "compositorUnixUs": 1796438125882751,
+        "callbackUnixUs": 1796438125869168,
+        "captureReadyUnixUs": 1796438125869227,
+        "encodeStartUnixUs": 1796438125869271,
+        "encodeEndUnixUs": 1796438125870670,
+        "calibrationErrorUs": 7,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.044,
+      "encodeCallMs": 1.399,
+      "captureReadbackMs": 0.059,
+      "sourceToCompositorPhaseMs": 18.7509765625,
+      "compositorPhaseToCallbackMs": -13.583,
+      "compositorPhaseToDrawMs": -6.65087890625,
+      "callbackToDrawMs": 6.93212890625,
+      "sourceToCallbackMs": 5.16796875
+    },
+    {
+      "sourceUnixMs": 1796438125878,
+      "sourceFrame": 414,
+      "renderedSeq": 32,
+      "senderPtsUs": "1796438125885012",
+      "drawnUnixMs": 1796438125891.6,
+      "latencyMs": 13.60009765625,
+      "sourceToSenderMs": 7.011962890625,
+      "senderToNativeMs": 2.0771484375,
+      "nativeToWebViewMs": 3.510986328125,
+      "webViewToDrawMs": 1,
+      "trace": {
+        "seq": 32,
+        "ptsUs": 1796438125885012,
+        "compositorUnixUs": 1796438125899400,
+        "callbackUnixUs": 1796438125884922,
+        "captureReadyUnixUs": 1796438125884984,
+        "encodeStartUnixUs": 1796438125885017,
+        "encodeEndUnixUs": 1796438125886381,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.033,
+      "encodeCallMs": 1.364,
+      "captureReadbackMs": 0.062,
+      "sourceToCompositorPhaseMs": 21.39990234375,
+      "compositorPhaseToCallbackMs": -14.478,
+      "compositorPhaseToDrawMs": -7.7998046875,
+      "callbackToDrawMs": 6.677978515625,
+      "sourceToCallbackMs": 6.922119140625
+    },
+    {
+      "sourceUnixMs": 1796438125891,
+      "sourceFrame": 416,
+      "renderedSeq": 33,
+      "senderPtsUs": "1796438125903361",
+      "drawnUnixMs": 1796438125910.3,
+      "latencyMs": 19.300048828125,
+      "sourceToSenderMs": 12.361083984375,
+      "senderToNativeMs": 2.31201171875,
+      "nativeToWebViewMs": 3.72705078125,
+      "webViewToDrawMs": 0.89990234375,
+      "trace": {
+        "seq": 33,
+        "ptsUs": 1796438125903361,
+        "compositorUnixUs": 1796438125916129,
+        "callbackUnixUs": 1796438125903211,
+        "captureReadyUnixUs": 1796438125903310,
+        "encodeStartUnixUs": 1796438125903381,
+        "encodeEndUnixUs": 1796438125904814,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.071,
+      "encodeCallMs": 1.433,
+      "captureReadbackMs": 0.099,
+      "sourceToCompositorPhaseMs": 25.12890625,
+      "compositorPhaseToCallbackMs": -12.918,
+      "compositorPhaseToDrawMs": -5.828857421875,
+      "callbackToDrawMs": 7.089111328125,
+      "sourceToCallbackMs": 12.2109375
+    },
+    {
+      "sourceUnixMs": 1796438125912,
+      "sourceFrame": 419,
+      "renderedSeq": 34,
+      "senderPtsUs": "1796438125918168",
+      "drawnUnixMs": 1796438125924.4001,
+      "latencyMs": 12.400146484375,
+      "sourceToSenderMs": 6.16796875,
+      "senderToNativeMs": 2.155029296875,
+      "nativeToWebViewMs": 3.277099609375,
+      "webViewToDrawMs": 0.800048828125,
+      "trace": {
+        "seq": 34,
+        "ptsUs": 1796438125918168,
+        "compositorUnixUs": 1796438125932734,
+        "callbackUnixUs": 1796438125918078,
+        "captureReadyUnixUs": 1796438125918141,
+        "encodeStartUnixUs": 1796438125918173,
+        "encodeEndUnixUs": 1796438125919534,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.032,
+      "encodeCallMs": 1.361,
+      "captureReadbackMs": 0.063,
+      "sourceToCompositorPhaseMs": 20.73388671875,
+      "compositorPhaseToCallbackMs": -14.656,
+      "compositorPhaseToDrawMs": -8.333740234375,
+      "callbackToDrawMs": 6.322265625,
+      "sourceToCallbackMs": 6.077880859375
+    },
+    {
+      "sourceUnixMs": 1796438125926,
+      "sourceFrame": 421,
+      "renderedSeq": 35,
+      "senderPtsUs": "1796438125935619",
+      "drawnUnixMs": 1796438125941.9001,
+      "latencyMs": 15.900146484375,
+      "sourceToSenderMs": 9.618896484375,
+      "senderToNativeMs": 1.97216796875,
+      "nativeToWebViewMs": 3.10888671875,
+      "webViewToDrawMs": 1.2001953125,
+      "trace": {
+        "seq": 35,
+        "ptsUs": 1796438125935619,
+        "compositorUnixUs": 1796438125949417,
+        "callbackUnixUs": 1796438125935506,
+        "captureReadyUnixUs": 1796438125935589,
+        "encodeStartUnixUs": 1796438125935624,
+        "encodeEndUnixUs": 1796438125936875,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.035,
+      "encodeCallMs": 1.251,
+      "captureReadbackMs": 0.083,
+      "sourceToCompositorPhaseMs": 23.4169921875,
+      "compositorPhaseToCallbackMs": -13.911,
+      "compositorPhaseToDrawMs": -7.516845703125,
+      "callbackToDrawMs": 6.39404296875,
+      "sourceToCallbackMs": 9.506103515625
+    },
+    {
+      "sourceUnixMs": 1796438125947,
+      "sourceFrame": 424,
+      "renderedSeq": 36,
+      "senderPtsUs": "1796438125951530",
+      "drawnUnixMs": 1796438125957.8,
+      "latencyMs": 10.800048828125,
+      "sourceToSenderMs": 4.530029296875,
+      "senderToNativeMs": 1.95703125,
+      "nativeToWebViewMs": 3.31298828125,
+      "webViewToDrawMs": 1,
+      "trace": {
+        "seq": 36,
+        "ptsUs": 1796438125951530,
+        "compositorUnixUs": 1796438125966097,
+        "callbackUnixUs": 1796438125951449,
+        "captureReadyUnixUs": 1796438125951502,
+        "encodeStartUnixUs": 1796438125951535,
+        "encodeEndUnixUs": 1796438125952731,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.033,
+      "encodeCallMs": 1.196,
+      "captureReadbackMs": 0.053,
+      "sourceToCompositorPhaseMs": 19.096923828125,
+      "compositorPhaseToCallbackMs": -14.648,
+      "compositorPhaseToDrawMs": -8.296875,
+      "callbackToDrawMs": 6.35107421875,
+      "sourceToCallbackMs": 4.448974609375
+    },
+    {
+      "sourceUnixMs": 1796438125961,
+      "sourceFrame": 426,
+      "renderedSeq": 37,
+      "senderPtsUs": "1796438125969409",
+      "drawnUnixMs": 1796438125975.8,
+      "latencyMs": 14.800048828125,
+      "sourceToSenderMs": 8.408935546875,
+      "senderToNativeMs": 1.802978515625,
+      "nativeToWebViewMs": 3.588134765625,
+      "webViewToDrawMs": 1,
+      "trace": {
+        "seq": 37,
+        "ptsUs": 1796438125969409,
+        "compositorUnixUs": 1796438125982737,
+        "callbackUnixUs": 1796438125969301,
+        "captureReadyUnixUs": 1796438125969364,
+        "encodeStartUnixUs": 1796438125969416,
+        "encodeEndUnixUs": 1796438125970589,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.052,
+      "encodeCallMs": 1.173,
+      "captureReadbackMs": 0.063,
+      "sourceToCompositorPhaseMs": 21.737060546875,
+      "compositorPhaseToCallbackMs": -13.436,
+      "compositorPhaseToDrawMs": -6.93701171875,
+      "callbackToDrawMs": 6.4990234375,
+      "sourceToCallbackMs": 8.301025390625
+    },
+    {
+      "sourceUnixMs": 1796438125975,
+      "sourceFrame": 428,
+      "renderedSeq": 38,
+      "senderPtsUs": "1796438125986058",
+      "drawnUnixMs": 1796438125992.4001,
+      "latencyMs": 17.400146484375,
+      "sourceToSenderMs": 11.05810546875,
+      "senderToNativeMs": 1.97900390625,
+      "nativeToWebViewMs": 3.462890625,
+      "webViewToDrawMs": 0.900146484375,
+      "trace": {
+        "seq": 38,
+        "ptsUs": 1796438125986058,
+        "compositorUnixUs": 1796438125999436,
+        "callbackUnixUs": 1796438125985968,
+        "captureReadyUnixUs": 1796438125986008,
+        "encodeStartUnixUs": 1796438125986063,
+        "encodeEndUnixUs": 1796438125987269,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.055,
+      "encodeCallMs": 1.206,
+      "captureReadbackMs": 0.04,
+      "sourceToCompositorPhaseMs": 24.43603515625,
+      "compositorPhaseToCallbackMs": -13.468,
+      "compositorPhaseToDrawMs": -7.035888671875,
+      "callbackToDrawMs": 6.43212890625,
+      "sourceToCallbackMs": 10.968017578125
+    },
+    {
+      "sourceUnixMs": 1796438125996,
+      "sourceFrame": 431,
+      "renderedSeq": 39,
+      "senderPtsUs": "1796438126002006",
+      "drawnUnixMs": 1796438126008,
+      "latencyMs": 12,
+      "sourceToSenderMs": 6.006103515625,
+      "senderToNativeMs": 2.018798828125,
+      "nativeToWebViewMs": 2.97509765625,
+      "webViewToDrawMs": 1,
+      "trace": {
+        "seq": 39,
+        "ptsUs": 1796438126002006,
+        "compositorUnixUs": 1796438126016084,
+        "callbackUnixUs": 1796438126001940,
+        "captureReadyUnixUs": 1796438126001978,
+        "encodeStartUnixUs": 1796438126002011,
+        "encodeEndUnixUs": 1796438126003130,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.033,
+      "encodeCallMs": 1.119,
+      "captureReadbackMs": 0.038,
+      "sourceToCompositorPhaseMs": 20.083984375,
+      "compositorPhaseToCallbackMs": -14.144,
+      "compositorPhaseToDrawMs": -8.083984375,
+      "callbackToDrawMs": 6.06005859375,
+      "sourceToCallbackMs": 5.93994140625
+    },
+    {
+      "sourceUnixMs": 1796438126009,
+      "sourceFrame": 433,
+      "renderedSeq": 40,
+      "senderPtsUs": "1796438126019269",
+      "drawnUnixMs": 1796438126025.5,
+      "latencyMs": 16.5,
+      "sourceToSenderMs": 10.26904296875,
+      "senderToNativeMs": 2.02099609375,
+      "nativeToWebViewMs": 3.31005859375,
+      "webViewToDrawMs": 0.89990234375,
+      "trace": {
+        "seq": 40,
+        "ptsUs": 1796438126019269,
+        "compositorUnixUs": 1796438126032744,
+        "callbackUnixUs": 1796438126019204,
+        "captureReadyUnixUs": 1796438126019245,
+        "encodeStartUnixUs": 1796438126019274,
+        "encodeEndUnixUs": 1796438126020481,
+        "calibrationErrorUs": 1,
+        "reusedCapture": false
+      },
+      "captureClockValid": true,
+      "captureQueueMs": 0.029,
+      "encodeCallMs": 1.207,
+      "captureReadbackMs": 0.041,
+      "sourceToCompositorPhaseMs": 23.743896484375,
+      "compositorPhaseToCallbackMs": -13.54,
+      "compositorPhaseToDrawMs": -7.243896484375,
+      "callbackToDrawMs": 6.2958984375,
+      "sourceToCallbackMs": 10.2041015625
+    }
+  ],
+  "sourceConfiguration": {
+    "height": 600,
+    "sourceMode": "cached",
+    "targetFps": 144,
+    "timerKind": "high-resolution-waitable",
+    "width": 800
+  },
+  "sourcePaintTrace": {
+    "scope": "source CPU paint APIs; no GPU completion, DWM presentation or scan-out measurement",
+    "complete": true,
+    "recorded": 446,
+    "matched": 30,
+    "unmatched": 0,
+    "ambiguous": 0,
+    "invalid": 0,
+    "parseErrors": 0,
+    "dropped": 0,
+    "sourceCadence": {
+      "samples": 446,
+      "spanMs": 3166,
+      "paintApiHz": 140.55590650663297,
+      "frameAdvanceHz": 140.55590650663297,
+      "interpretation": "CPU paint calls and source frame advances; neither is physical display refresh"
+    },
+    "summaryUs": {
+      "sceneUs": {
+        "samples": 30,
+        "p50": 904,
+        "p95": 1303,
+        "p99": 1410
+      },
+      "markerToBlitUs": {
+        "samples": 30,
+        "p50": 406,
+        "p95": 770,
+        "p99": 825
+      },
+      "bitBltUs": {
+        "samples": 30,
+        "p50": 340,
+        "p95": 549,
+        "p99": 657
+      },
+      "markerToEndPaintUs": {
+        "samples": 30,
+        "p50": 804,
+        "p95": 1211,
+        "p99": 1397
+      },
+      "paintUs": {
+        "samples": 30,
+        "p50": 1280,
+        "p95": 1792,
+        "p99": 2013
+      }
+    },
+    "records": [
+      {
+        "bitBltUs": 317,
+        "markerToBlitUs": 417,
+        "markerToEndPaintUs": 758,
+        "paintUs": 252441,
+        "sceneUs": 252100,
+        "sourceFrame": 0,
+        "sourceUnixMs": 1796438122927
+      },
+      {
+        "bitBltUs": 340,
+        "markerToBlitUs": 412,
+        "markerToEndPaintUs": 766,
+        "paintUs": 1709,
+        "sceneUs": 1356,
+        "sourceFrame": 1,
+        "sourceUnixMs": 1796438122929
+      },
+      {
+        "bitBltUs": 371,
+        "markerToBlitUs": 1107,
+        "markerToEndPaintUs": 1493,
+        "paintUs": 2238,
+        "sceneUs": 1851,
+        "sourceFrame": 2,
+        "sourceUnixMs": 1796438122936
+      },
+      {
+        "bitBltUs": 445,
+        "markerToBlitUs": 638,
+        "markerToEndPaintUs": 1100,
+        "paintUs": 2140,
+        "sceneUs": 1678,
+        "sourceFrame": 3,
+        "sourceUnixMs": 1796438122943
+      },
+      {
+        "bitBltUs": 317,
+        "markerToBlitUs": 514,
+        "markerToEndPaintUs": 845,
+        "paintUs": 1584,
+        "sceneUs": 1252,
+        "sourceFrame": 4,
+        "sourceUnixMs": 1796438122950
+      },
+      {
+        "bitBltUs": 279,
+        "markerToBlitUs": 398,
+        "markerToEndPaintUs": 689,
+        "paintUs": 1207,
+        "sceneUs": 917,
+        "sourceFrame": 5,
+        "sourceUnixMs": 1796438122957
+      },
+      {
+        "bitBltUs": 502,
+        "markerToBlitUs": 388,
+        "markerToEndPaintUs": 905,
+        "paintUs": 1507,
+        "sceneUs": 990,
+        "sourceFrame": 6,
+        "sourceUnixMs": 1796438122965
+      },
+      {
+        "bitBltUs": 273,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 679,
+        "paintUs": 1162,
+        "sceneUs": 878,
+        "sourceFrame": 7,
+        "sourceUnixMs": 1796438122970
+      },
+      {
+        "bitBltUs": 321,
+        "markerToBlitUs": 388,
+        "markerToEndPaintUs": 720,
+        "paintUs": 1113,
+        "sceneUs": 781,
+        "sourceFrame": 8,
+        "sourceUnixMs": 1796438122977
+      },
+      {
+        "bitBltUs": 220,
+        "markerToBlitUs": 547,
+        "markerToEndPaintUs": 779,
+        "paintUs": 1402,
+        "sceneUs": 1171,
+        "sourceFrame": 9,
+        "sourceUnixMs": 1796438122985
+      },
+      {
+        "bitBltUs": 294,
+        "markerToBlitUs": 511,
+        "markerToEndPaintUs": 818,
+        "paintUs": 1363,
+        "sceneUs": 1055,
+        "sourceFrame": 10,
+        "sourceUnixMs": 1796438122991
+      },
+      {
+        "bitBltUs": 589,
+        "markerToBlitUs": 539,
+        "markerToEndPaintUs": 1148,
+        "paintUs": 1772,
+        "sceneUs": 1163,
+        "sourceFrame": 11,
+        "sourceUnixMs": 1796438122998
+      },
+      {
+        "bitBltUs": 379,
+        "markerToBlitUs": 518,
+        "markerToEndPaintUs": 912,
+        "paintUs": 1426,
+        "sceneUs": 1032,
+        "sourceFrame": 12,
+        "sourceUnixMs": 1796438123005
+      },
+      {
+        "bitBltUs": 379,
+        "markerToBlitUs": 391,
+        "markerToEndPaintUs": 788,
+        "paintUs": 1268,
+        "sceneUs": 870,
+        "sourceFrame": 13,
+        "sourceUnixMs": 1796438123012
+      },
+      {
+        "bitBltUs": 249,
+        "markerToBlitUs": 537,
+        "markerToEndPaintUs": 800,
+        "paintUs": 1443,
+        "sceneUs": 1180,
+        "sourceFrame": 14,
+        "sourceUnixMs": 1796438123019
+      },
+      {
+        "bitBltUs": 592,
+        "markerToBlitUs": 910,
+        "markerToEndPaintUs": 1531,
+        "paintUs": 2228,
+        "sceneUs": 1607,
+        "sourceFrame": 15,
+        "sourceUnixMs": 1796438123026
+      },
+      {
+        "bitBltUs": 388,
+        "markerToBlitUs": 538,
+        "markerToEndPaintUs": 943,
+        "paintUs": 1678,
+        "sceneUs": 1274,
+        "sourceFrame": 16,
+        "sourceUnixMs": 1796438123033
+      },
+      {
+        "bitBltUs": 415,
+        "markerToBlitUs": 601,
+        "markerToEndPaintUs": 1036,
+        "paintUs": 1692,
+        "sceneUs": 1257,
+        "sourceFrame": 17,
+        "sourceUnixMs": 1796438123040
+      },
+      {
+        "bitBltUs": 468,
+        "markerToBlitUs": 503,
+        "markerToEndPaintUs": 988,
+        "paintUs": 1711,
+        "sceneUs": 1227,
+        "sourceFrame": 18,
+        "sourceUnixMs": 1796438123047
+      },
+      {
+        "bitBltUs": 330,
+        "markerToBlitUs": 573,
+        "markerToEndPaintUs": 918,
+        "paintUs": 1485,
+        "sceneUs": 1140,
+        "sourceFrame": 19,
+        "sourceUnixMs": 1796438123054
+      },
+      {
+        "bitBltUs": 309,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 716,
+        "paintUs": 1152,
+        "sceneUs": 831,
+        "sourceFrame": 20,
+        "sourceUnixMs": 1796438123061
+      },
+      {
+        "bitBltUs": 318,
+        "markerToBlitUs": 411,
+        "markerToEndPaintUs": 741,
+        "paintUs": 1347,
+        "sceneUs": 1018,
+        "sourceFrame": 21,
+        "sourceUnixMs": 1796438123068
+      },
+      {
+        "bitBltUs": 282,
+        "markerToBlitUs": 543,
+        "markerToEndPaintUs": 837,
+        "paintUs": 1363,
+        "sceneUs": 1069,
+        "sourceFrame": 22,
+        "sourceUnixMs": 1796438123075
+      },
+      {
+        "bitBltUs": 290,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 699,
+        "paintUs": 1076,
+        "sceneUs": 771,
+        "sourceFrame": 23,
+        "sourceUnixMs": 1796438123082
+      },
+      {
+        "bitBltUs": 443,
+        "markerToBlitUs": 418,
+        "markerToEndPaintUs": 876,
+        "paintUs": 1447,
+        "sceneUs": 988,
+        "sourceFrame": 24,
+        "sourceUnixMs": 1796438123089
+      },
+      {
+        "bitBltUs": 327,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 732,
+        "paintUs": 1240,
+        "sceneUs": 903,
+        "sourceFrame": 25,
+        "sourceUnixMs": 1796438123096
+      },
+      {
+        "bitBltUs": 327,
+        "markerToBlitUs": 396,
+        "markerToEndPaintUs": 856,
+        "paintUs": 1313,
+        "sceneUs": 853,
+        "sourceFrame": 26,
+        "sourceUnixMs": 1796438123103
+      },
+      {
+        "bitBltUs": 280,
+        "markerToBlitUs": 394,
+        "markerToEndPaintUs": 685,
+        "paintUs": 1142,
+        "sceneUs": 852,
+        "sourceFrame": 27,
+        "sourceUnixMs": 1796438123109
+      },
+      {
+        "bitBltUs": 234,
+        "markerToBlitUs": 426,
+        "markerToEndPaintUs": 671,
+        "paintUs": 1066,
+        "sceneUs": 821,
+        "sourceFrame": 28,
+        "sourceUnixMs": 1796438123116
+      },
+      {
+        "bitBltUs": 268,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 672,
+        "paintUs": 1115,
+        "sceneUs": 836,
+        "sourceFrame": 29,
+        "sourceUnixMs": 1796438123124
+      },
+      {
+        "bitBltUs": 242,
+        "markerToBlitUs": 391,
+        "markerToEndPaintUs": 643,
+        "paintUs": 1016,
+        "sceneUs": 764,
+        "sourceFrame": 30,
+        "sourceUnixMs": 1796438123130
+      },
+      {
+        "bitBltUs": 277,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 665,
+        "paintUs": 1045,
+        "sceneUs": 758,
+        "sourceFrame": 31,
+        "sourceUnixMs": 1796438123137
+      },
+      {
+        "bitBltUs": 388,
+        "markerToBlitUs": 555,
+        "markerToEndPaintUs": 961,
+        "paintUs": 1480,
+        "sceneUs": 1074,
+        "sourceFrame": 32,
+        "sourceUnixMs": 1796438123144
+      },
+      {
+        "bitBltUs": 488,
+        "markerToBlitUs": 741,
+        "markerToEndPaintUs": 1317,
+        "paintUs": 1827,
+        "sceneUs": 1251,
+        "sourceFrame": 33,
+        "sourceUnixMs": 1796438123151
+      },
+      {
+        "bitBltUs": 304,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 691,
+        "paintUs": 1067,
+        "sceneUs": 753,
+        "sourceFrame": 34,
+        "sourceUnixMs": 1796438123158
+      },
+      {
+        "bitBltUs": 337,
+        "markerToBlitUs": 377,
+        "markerToEndPaintUs": 732,
+        "paintUs": 1162,
+        "sceneUs": 807,
+        "sourceFrame": 35,
+        "sourceUnixMs": 1796438123165
+      },
+      {
+        "bitBltUs": 279,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 668,
+        "paintUs": 1078,
+        "sceneUs": 788,
+        "sourceFrame": 36,
+        "sourceUnixMs": 1796438123172
+      },
+      {
+        "bitBltUs": 283,
+        "markerToBlitUs": 482,
+        "markerToEndPaintUs": 778,
+        "paintUs": 1337,
+        "sceneUs": 1042,
+        "sourceFrame": 37,
+        "sourceUnixMs": 1796438123179
+      },
+      {
+        "bitBltUs": 352,
+        "markerToBlitUs": 516,
+        "markerToEndPaintUs": 894,
+        "paintUs": 1869,
+        "sceneUs": 1491,
+        "sourceFrame": 38,
+        "sourceUnixMs": 1796438123186
+      },
+      {
+        "bitBltUs": 479,
+        "markerToBlitUs": 542,
+        "markerToEndPaintUs": 1035,
+        "paintUs": 1705,
+        "sceneUs": 1212,
+        "sourceFrame": 39,
+        "sourceUnixMs": 1796438123193
+      },
+      {
+        "bitBltUs": 292,
+        "markerToBlitUs": 465,
+        "markerToEndPaintUs": 769,
+        "paintUs": 1342,
+        "sceneUs": 1038,
+        "sourceFrame": 40,
+        "sourceUnixMs": 1796438123200
+      },
+      {
+        "bitBltUs": 307,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 713,
+        "paintUs": 1166,
+        "sceneUs": 844,
+        "sourceFrame": 41,
+        "sourceUnixMs": 1796438123206
+      },
+      {
+        "bitBltUs": 376,
+        "markerToBlitUs": 611,
+        "markerToEndPaintUs": 999,
+        "paintUs": 1447,
+        "sceneUs": 1059,
+        "sourceFrame": 42,
+        "sourceUnixMs": 1796438123215
+      },
+      {
+        "bitBltUs": 265,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 653,
+        "paintUs": 1058,
+        "sceneUs": 782,
+        "sourceFrame": 43,
+        "sourceUnixMs": 1796438123221
+      },
+      {
+        "bitBltUs": 305,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 708,
+        "paintUs": 1158,
+        "sceneUs": 842,
+        "sourceFrame": 44,
+        "sourceUnixMs": 1796438123228
+      },
+      {
+        "bitBltUs": 217,
+        "markerToBlitUs": 381,
+        "markerToEndPaintUs": 623,
+        "paintUs": 1011,
+        "sceneUs": 769,
+        "sourceFrame": 45,
+        "sourceUnixMs": 1796438123235
+      },
+      {
+        "bitBltUs": 329,
+        "markerToBlitUs": 379,
+        "markerToEndPaintUs": 720,
+        "paintUs": 1121,
+        "sceneUs": 781,
+        "sourceFrame": 46,
+        "sourceUnixMs": 1796438123242
+      },
+      {
+        "bitBltUs": 565,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 969,
+        "paintUs": 1352,
+        "sceneUs": 775,
+        "sourceFrame": 47,
+        "sourceUnixMs": 1796438123248
+      },
+      {
+        "bitBltUs": 273,
+        "markerToBlitUs": 377,
+        "markerToEndPaintUs": 662,
+        "paintUs": 1117,
+        "sceneUs": 833,
+        "sourceFrame": 48,
+        "sourceUnixMs": 1796438123255
+      },
+      {
+        "bitBltUs": 228,
+        "markerToBlitUs": 384,
+        "markerToEndPaintUs": 625,
+        "paintUs": 953,
+        "sceneUs": 713,
+        "sourceFrame": 49,
+        "sourceUnixMs": 1796438123262
+      },
+      {
+        "bitBltUs": 230,
+        "markerToBlitUs": 448,
+        "markerToEndPaintUs": 690,
+        "paintUs": 1077,
+        "sceneUs": 835,
+        "sourceFrame": 50,
+        "sourceUnixMs": 1796438123269
+      },
+      {
+        "bitBltUs": 292,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 683,
+        "paintUs": 1131,
+        "sceneUs": 825,
+        "sourceFrame": 51,
+        "sourceUnixMs": 1796438123278
+      },
+      {
+        "bitBltUs": 284,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 687,
+        "paintUs": 1097,
+        "sceneUs": 803,
+        "sourceFrame": 52,
+        "sourceUnixMs": 1796438123284
+      },
+      {
+        "bitBltUs": 440,
+        "markerToBlitUs": 400,
+        "markerToEndPaintUs": 854,
+        "paintUs": 1274,
+        "sceneUs": 821,
+        "sourceFrame": 53,
+        "sourceUnixMs": 1796438123290
+      },
+      {
+        "bitBltUs": 254,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 642,
+        "paintUs": 982,
+        "sceneUs": 718,
+        "sourceFrame": 54,
+        "sourceUnixMs": 1796438123297
+      },
+      {
+        "bitBltUs": 265,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 653,
+        "paintUs": 1028,
+        "sceneUs": 752,
+        "sourceFrame": 55,
+        "sourceUnixMs": 1796438123304
+      },
+      {
+        "bitBltUs": 226,
+        "markerToBlitUs": 434,
+        "markerToEndPaintUs": 671,
+        "paintUs": 1032,
+        "sceneUs": 795,
+        "sourceFrame": 56,
+        "sourceUnixMs": 1796438123311
+      },
+      {
+        "bitBltUs": 207,
+        "markerToBlitUs": 389,
+        "markerToEndPaintUs": 607,
+        "paintUs": 1256,
+        "sceneUs": 1039,
+        "sourceFrame": 57,
+        "sourceUnixMs": 1796438123318
+      },
+      {
+        "bitBltUs": 239,
+        "markerToBlitUs": 411,
+        "markerToEndPaintUs": 660,
+        "paintUs": 1139,
+        "sceneUs": 890,
+        "sourceFrame": 58,
+        "sourceUnixMs": 1796438123324
+      },
+      {
+        "bitBltUs": 248,
+        "markerToBlitUs": 650,
+        "markerToEndPaintUs": 910,
+        "paintUs": 1300,
+        "sceneUs": 1040,
+        "sourceFrame": 59,
+        "sourceUnixMs": 1796438123332
+      },
+      {
+        "bitBltUs": 245,
+        "markerToBlitUs": 400,
+        "markerToEndPaintUs": 655,
+        "paintUs": 1116,
+        "sceneUs": 860,
+        "sourceFrame": 60,
+        "sourceUnixMs": 1796438123340
+      },
+      {
+        "bitBltUs": 288,
+        "markerToBlitUs": 377,
+        "markerToEndPaintUs": 675,
+        "paintUs": 1107,
+        "sceneUs": 809,
+        "sourceFrame": 61,
+        "sourceUnixMs": 1796438123346
+      },
+      {
+        "bitBltUs": 394,
+        "markerToBlitUs": 385,
+        "markerToEndPaintUs": 1149,
+        "paintUs": 1526,
+        "sceneUs": 762,
+        "sourceFrame": 62,
+        "sourceUnixMs": 1796438123353
+      },
+      {
+        "bitBltUs": 280,
+        "markerToBlitUs": 379,
+        "markerToEndPaintUs": 683,
+        "paintUs": 1047,
+        "sceneUs": 743,
+        "sourceFrame": 63,
+        "sourceUnixMs": 1796438123359
+      },
+      {
+        "bitBltUs": 330,
+        "markerToBlitUs": 515,
+        "markerToEndPaintUs": 858,
+        "paintUs": 1566,
+        "sceneUs": 1222,
+        "sourceFrame": 64,
+        "sourceUnixMs": 1796438123366
+      },
+      {
+        "bitBltUs": 1401,
+        "markerToBlitUs": 506,
+        "markerToEndPaintUs": 2207,
+        "paintUs": 2653,
+        "sceneUs": 952,
+        "sourceFrame": 65,
+        "sourceUnixMs": 1796438123373
+      },
+      {
+        "bitBltUs": 239,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 625,
+        "paintUs": 986,
+        "sceneUs": 739,
+        "sourceFrame": 66,
+        "sourceUnixMs": 1796438123380
+      },
+      {
+        "bitBltUs": 173,
+        "markerToBlitUs": 379,
+        "markerToEndPaintUs": 562,
+        "paintUs": 933,
+        "sceneUs": 750,
+        "sourceFrame": 67,
+        "sourceUnixMs": 1796438123387
+      },
+      {
+        "bitBltUs": 261,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 649,
+        "paintUs": 1036,
+        "sceneUs": 765,
+        "sourceFrame": 68,
+        "sourceUnixMs": 1796438123394
+      },
+      {
+        "bitBltUs": 205,
+        "markerToBlitUs": 379,
+        "markerToEndPaintUs": 594,
+        "paintUs": 1061,
+        "sceneUs": 846,
+        "sourceFrame": 69,
+        "sourceUnixMs": 1796438123402
+      },
+      {
+        "bitBltUs": 275,
+        "markerToBlitUs": 388,
+        "markerToEndPaintUs": 674,
+        "paintUs": 1119,
+        "sceneUs": 833,
+        "sourceFrame": 70,
+        "sourceUnixMs": 1796438123408
+      },
+      {
+        "bitBltUs": 253,
+        "markerToBlitUs": 379,
+        "markerToEndPaintUs": 641,
+        "paintUs": 985,
+        "sceneUs": 723,
+        "sourceFrame": 71,
+        "sourceUnixMs": 1796438123415
+      },
+      {
+        "bitBltUs": 369,
+        "markerToBlitUs": 534,
+        "markerToEndPaintUs": 922,
+        "paintUs": 1515,
+        "sceneUs": 1127,
+        "sourceFrame": 72,
+        "sourceUnixMs": 1796438123422
+      },
+      {
+        "bitBltUs": 297,
+        "markerToBlitUs": 426,
+        "markerToEndPaintUs": 734,
+        "paintUs": 1175,
+        "sceneUs": 867,
+        "sourceFrame": 73,
+        "sourceUnixMs": 1796438123429
+      },
+      {
+        "bitBltUs": 253,
+        "markerToBlitUs": 491,
+        "markerToEndPaintUs": 756,
+        "paintUs": 1256,
+        "sceneUs": 991,
+        "sourceFrame": 74,
+        "sourceUnixMs": 1796438123436
+      },
+      {
+        "bitBltUs": 300,
+        "markerToBlitUs": 390,
+        "markerToEndPaintUs": 700,
+        "paintUs": 1080,
+        "sceneUs": 770,
+        "sourceFrame": 75,
+        "sourceUnixMs": 1796438123443
+      },
+      {
+        "bitBltUs": 444,
+        "markerToBlitUs": 519,
+        "markerToEndPaintUs": 981,
+        "paintUs": 2402,
+        "sceneUs": 1940,
+        "sourceFrame": 76,
+        "sourceUnixMs": 1796438123450
+      },
+      {
+        "bitBltUs": 284,
+        "markerToBlitUs": 596,
+        "markerToEndPaintUs": 891,
+        "paintUs": 1914,
+        "sceneUs": 1619,
+        "sourceFrame": 77,
+        "sourceUnixMs": 1796438123457
+      },
+      {
+        "bitBltUs": 664,
+        "markerToBlitUs": 475,
+        "markerToEndPaintUs": 1152,
+        "paintUs": 1851,
+        "sceneUs": 1174,
+        "sourceFrame": 78,
+        "sourceUnixMs": 1796438123465
+      },
+      {
+        "bitBltUs": 290,
+        "markerToBlitUs": 386,
+        "markerToEndPaintUs": 688,
+        "paintUs": 1071,
+        "sceneUs": 769,
+        "sourceFrame": 79,
+        "sourceUnixMs": 1796438123471
+      },
+      {
+        "bitBltUs": 455,
+        "markerToBlitUs": 441,
+        "markerToEndPaintUs": 1040,
+        "paintUs": 1543,
+        "sceneUs": 944,
+        "sourceFrame": 80,
+        "sourceUnixMs": 1796438123478
+      },
+      {
+        "bitBltUs": 528,
+        "markerToBlitUs": 377,
+        "markerToEndPaintUs": 916,
+        "paintUs": 1310,
+        "sceneUs": 772,
+        "sourceFrame": 81,
+        "sourceUnixMs": 1796438123485
+      },
+      {
+        "bitBltUs": 276,
+        "markerToBlitUs": 468,
+        "markerToEndPaintUs": 754,
+        "paintUs": 1222,
+        "sceneUs": 935,
+        "sourceFrame": 82,
+        "sourceUnixMs": 1796438123492
+      },
+      {
+        "bitBltUs": 509,
+        "markerToBlitUs": 581,
+        "markerToEndPaintUs": 1105,
+        "paintUs": 1658,
+        "sceneUs": 1133,
+        "sourceFrame": 83,
+        "sourceUnixMs": 1796438123499
+      },
+      {
+        "bitBltUs": 391,
+        "markerToBlitUs": 513,
+        "markerToEndPaintUs": 925,
+        "paintUs": 1470,
+        "sceneUs": 1059,
+        "sourceFrame": 84,
+        "sourceUnixMs": 1796438123506
+      },
+      {
+        "bitBltUs": 355,
+        "markerToBlitUs": 671,
+        "markerToEndPaintUs": 1044,
+        "paintUs": 1662,
+        "sceneUs": 1290,
+        "sourceFrame": 85,
+        "sourceUnixMs": 1796438123512
+      },
+      {
+        "bitBltUs": 554,
+        "markerToBlitUs": 921,
+        "markerToEndPaintUs": 1495,
+        "paintUs": 2180,
+        "sceneUs": 1606,
+        "sourceFrame": 86,
+        "sourceUnixMs": 1796438123519
+      },
+      {
+        "bitBltUs": 424,
+        "markerToBlitUs": 557,
+        "markerToEndPaintUs": 999,
+        "paintUs": 1639,
+        "sceneUs": 1197,
+        "sourceFrame": 87,
+        "sourceUnixMs": 1796438123526
+      },
+      {
+        "bitBltUs": 284,
+        "markerToBlitUs": 624,
+        "markerToEndPaintUs": 924,
+        "paintUs": 1716,
+        "sceneUs": 1416,
+        "sourceFrame": 88,
+        "sourceUnixMs": 1796438123534
+      },
+      {
+        "bitBltUs": 677,
+        "markerToBlitUs": 675,
+        "markerToEndPaintUs": 1370,
+        "paintUs": 2002,
+        "sceneUs": 1308,
+        "sourceFrame": 89,
+        "sourceUnixMs": 1796438123540
+      },
+      {
+        "bitBltUs": 468,
+        "markerToBlitUs": 559,
+        "markerToEndPaintUs": 1043,
+        "paintUs": 1729,
+        "sceneUs": 1245,
+        "sourceFrame": 90,
+        "sourceUnixMs": 1796438123547
+      },
+      {
+        "bitBltUs": 401,
+        "markerToBlitUs": 583,
+        "markerToEndPaintUs": 1000,
+        "paintUs": 1797,
+        "sceneUs": 1380,
+        "sourceFrame": 91,
+        "sourceUnixMs": 1796438123554
+      },
+      {
+        "bitBltUs": 608,
+        "markerToBlitUs": 547,
+        "markerToEndPaintUs": 1445,
+        "paintUs": 2243,
+        "sceneUs": 1345,
+        "sourceFrame": 92,
+        "sourceUnixMs": 1796438123561
+      },
+      {
+        "bitBltUs": 690,
+        "markerToBlitUs": 600,
+        "markerToEndPaintUs": 1326,
+        "paintUs": 2001,
+        "sceneUs": 1275,
+        "sourceFrame": 93,
+        "sourceUnixMs": 1796438123568
+      },
+      {
+        "bitBltUs": 404,
+        "markerToBlitUs": 543,
+        "markerToEndPaintUs": 965,
+        "paintUs": 1606,
+        "sceneUs": 1184,
+        "sourceFrame": 94,
+        "sourceUnixMs": 1796438123575
+      },
+      {
+        "bitBltUs": 516,
+        "markerToBlitUs": 626,
+        "markerToEndPaintUs": 1160,
+        "paintUs": 1777,
+        "sceneUs": 1244,
+        "sourceFrame": 95,
+        "sourceUnixMs": 1796438123582
+      },
+      {
+        "bitBltUs": 1101,
+        "markerToBlitUs": 515,
+        "markerToEndPaintUs": 1632,
+        "paintUs": 2241,
+        "sceneUs": 1123,
+        "sourceFrame": 96,
+        "sourceUnixMs": 1796438123609
+      },
+      {
+        "bitBltUs": 357,
+        "markerToBlitUs": 543,
+        "markerToEndPaintUs": 920,
+        "paintUs": 1587,
+        "sceneUs": 1211,
+        "sourceFrame": 97,
+        "sourceUnixMs": 1796438123617
+      },
+      {
+        "bitBltUs": 475,
+        "markerToBlitUs": 663,
+        "markerToEndPaintUs": 1156,
+        "paintUs": 1761,
+        "sceneUs": 1268,
+        "sourceFrame": 98,
+        "sourceUnixMs": 1796438123625
+      },
+      {
+        "bitBltUs": 374,
+        "markerToBlitUs": 548,
+        "markerToEndPaintUs": 937,
+        "paintUs": 1518,
+        "sceneUs": 1129,
+        "sourceFrame": 99,
+        "sourceUnixMs": 1796438123638
+      },
+      {
+        "bitBltUs": 315,
+        "markerToBlitUs": 544,
+        "markerToEndPaintUs": 874,
+        "paintUs": 1459,
+        "sceneUs": 1129,
+        "sourceFrame": 100,
+        "sourceUnixMs": 1796438123643
+      },
+      {
+        "bitBltUs": 435,
+        "markerToBlitUs": 523,
+        "markerToEndPaintUs": 976,
+        "paintUs": 1494,
+        "sceneUs": 1041,
+        "sourceFrame": 101,
+        "sourceUnixMs": 1796438123645
+      },
+      {
+        "bitBltUs": 324,
+        "markerToBlitUs": 566,
+        "markerToEndPaintUs": 905,
+        "paintUs": 1892,
+        "sceneUs": 1554,
+        "sourceFrame": 102,
+        "sourceUnixMs": 1796438123652
+      },
+      {
+        "bitBltUs": 356,
+        "markerToBlitUs": 540,
+        "markerToEndPaintUs": 913,
+        "paintUs": 1599,
+        "sceneUs": 1227,
+        "sourceFrame": 103,
+        "sourceUnixMs": 1796438123659
+      },
+      {
+        "bitBltUs": 318,
+        "markerToBlitUs": 567,
+        "markerToEndPaintUs": 900,
+        "paintUs": 1472,
+        "sceneUs": 1139,
+        "sourceFrame": 104,
+        "sourceUnixMs": 1796438123665
+      },
+      {
+        "bitBltUs": 391,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 965,
+        "paintUs": 1589,
+        "sceneUs": 1182,
+        "sourceFrame": 105,
+        "sourceUnixMs": 1796438123673
+      },
+      {
+        "bitBltUs": 397,
+        "markerToBlitUs": 578,
+        "markerToEndPaintUs": 1041,
+        "paintUs": 1646,
+        "sceneUs": 1182,
+        "sourceFrame": 106,
+        "sourceUnixMs": 1796438123679
+      },
+      {
+        "bitBltUs": 279,
+        "markerToBlitUs": 582,
+        "markerToEndPaintUs": 875,
+        "paintUs": 1574,
+        "sceneUs": 1281,
+        "sourceFrame": 107,
+        "sourceUnixMs": 1796438123686
+      },
+      {
+        "bitBltUs": 506,
+        "markerToBlitUs": 639,
+        "markerToEndPaintUs": 1162,
+        "paintUs": 1693,
+        "sceneUs": 1170,
+        "sourceFrame": 108,
+        "sourceUnixMs": 1796438123693
+      },
+      {
+        "bitBltUs": 340,
+        "markerToBlitUs": 562,
+        "markerToEndPaintUs": 918,
+        "paintUs": 1613,
+        "sceneUs": 1257,
+        "sourceFrame": 109,
+        "sourceUnixMs": 1796438123700
+      },
+      {
+        "bitBltUs": 1440,
+        "markerToBlitUs": 637,
+        "markerToEndPaintUs": 2095,
+        "paintUs": 2729,
+        "sceneUs": 1271,
+        "sourceFrame": 110,
+        "sourceUnixMs": 1796438123707
+      },
+      {
+        "bitBltUs": 963,
+        "markerToBlitUs": 551,
+        "markerToEndPaintUs": 1531,
+        "paintUs": 2155,
+        "sceneUs": 1174,
+        "sourceFrame": 111,
+        "sourceUnixMs": 1796438123717
+      },
+      {
+        "bitBltUs": 403,
+        "markerToBlitUs": 568,
+        "markerToEndPaintUs": 986,
+        "paintUs": 1528,
+        "sceneUs": 1110,
+        "sourceFrame": 112,
+        "sourceUnixMs": 1796438123721
+      },
+      {
+        "bitBltUs": 630,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 1203,
+        "paintUs": 1759,
+        "sceneUs": 1115,
+        "sourceFrame": 113,
+        "sourceUnixMs": 1796438123728
+      },
+      {
+        "bitBltUs": 331,
+        "markerToBlitUs": 671,
+        "markerToEndPaintUs": 1019,
+        "paintUs": 1627,
+        "sceneUs": 1279,
+        "sourceFrame": 114,
+        "sourceUnixMs": 1796438123735
+      },
+      {
+        "bitBltUs": 440,
+        "markerToBlitUs": 553,
+        "markerToEndPaintUs": 1012,
+        "paintUs": 1705,
+        "sceneUs": 1246,
+        "sourceFrame": 115,
+        "sourceUnixMs": 1796438123742
+      },
+      {
+        "bitBltUs": 507,
+        "markerToBlitUs": 1170,
+        "markerToEndPaintUs": 1697,
+        "paintUs": 2986,
+        "sceneUs": 2459,
+        "sourceFrame": 116,
+        "sourceUnixMs": 1796438123749
+      },
+      {
+        "bitBltUs": 475,
+        "markerToBlitUs": 590,
+        "markerToEndPaintUs": 1083,
+        "paintUs": 1964,
+        "sceneUs": 1471,
+        "sourceFrame": 117,
+        "sourceUnixMs": 1796438123756
+      },
+      {
+        "bitBltUs": 479,
+        "markerToBlitUs": 526,
+        "markerToEndPaintUs": 1023,
+        "paintUs": 2301,
+        "sceneUs": 1803,
+        "sourceFrame": 118,
+        "sourceUnixMs": 1796438123763
+      },
+      {
+        "bitBltUs": 298,
+        "markerToBlitUs": 579,
+        "markerToEndPaintUs": 891,
+        "paintUs": 1547,
+        "sceneUs": 1235,
+        "sourceFrame": 119,
+        "sourceUnixMs": 1796438123771
+      },
+      {
+        "bitBltUs": 598,
+        "markerToBlitUs": 552,
+        "markerToEndPaintUs": 1398,
+        "paintUs": 2387,
+        "sceneUs": 1541,
+        "sourceFrame": 120,
+        "sourceUnixMs": 1796438123776
+      },
+      {
+        "bitBltUs": 391,
+        "markerToBlitUs": 542,
+        "markerToEndPaintUs": 948,
+        "paintUs": 1707,
+        "sceneUs": 1300,
+        "sourceFrame": 121,
+        "sourceUnixMs": 1796438123787
+      },
+      {
+        "bitBltUs": 519,
+        "markerToBlitUs": 539,
+        "markerToEndPaintUs": 1085,
+        "paintUs": 1786,
+        "sceneUs": 1240,
+        "sourceFrame": 122,
+        "sourceUnixMs": 1796438123791
+      },
+      {
+        "bitBltUs": 575,
+        "markerToBlitUs": 659,
+        "markerToEndPaintUs": 1254,
+        "paintUs": 1869,
+        "sceneUs": 1274,
+        "sourceFrame": 123,
+        "sourceUnixMs": 1796438123797
+      },
+      {
+        "bitBltUs": 288,
+        "markerToBlitUs": 603,
+        "markerToEndPaintUs": 906,
+        "paintUs": 1462,
+        "sceneUs": 1159,
+        "sourceFrame": 124,
+        "sourceUnixMs": 1796438123804
+      },
+      {
+        "bitBltUs": 393,
+        "markerToBlitUs": 545,
+        "markerToEndPaintUs": 955,
+        "paintUs": 1552,
+        "sceneUs": 1142,
+        "sourceFrame": 125,
+        "sourceUnixMs": 1796438123811
+      },
+      {
+        "bitBltUs": 448,
+        "markerToBlitUs": 571,
+        "markerToEndPaintUs": 1035,
+        "paintUs": 2375,
+        "sceneUs": 1911,
+        "sourceFrame": 126,
+        "sourceUnixMs": 1796438123819
+      },
+      {
+        "bitBltUs": 300,
+        "markerToBlitUs": 572,
+        "markerToEndPaintUs": 887,
+        "paintUs": 1433,
+        "sceneUs": 1118,
+        "sourceFrame": 127,
+        "sourceUnixMs": 1796438123834
+      },
+      {
+        "bitBltUs": 671,
+        "markerToBlitUs": 596,
+        "markerToEndPaintUs": 1286,
+        "paintUs": 1878,
+        "sceneUs": 1188,
+        "sourceFrame": 128,
+        "sourceUnixMs": 1796438123851
+      },
+      {
+        "bitBltUs": 424,
+        "markerToBlitUs": 1202,
+        "markerToEndPaintUs": 1642,
+        "paintUs": 2346,
+        "sceneUs": 1906,
+        "sourceFrame": 129,
+        "sourceUnixMs": 1796438123859
+      },
+      {
+        "bitBltUs": 330,
+        "markerToBlitUs": 541,
+        "markerToEndPaintUs": 889,
+        "paintUs": 1591,
+        "sceneUs": 1243,
+        "sourceFrame": 130,
+        "sourceUnixMs": 1796438123866
+      },
+      {
+        "bitBltUs": 685,
+        "markerToBlitUs": 588,
+        "markerToEndPaintUs": 1305,
+        "paintUs": 1868,
+        "sceneUs": 1151,
+        "sourceFrame": 131,
+        "sourceUnixMs": 1796438123872
+      },
+      {
+        "bitBltUs": 355,
+        "markerToBlitUs": 541,
+        "markerToEndPaintUs": 911,
+        "paintUs": 1464,
+        "sceneUs": 1094,
+        "sourceFrame": 132,
+        "sourceUnixMs": 1796438123879
+      },
+      {
+        "bitBltUs": 306,
+        "markerToBlitUs": 536,
+        "markerToEndPaintUs": 857,
+        "paintUs": 1580,
+        "sceneUs": 1258,
+        "sourceFrame": 133,
+        "sourceUnixMs": 1796438123886
+      },
+      {
+        "bitBltUs": 420,
+        "markerToBlitUs": 535,
+        "markerToEndPaintUs": 971,
+        "paintUs": 1578,
+        "sceneUs": 1142,
+        "sourceFrame": 134,
+        "sourceUnixMs": 1796438123893
+      },
+      {
+        "bitBltUs": 426,
+        "markerToBlitUs": 542,
+        "markerToEndPaintUs": 988,
+        "paintUs": 1608,
+        "sceneUs": 1162,
+        "sourceFrame": 135,
+        "sourceUnixMs": 1796438123900
+      },
+      {
+        "bitBltUs": 422,
+        "markerToBlitUs": 566,
+        "markerToEndPaintUs": 1004,
+        "paintUs": 1591,
+        "sceneUs": 1153,
+        "sourceFrame": 136,
+        "sourceUnixMs": 1796438123907
+      },
+      {
+        "bitBltUs": 416,
+        "markerToBlitUs": 599,
+        "markerToEndPaintUs": 1032,
+        "paintUs": 1604,
+        "sceneUs": 1170,
+        "sourceFrame": 137,
+        "sourceUnixMs": 1796438123914
+      },
+      {
+        "bitBltUs": 428,
+        "markerToBlitUs": 555,
+        "markerToEndPaintUs": 1000,
+        "paintUs": 1629,
+        "sceneUs": 1184,
+        "sourceFrame": 138,
+        "sourceUnixMs": 1796438123921
+      },
+      {
+        "bitBltUs": 463,
+        "markerToBlitUs": 551,
+        "markerToEndPaintUs": 1033,
+        "paintUs": 1693,
+        "sceneUs": 1211,
+        "sourceFrame": 139,
+        "sourceUnixMs": 1796438123928
+      },
+      {
+        "bitBltUs": 401,
+        "markerToBlitUs": 554,
+        "markerToEndPaintUs": 973,
+        "paintUs": 1652,
+        "sceneUs": 1234,
+        "sourceFrame": 140,
+        "sourceUnixMs": 1796438123935
+      },
+      {
+        "bitBltUs": 300,
+        "markerToBlitUs": 528,
+        "markerToEndPaintUs": 842,
+        "paintUs": 1331,
+        "sceneUs": 1017,
+        "sourceFrame": 141,
+        "sourceUnixMs": 1796438123943
+      },
+      {
+        "bitBltUs": 426,
+        "markerToBlitUs": 597,
+        "markerToEndPaintUs": 1040,
+        "paintUs": 1669,
+        "sceneUs": 1226,
+        "sourceFrame": 142,
+        "sourceUnixMs": 1796438123950
+      },
+      {
+        "bitBltUs": 358,
+        "markerToBlitUs": 555,
+        "markerToEndPaintUs": 930,
+        "paintUs": 1529,
+        "sceneUs": 1154,
+        "sourceFrame": 143,
+        "sourceUnixMs": 1796438123956
+      },
+      {
+        "bitBltUs": 415,
+        "markerToBlitUs": 557,
+        "markerToEndPaintUs": 989,
+        "paintUs": 1983,
+        "sceneUs": 1550,
+        "sourceFrame": 144,
+        "sourceUnixMs": 1796438123964
+      },
+      {
+        "bitBltUs": 421,
+        "markerToBlitUs": 536,
+        "markerToEndPaintUs": 974,
+        "paintUs": 1717,
+        "sceneUs": 1278,
+        "sourceFrame": 145,
+        "sourceUnixMs": 1796438123970
+      },
+      {
+        "bitBltUs": 408,
+        "markerToBlitUs": 549,
+        "markerToEndPaintUs": 974,
+        "paintUs": 1659,
+        "sceneUs": 1234,
+        "sourceFrame": 146,
+        "sourceUnixMs": 1796438123977
+      },
+      {
+        "bitBltUs": 668,
+        "markerToBlitUs": 792,
+        "markerToEndPaintUs": 1503,
+        "paintUs": 2424,
+        "sceneUs": 1714,
+        "sourceFrame": 147,
+        "sourceUnixMs": 1796438123984
+      },
+      {
+        "bitBltUs": 433,
+        "markerToBlitUs": 559,
+        "markerToEndPaintUs": 1012,
+        "paintUs": 1553,
+        "sceneUs": 1100,
+        "sourceFrame": 148,
+        "sourceUnixMs": 1796438123991
+      },
+      {
+        "bitBltUs": 692,
+        "markerToBlitUs": 526,
+        "markerToEndPaintUs": 1233,
+        "paintUs": 2100,
+        "sceneUs": 1392,
+        "sourceFrame": 149,
+        "sourceUnixMs": 1796438123998
+      },
+      {
+        "bitBltUs": 510,
+        "markerToBlitUs": 553,
+        "markerToEndPaintUs": 1079,
+        "paintUs": 1772,
+        "sceneUs": 1246,
+        "sourceFrame": 150,
+        "sourceUnixMs": 1796438124004
+      },
+      {
+        "bitBltUs": 338,
+        "markerToBlitUs": 582,
+        "markerToEndPaintUs": 932,
+        "paintUs": 1890,
+        "sceneUs": 1540,
+        "sourceFrame": 151,
+        "sourceUnixMs": 1796438124012
+      },
+      {
+        "bitBltUs": 339,
+        "markerToBlitUs": 577,
+        "markerToEndPaintUs": 932,
+        "paintUs": 1494,
+        "sceneUs": 1139,
+        "sourceFrame": 152,
+        "sourceUnixMs": 1796438124018
+      },
+      {
+        "bitBltUs": 507,
+        "markerToBlitUs": 581,
+        "markerToEndPaintUs": 1165,
+        "paintUs": 1759,
+        "sceneUs": 1174,
+        "sourceFrame": 153,
+        "sourceUnixMs": 1796438124025
+      },
+      {
+        "bitBltUs": 389,
+        "markerToBlitUs": 561,
+        "markerToEndPaintUs": 966,
+        "paintUs": 1856,
+        "sceneUs": 1452,
+        "sourceFrame": 154,
+        "sourceUnixMs": 1796438124033
+      },
+      {
+        "bitBltUs": 387,
+        "markerToBlitUs": 545,
+        "markerToEndPaintUs": 948,
+        "paintUs": 1558,
+        "sceneUs": 1155,
+        "sourceFrame": 155,
+        "sourceUnixMs": 1796438124039
+      },
+      {
+        "bitBltUs": 445,
+        "markerToBlitUs": 431,
+        "markerToEndPaintUs": 891,
+        "paintUs": 1590,
+        "sceneUs": 1130,
+        "sourceFrame": 156,
+        "sourceUnixMs": 1796438124046
+      },
+      {
+        "bitBltUs": 356,
+        "markerToBlitUs": 520,
+        "markerToEndPaintUs": 891,
+        "paintUs": 1661,
+        "sceneUs": 1290,
+        "sourceFrame": 157,
+        "sourceUnixMs": 1796438124053
+      },
+      {
+        "bitBltUs": 402,
+        "markerToBlitUs": 387,
+        "markerToEndPaintUs": 799,
+        "paintUs": 1326,
+        "sceneUs": 914,
+        "sourceFrame": 158,
+        "sourceUnixMs": 1796438124060
+      },
+      {
+        "bitBltUs": 401,
+        "markerToBlitUs": 537,
+        "markerToEndPaintUs": 958,
+        "paintUs": 1698,
+        "sceneUs": 1277,
+        "sourceFrame": 159,
+        "sourceUnixMs": 1796438124067
+      },
+      {
+        "bitBltUs": 666,
+        "markerToBlitUs": 582,
+        "markerToEndPaintUs": 1266,
+        "paintUs": 1902,
+        "sceneUs": 1217,
+        "sourceFrame": 160,
+        "sourceUnixMs": 1796438124074
+      },
+      {
+        "bitBltUs": 416,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 990,
+        "paintUs": 1668,
+        "sceneUs": 1236,
+        "sourceFrame": 161,
+        "sourceUnixMs": 1796438124081
+      },
+      {
+        "bitBltUs": 358,
+        "markerToBlitUs": 607,
+        "markerToEndPaintUs": 980,
+        "paintUs": 1631,
+        "sceneUs": 1258,
+        "sourceFrame": 162,
+        "sourceUnixMs": 1796438124088
+      },
+      {
+        "bitBltUs": 389,
+        "markerToBlitUs": 528,
+        "markerToEndPaintUs": 930,
+        "paintUs": 1673,
+        "sceneUs": 1271,
+        "sourceFrame": 163,
+        "sourceUnixMs": 1796438124095
+      },
+      {
+        "bitBltUs": 489,
+        "markerToBlitUs": 512,
+        "markerToEndPaintUs": 1015,
+        "paintUs": 1495,
+        "sceneUs": 992,
+        "sourceFrame": 164,
+        "sourceUnixMs": 1796438124102
+      },
+      {
+        "bitBltUs": 352,
+        "markerToBlitUs": 856,
+        "markerToEndPaintUs": 1233,
+        "paintUs": 2550,
+        "sceneUs": 2173,
+        "sourceFrame": 165,
+        "sourceUnixMs": 1796438124150
+      },
+      {
+        "bitBltUs": 355,
+        "markerToBlitUs": 602,
+        "markerToEndPaintUs": 973,
+        "paintUs": 1469,
+        "sceneUs": 1098,
+        "sourceFrame": 166,
+        "sourceUnixMs": 1796438124155
+      },
+      {
+        "bitBltUs": 731,
+        "markerToBlitUs": 537,
+        "markerToEndPaintUs": 1285,
+        "paintUs": 2031,
+        "sceneUs": 1283,
+        "sourceFrame": 167,
+        "sourceUnixMs": 1796438124165
+      },
+      {
+        "bitBltUs": 412,
+        "markerToBlitUs": 677,
+        "markerToEndPaintUs": 1107,
+        "paintUs": 1791,
+        "sceneUs": 1361,
+        "sourceFrame": 168,
+        "sourceUnixMs": 1796438124170
+      },
+      {
+        "bitBltUs": 392,
+        "markerToBlitUs": 733,
+        "markerToEndPaintUs": 1141,
+        "paintUs": 1755,
+        "sceneUs": 1347,
+        "sourceFrame": 169,
+        "sourceUnixMs": 1796438124177
+      },
+      {
+        "bitBltUs": 323,
+        "markerToBlitUs": 689,
+        "markerToEndPaintUs": 1029,
+        "paintUs": 1894,
+        "sceneUs": 1554,
+        "sourceFrame": 170,
+        "sourceUnixMs": 1796438124185
+      },
+      {
+        "bitBltUs": 431,
+        "markerToBlitUs": 813,
+        "markerToEndPaintUs": 1257,
+        "paintUs": 1888,
+        "sceneUs": 1445,
+        "sourceFrame": 171,
+        "sourceUnixMs": 1796438124190
+      },
+      {
+        "bitBltUs": 680,
+        "markerToBlitUs": 1303,
+        "markerToEndPaintUs": 2023,
+        "paintUs": 2782,
+        "sceneUs": 2062,
+        "sourceFrame": 172,
+        "sourceUnixMs": 1796438124197
+      },
+      {
+        "bitBltUs": 541,
+        "markerToBlitUs": 646,
+        "markerToEndPaintUs": 1207,
+        "paintUs": 2119,
+        "sceneUs": 1558,
+        "sourceFrame": 173,
+        "sourceUnixMs": 1796438124205
+      },
+      {
+        "bitBltUs": 439,
+        "markerToBlitUs": 565,
+        "markerToEndPaintUs": 1023,
+        "paintUs": 1624,
+        "sceneUs": 1166,
+        "sourceFrame": 174,
+        "sourceUnixMs": 1796438124211
+      },
+      {
+        "bitBltUs": 440,
+        "markerToBlitUs": 617,
+        "markerToEndPaintUs": 1073,
+        "paintUs": 1648,
+        "sceneUs": 1193,
+        "sourceFrame": 175,
+        "sourceUnixMs": 1796438124218
+      },
+      {
+        "bitBltUs": 352,
+        "markerToBlitUs": 598,
+        "markerToEndPaintUs": 966,
+        "paintUs": 1631,
+        "sceneUs": 1263,
+        "sourceFrame": 176,
+        "sourceUnixMs": 1796438124225
+      },
+      {
+        "bitBltUs": 601,
+        "markerToBlitUs": 488,
+        "markerToEndPaintUs": 1100,
+        "paintUs": 1595,
+        "sceneUs": 982,
+        "sourceFrame": 177,
+        "sourceUnixMs": 1796438124232
+      },
+      {
+        "bitBltUs": 388,
+        "markerToBlitUs": 553,
+        "markerToEndPaintUs": 960,
+        "paintUs": 1605,
+        "sceneUs": 1199,
+        "sourceFrame": 178,
+        "sourceUnixMs": 1796438124239
+      },
+      {
+        "bitBltUs": 369,
+        "markerToBlitUs": 569,
+        "markerToEndPaintUs": 954,
+        "paintUs": 1484,
+        "sceneUs": 1099,
+        "sourceFrame": 179,
+        "sourceUnixMs": 1796438124246
+      },
+      {
+        "bitBltUs": 655,
+        "markerToBlitUs": 624,
+        "markerToEndPaintUs": 1307,
+        "paintUs": 2032,
+        "sceneUs": 1350,
+        "sourceFrame": 180,
+        "sourceUnixMs": 1796438124253
+      },
+      {
+        "bitBltUs": 416,
+        "markerToBlitUs": 601,
+        "markerToEndPaintUs": 1034,
+        "paintUs": 1596,
+        "sceneUs": 1163,
+        "sourceFrame": 181,
+        "sourceUnixMs": 1796438124259
+      },
+      {
+        "bitBltUs": 322,
+        "markerToBlitUs": 524,
+        "markerToEndPaintUs": 1023,
+        "paintUs": 1878,
+        "sceneUs": 1379,
+        "sourceFrame": 182,
+        "sourceUnixMs": 1796438124267
+      },
+      {
+        "bitBltUs": 427,
+        "markerToBlitUs": 752,
+        "markerToEndPaintUs": 1201,
+        "paintUs": 1815,
+        "sceneUs": 1366,
+        "sourceFrame": 183,
+        "sourceUnixMs": 1796438124273
+      },
+      {
+        "bitBltUs": 404,
+        "markerToBlitUs": 587,
+        "markerToEndPaintUs": 1007,
+        "paintUs": 1611,
+        "sceneUs": 1192,
+        "sourceFrame": 184,
+        "sourceUnixMs": 1796438124280
+      },
+      {
+        "bitBltUs": 354,
+        "markerToBlitUs": 487,
+        "markerToEndPaintUs": 857,
+        "paintUs": 1551,
+        "sceneUs": 1181,
+        "sourceFrame": 185,
+        "sourceUnixMs": 1796438124287
+      },
+      {
+        "bitBltUs": 478,
+        "markerToBlitUs": 598,
+        "markerToEndPaintUs": 1093,
+        "paintUs": 1669,
+        "sceneUs": 1174,
+        "sourceFrame": 186,
+        "sourceUnixMs": 1796438124294
+      },
+      {
+        "bitBltUs": 471,
+        "markerToBlitUs": 557,
+        "markerToEndPaintUs": 1052,
+        "paintUs": 1750,
+        "sceneUs": 1254,
+        "sourceFrame": 187,
+        "sourceUnixMs": 1796438124301
+      },
+      {
+        "bitBltUs": 492,
+        "markerToBlitUs": 592,
+        "markerToEndPaintUs": 1099,
+        "paintUs": 1833,
+        "sceneUs": 1325,
+        "sourceFrame": 188,
+        "sourceUnixMs": 1796438124309
+      },
+      {
+        "bitBltUs": 440,
+        "markerToBlitUs": 578,
+        "markerToEndPaintUs": 1038,
+        "paintUs": 1977,
+        "sceneUs": 1517,
+        "sourceFrame": 189,
+        "sourceUnixMs": 1796438124316
+      },
+      {
+        "bitBltUs": 581,
+        "markerToBlitUs": 594,
+        "markerToEndPaintUs": 1251,
+        "paintUs": 1845,
+        "sceneUs": 1188,
+        "sourceFrame": 190,
+        "sourceUnixMs": 1796438124322
+      },
+      {
+        "bitBltUs": 563,
+        "markerToBlitUs": 616,
+        "markerToEndPaintUs": 1222,
+        "paintUs": 2222,
+        "sceneUs": 1615,
+        "sourceFrame": 191,
+        "sourceUnixMs": 1796438124330
+      },
+      {
+        "bitBltUs": 351,
+        "markerToBlitUs": 509,
+        "markerToEndPaintUs": 876,
+        "paintUs": 1562,
+        "sceneUs": 1194,
+        "sourceFrame": 192,
+        "sourceUnixMs": 1796438124336
+      },
+      {
+        "bitBltUs": 442,
+        "markerToBlitUs": 535,
+        "markerToEndPaintUs": 995,
+        "paintUs": 1548,
+        "sceneUs": 1088,
+        "sourceFrame": 193,
+        "sourceUnixMs": 1796438124343
+      },
+      {
+        "bitBltUs": 371,
+        "markerToBlitUs": 517,
+        "markerToEndPaintUs": 904,
+        "paintUs": 1515,
+        "sceneUs": 1128,
+        "sourceFrame": 194,
+        "sourceUnixMs": 1796438124350
+      },
+      {
+        "bitBltUs": 422,
+        "markerToBlitUs": 554,
+        "markerToEndPaintUs": 992,
+        "paintUs": 1624,
+        "sceneUs": 1186,
+        "sourceFrame": 195,
+        "sourceUnixMs": 1796438124357
+      },
+      {
+        "bitBltUs": 410,
+        "markerToBlitUs": 554,
+        "markerToEndPaintUs": 982,
+        "paintUs": 1647,
+        "sceneUs": 1220,
+        "sourceFrame": 196,
+        "sourceUnixMs": 1796438124364
+      },
+      {
+        "bitBltUs": 409,
+        "markerToBlitUs": 800,
+        "markerToEndPaintUs": 1223,
+        "paintUs": 1841,
+        "sceneUs": 1418,
+        "sourceFrame": 197,
+        "sourceUnixMs": 1796438124371
+      },
+      {
+        "bitBltUs": 384,
+        "markerToBlitUs": 533,
+        "markerToEndPaintUs": 934,
+        "paintUs": 1456,
+        "sceneUs": 1055,
+        "sourceFrame": 198,
+        "sourceUnixMs": 1796438124378
+      },
+      {
+        "bitBltUs": 337,
+        "markerToBlitUs": 543,
+        "markerToEndPaintUs": 895,
+        "paintUs": 1379,
+        "sceneUs": 1027,
+        "sourceFrame": 199,
+        "sourceUnixMs": 1796438124384
+      },
+      {
+        "bitBltUs": 316,
+        "markerToBlitUs": 518,
+        "markerToEndPaintUs": 848,
+        "paintUs": 1340,
+        "sceneUs": 1009,
+        "sourceFrame": 200,
+        "sourceUnixMs": 1796438124391
+      },
+      {
+        "bitBltUs": 295,
+        "markerToBlitUs": 670,
+        "markerToEndPaintUs": 980,
+        "paintUs": 1571,
+        "sceneUs": 1261,
+        "sourceFrame": 201,
+        "sourceUnixMs": 1796438124399
+      },
+      {
+        "bitBltUs": 349,
+        "markerToBlitUs": 442,
+        "markerToEndPaintUs": 807,
+        "paintUs": 1326,
+        "sceneUs": 961,
+        "sourceFrame": 202,
+        "sourceUnixMs": 1796438124406
+      },
+      {
+        "bitBltUs": 296,
+        "markerToBlitUs": 556,
+        "markerToEndPaintUs": 866,
+        "paintUs": 1447,
+        "sceneUs": 1138,
+        "sourceFrame": 203,
+        "sourceUnixMs": 1796438124413
+      },
+      {
+        "bitBltUs": 319,
+        "markerToBlitUs": 655,
+        "markerToEndPaintUs": 1000,
+        "paintUs": 1599,
+        "sceneUs": 1255,
+        "sourceFrame": 204,
+        "sourceUnixMs": 1796438124420
+      },
+      {
+        "bitBltUs": 370,
+        "markerToBlitUs": 620,
+        "markerToEndPaintUs": 1006,
+        "paintUs": 1500,
+        "sceneUs": 1115,
+        "sourceFrame": 205,
+        "sourceUnixMs": 1796438124426
+      },
+      {
+        "bitBltUs": 329,
+        "markerToBlitUs": 545,
+        "markerToEndPaintUs": 892,
+        "paintUs": 1717,
+        "sceneUs": 1370,
+        "sourceFrame": 206,
+        "sourceUnixMs": 1796438124433
+      },
+      {
+        "bitBltUs": 326,
+        "markerToBlitUs": 554,
+        "markerToEndPaintUs": 896,
+        "paintUs": 1419,
+        "sceneUs": 1077,
+        "sourceFrame": 207,
+        "sourceUnixMs": 1796438124440
+      },
+      {
+        "bitBltUs": 416,
+        "markerToBlitUs": 561,
+        "markerToEndPaintUs": 1129,
+        "paintUs": 1613,
+        "sceneUs": 1046,
+        "sourceFrame": 208,
+        "sourceUnixMs": 1796438124447
+      },
+      {
+        "bitBltUs": 277,
+        "markerToBlitUs": 535,
+        "markerToEndPaintUs": 826,
+        "paintUs": 1371,
+        "sceneUs": 1080,
+        "sourceFrame": 209,
+        "sourceUnixMs": 1796438124454
+      },
+      {
+        "bitBltUs": 512,
+        "markerToBlitUs": 582,
+        "markerToEndPaintUs": 1110,
+        "paintUs": 1889,
+        "sceneUs": 1361,
+        "sourceFrame": 210,
+        "sourceUnixMs": 1796438124461
+      },
+      {
+        "bitBltUs": 402,
+        "markerToBlitUs": 545,
+        "markerToEndPaintUs": 963,
+        "paintUs": 1565,
+        "sceneUs": 1147,
+        "sourceFrame": 211,
+        "sourceUnixMs": 1796438124468
+      },
+      {
+        "bitBltUs": 422,
+        "markerToBlitUs": 567,
+        "markerToEndPaintUs": 1007,
+        "paintUs": 1653,
+        "sceneUs": 1213,
+        "sourceFrame": 212,
+        "sourceUnixMs": 1796438124475
+      },
+      {
+        "bitBltUs": 372,
+        "markerToBlitUs": 703,
+        "markerToEndPaintUs": 1094,
+        "paintUs": 1878,
+        "sceneUs": 1487,
+        "sourceFrame": 213,
+        "sourceUnixMs": 1796438124482
+      },
+      {
+        "bitBltUs": 484,
+        "markerToBlitUs": 655,
+        "markerToEndPaintUs": 1160,
+        "paintUs": 1802,
+        "sceneUs": 1297,
+        "sourceFrame": 214,
+        "sourceUnixMs": 1796438124489
+      },
+      {
+        "bitBltUs": 419,
+        "markerToBlitUs": 518,
+        "markerToEndPaintUs": 975,
+        "paintUs": 1603,
+        "sceneUs": 1146,
+        "sourceFrame": 215,
+        "sourceUnixMs": 1796438124496
+      },
+      {
+        "bitBltUs": 332,
+        "markerToBlitUs": 551,
+        "markerToEndPaintUs": 901,
+        "paintUs": 1681,
+        "sceneUs": 1330,
+        "sourceFrame": 216,
+        "sourceUnixMs": 1796438124503
+      },
+      {
+        "bitBltUs": 422,
+        "markerToBlitUs": 515,
+        "markerToEndPaintUs": 951,
+        "paintUs": 1488,
+        "sceneUs": 1051,
+        "sourceFrame": 217,
+        "sourceUnixMs": 1796438124510
+      },
+      {
+        "bitBltUs": 317,
+        "markerToBlitUs": 541,
+        "markerToEndPaintUs": 873,
+        "paintUs": 1435,
+        "sceneUs": 1103,
+        "sourceFrame": 218,
+        "sourceUnixMs": 1796438124517
+      },
+      {
+        "bitBltUs": 416,
+        "markerToBlitUs": 603,
+        "markerToEndPaintUs": 1037,
+        "paintUs": 1592,
+        "sceneUs": 1158,
+        "sourceFrame": 219,
+        "sourceUnixMs": 1796438124523
+      },
+      {
+        "bitBltUs": 596,
+        "markerToBlitUs": 1010,
+        "markerToEndPaintUs": 1623,
+        "paintUs": 2276,
+        "sceneUs": 1662,
+        "sourceFrame": 220,
+        "sourceUnixMs": 1796438124530
+      },
+      {
+        "bitBltUs": 378,
+        "markerToBlitUs": 398,
+        "markerToEndPaintUs": 789,
+        "paintUs": 1312,
+        "sceneUs": 921,
+        "sourceFrame": 221,
+        "sourceUnixMs": 1796438124537
+      },
+      {
+        "bitBltUs": 374,
+        "markerToBlitUs": 479,
+        "markerToEndPaintUs": 863,
+        "paintUs": 1581,
+        "sceneUs": 1196,
+        "sourceFrame": 222,
+        "sourceUnixMs": 1796438124544
+      },
+      {
+        "bitBltUs": 436,
+        "markerToBlitUs": 481,
+        "markerToEndPaintUs": 932,
+        "paintUs": 1650,
+        "sceneUs": 1199,
+        "sourceFrame": 223,
+        "sourceUnixMs": 1796438124551
+      },
+      {
+        "bitBltUs": 262,
+        "markerToBlitUs": 397,
+        "markerToEndPaintUs": 670,
+        "paintUs": 1269,
+        "sceneUs": 996,
+        "sourceFrame": 224,
+        "sourceUnixMs": 1796438124558
+      },
+      {
+        "bitBltUs": 443,
+        "markerToBlitUs": 388,
+        "markerToEndPaintUs": 851,
+        "paintUs": 1244,
+        "sceneUs": 781,
+        "sourceFrame": 225,
+        "sourceUnixMs": 1796438124565
+      },
+      {
+        "bitBltUs": 320,
+        "markerToBlitUs": 387,
+        "markerToEndPaintUs": 845,
+        "paintUs": 1308,
+        "sceneUs": 850,
+        "sourceFrame": 226,
+        "sourceUnixMs": 1796438124572
+      },
+      {
+        "bitBltUs": 268,
+        "markerToBlitUs": 398,
+        "markerToEndPaintUs": 677,
+        "paintUs": 1075,
+        "sceneUs": 796,
+        "sourceFrame": 227,
+        "sourceUnixMs": 1796438124579
+      },
+      {
+        "bitBltUs": 228,
+        "markerToBlitUs": 394,
+        "markerToEndPaintUs": 632,
+        "paintUs": 1043,
+        "sceneUs": 805,
+        "sourceFrame": 228,
+        "sourceUnixMs": 1796438124586
+      },
+      {
+        "bitBltUs": 1260,
+        "markerToBlitUs": 753,
+        "markerToEndPaintUs": 2652,
+        "paintUs": 3329,
+        "sceneUs": 1430,
+        "sourceFrame": 229,
+        "sourceUnixMs": 1796438124594
+      },
+      {
+        "bitBltUs": 530,
+        "markerToBlitUs": 565,
+        "markerToEndPaintUs": 1139,
+        "paintUs": 1753,
+        "sceneUs": 1179,
+        "sourceFrame": 230,
+        "sourceUnixMs": 1796438124600
+      },
+      {
+        "bitBltUs": 505,
+        "markerToBlitUs": 500,
+        "markerToEndPaintUs": 1120,
+        "paintUs": 1635,
+        "sceneUs": 1015,
+        "sourceFrame": 231,
+        "sourceUnixMs": 1796438124607
+      },
+      {
+        "bitBltUs": 426,
+        "markerToBlitUs": 571,
+        "markerToEndPaintUs": 1013,
+        "paintUs": 1562,
+        "sceneUs": 1121,
+        "sourceFrame": 232,
+        "sourceUnixMs": 1796438124614
+      },
+      {
+        "bitBltUs": 304,
+        "markerToBlitUs": 547,
+        "markerToEndPaintUs": 867,
+        "paintUs": 1412,
+        "sceneUs": 1092,
+        "sourceFrame": 233,
+        "sourceUnixMs": 1796438124620
+      },
+      {
+        "bitBltUs": 339,
+        "markerToBlitUs": 553,
+        "markerToEndPaintUs": 907,
+        "paintUs": 1451,
+        "sceneUs": 1097,
+        "sourceFrame": 234,
+        "sourceUnixMs": 1796438124627
+      },
+      {
+        "bitBltUs": 513,
+        "markerToBlitUs": 585,
+        "markerToEndPaintUs": 1115,
+        "paintUs": 1722,
+        "sceneUs": 1192,
+        "sourceFrame": 235,
+        "sourceUnixMs": 1796438124635
+      },
+      {
+        "bitBltUs": 576,
+        "markerToBlitUs": 572,
+        "markerToEndPaintUs": 1165,
+        "paintUs": 1694,
+        "sceneUs": 1101,
+        "sourceFrame": 236,
+        "sourceUnixMs": 1796438124641
+      },
+      {
+        "bitBltUs": 620,
+        "markerToBlitUs": 629,
+        "markerToEndPaintUs": 1270,
+        "paintUs": 1840,
+        "sceneUs": 1200,
+        "sourceFrame": 237,
+        "sourceUnixMs": 1796438124648
+      },
+      {
+        "bitBltUs": 408,
+        "markerToBlitUs": 543,
+        "markerToEndPaintUs": 967,
+        "paintUs": 1691,
+        "sceneUs": 1267,
+        "sourceFrame": 238,
+        "sourceUnixMs": 1796438124656
+      },
+      {
+        "bitBltUs": 490,
+        "markerToBlitUs": 636,
+        "markerToEndPaintUs": 1158,
+        "paintUs": 1839,
+        "sceneUs": 1317,
+        "sourceFrame": 239,
+        "sourceUnixMs": 1796438124663
+      },
+      {
+        "bitBltUs": 327,
+        "markerToBlitUs": 1243,
+        "markerToEndPaintUs": 1585,
+        "paintUs": 2238,
+        "sceneUs": 1896,
+        "sourceFrame": 240,
+        "sourceUnixMs": 1796438124670
+      },
+      {
+        "bitBltUs": 489,
+        "markerToBlitUs": 738,
+        "markerToEndPaintUs": 1242,
+        "paintUs": 1925,
+        "sceneUs": 1421,
+        "sourceFrame": 241,
+        "sourceUnixMs": 1796438124676
+      },
+      {
+        "bitBltUs": 374,
+        "markerToBlitUs": 552,
+        "markerToEndPaintUs": 940,
+        "paintUs": 1883,
+        "sceneUs": 1495,
+        "sourceFrame": 242,
+        "sourceUnixMs": 1796438124684
+      },
+      {
+        "bitBltUs": 405,
+        "markerToBlitUs": 642,
+        "markerToEndPaintUs": 1063,
+        "paintUs": 1694,
+        "sceneUs": 1273,
+        "sourceFrame": 243,
+        "sourceUnixMs": 1796438124690
+      },
+      {
+        "bitBltUs": 548,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 1202,
+        "paintUs": 1716,
+        "sceneUs": 1072,
+        "sourceFrame": 244,
+        "sourceUnixMs": 1796438124697
+      },
+      {
+        "bitBltUs": 302,
+        "markerToBlitUs": 564,
+        "markerToEndPaintUs": 881,
+        "paintUs": 1465,
+        "sceneUs": 1148,
+        "sourceFrame": 245,
+        "sourceUnixMs": 1796438124704
+      },
+      {
+        "bitBltUs": 441,
+        "markerToBlitUs": 580,
+        "markerToEndPaintUs": 1069,
+        "paintUs": 1730,
+        "sceneUs": 1240,
+        "sourceFrame": 246,
+        "sourceUnixMs": 1796438124711
+      },
+      {
+        "bitBltUs": 972,
+        "markerToBlitUs": 1250,
+        "markerToEndPaintUs": 2240,
+        "paintUs": 2908,
+        "sceneUs": 1918,
+        "sourceFrame": 247,
+        "sourceUnixMs": 1796438124718
+      },
+      {
+        "bitBltUs": 429,
+        "markerToBlitUs": 537,
+        "markerToEndPaintUs": 982,
+        "paintUs": 1511,
+        "sceneUs": 1066,
+        "sourceFrame": 248,
+        "sourceUnixMs": 1796438124725
+      },
+      {
+        "bitBltUs": 451,
+        "markerToBlitUs": 1340,
+        "markerToEndPaintUs": 1805,
+        "paintUs": 2496,
+        "sceneUs": 2031,
+        "sourceFrame": 249,
+        "sourceUnixMs": 1796438124732
+      },
+      {
+        "bitBltUs": 545,
+        "markerToBlitUs": 1014,
+        "markerToEndPaintUs": 1579,
+        "paintUs": 2273,
+        "sceneUs": 1709,
+        "sourceFrame": 250,
+        "sourceUnixMs": 1796438124739
+      },
+      {
+        "bitBltUs": 455,
+        "markerToBlitUs": 616,
+        "markerToEndPaintUs": 1088,
+        "paintUs": 1866,
+        "sceneUs": 1393,
+        "sourceFrame": 251,
+        "sourceUnixMs": 1796438124746
+      },
+      {
+        "bitBltUs": 412,
+        "markerToBlitUs": 562,
+        "markerToEndPaintUs": 989,
+        "paintUs": 1675,
+        "sceneUs": 1248,
+        "sourceFrame": 252,
+        "sourceUnixMs": 1796438124753
+      },
+      {
+        "bitBltUs": 414,
+        "markerToBlitUs": 582,
+        "markerToEndPaintUs": 1013,
+        "paintUs": 1674,
+        "sceneUs": 1243,
+        "sourceFrame": 253,
+        "sourceUnixMs": 1796438124760
+      },
+      {
+        "bitBltUs": 596,
+        "markerToBlitUs": 575,
+        "markerToEndPaintUs": 1188,
+        "paintUs": 1857,
+        "sceneUs": 1244,
+        "sourceFrame": 254,
+        "sourceUnixMs": 1796438124767
+      },
+      {
+        "bitBltUs": 363,
+        "markerToBlitUs": 560,
+        "markerToEndPaintUs": 1011,
+        "paintUs": 1637,
+        "sceneUs": 1186,
+        "sourceFrame": 255,
+        "sourceUnixMs": 1796438124773
+      },
+      {
+        "bitBltUs": 394,
+        "markerToBlitUs": 585,
+        "markerToEndPaintUs": 994,
+        "paintUs": 1642,
+        "sceneUs": 1233,
+        "sourceFrame": 256,
+        "sourceUnixMs": 1796438124780
+      },
+      {
+        "bitBltUs": 322,
+        "markerToBlitUs": 574,
+        "markerToEndPaintUs": 911,
+        "paintUs": 1575,
+        "sceneUs": 1238,
+        "sourceFrame": 257,
+        "sourceUnixMs": 1796438124787
+      },
+      {
+        "bitBltUs": 523,
+        "markerToBlitUs": 553,
+        "markerToEndPaintUs": 1090,
+        "paintUs": 1784,
+        "sceneUs": 1247,
+        "sourceFrame": 258,
+        "sourceUnixMs": 1796438124795
+      },
+      {
+        "bitBltUs": 564,
+        "markerToBlitUs": 574,
+        "markerToEndPaintUs": 1160,
+        "paintUs": 1778,
+        "sceneUs": 1193,
+        "sourceFrame": 259,
+        "sourceUnixMs": 1796438124801
+      },
+      {
+        "bitBltUs": 589,
+        "markerToBlitUs": 662,
+        "markerToEndPaintUs": 1274,
+        "paintUs": 2072,
+        "sceneUs": 1460,
+        "sourceFrame": 260,
+        "sourceUnixMs": 1796438124809
+      },
+      {
+        "bitBltUs": 663,
+        "markerToBlitUs": 514,
+        "markerToEndPaintUs": 1196,
+        "paintUs": 1769,
+        "sceneUs": 1087,
+        "sourceFrame": 261,
+        "sourceUnixMs": 1796438124815
+      },
+      {
+        "bitBltUs": 414,
+        "markerToBlitUs": 398,
+        "markerToEndPaintUs": 1021,
+        "paintUs": 1464,
+        "sceneUs": 841,
+        "sourceFrame": 262,
+        "sourceUnixMs": 1796438124822
+      },
+      {
+        "bitBltUs": 371,
+        "markerToBlitUs": 702,
+        "markerToEndPaintUs": 1096,
+        "paintUs": 1553,
+        "sceneUs": 1158,
+        "sourceFrame": 263,
+        "sourceUnixMs": 1796438124829
+      },
+      {
+        "bitBltUs": 553,
+        "markerToBlitUs": 559,
+        "markerToEndPaintUs": 1193,
+        "paintUs": 1827,
+        "sceneUs": 1193,
+        "sourceFrame": 264,
+        "sourceUnixMs": 1796438124836
+      },
+      {
+        "bitBltUs": 423,
+        "markerToBlitUs": 554,
+        "markerToEndPaintUs": 992,
+        "paintUs": 1594,
+        "sceneUs": 1156,
+        "sourceFrame": 265,
+        "sourceUnixMs": 1796438124843
+      },
+      {
+        "bitBltUs": 330,
+        "markerToBlitUs": 463,
+        "markerToEndPaintUs": 808,
+        "paintUs": 1395,
+        "sceneUs": 1050,
+        "sourceFrame": 266,
+        "sourceUnixMs": 1796438124850
+      },
+      {
+        "bitBltUs": 357,
+        "markerToBlitUs": 391,
+        "markerToEndPaintUs": 919,
+        "paintUs": 1331,
+        "sceneUs": 802,
+        "sourceFrame": 267,
+        "sourceUnixMs": 1796438124857
+      },
+      {
+        "bitBltUs": 277,
+        "markerToBlitUs": 559,
+        "markerToEndPaintUs": 848,
+        "paintUs": 1436,
+        "sceneUs": 1147,
+        "sourceFrame": 268,
+        "sourceUnixMs": 1796438124864
+      },
+      {
+        "bitBltUs": 253,
+        "markerToBlitUs": 536,
+        "markerToEndPaintUs": 802,
+        "paintUs": 1298,
+        "sceneUs": 1033,
+        "sourceFrame": 269,
+        "sourceUnixMs": 1796438124871
+      },
+      {
+        "bitBltUs": 444,
+        "markerToBlitUs": 662,
+        "markerToEndPaintUs": 1121,
+        "paintUs": 1681,
+        "sceneUs": 1222,
+        "sourceFrame": 270,
+        "sourceUnixMs": 1796438124877
+      },
+      {
+        "bitBltUs": 402,
+        "markerToBlitUs": 579,
+        "markerToEndPaintUs": 997,
+        "paintUs": 1608,
+        "sceneUs": 1190,
+        "sourceFrame": 271,
+        "sourceUnixMs": 1796438124884
+      },
+      {
+        "bitBltUs": 352,
+        "markerToBlitUs": 541,
+        "markerToEndPaintUs": 909,
+        "paintUs": 1457,
+        "sceneUs": 1089,
+        "sourceFrame": 272,
+        "sourceUnixMs": 1796438124891
+      },
+      {
+        "bitBltUs": 467,
+        "markerToBlitUs": 710,
+        "markerToEndPaintUs": 1211,
+        "paintUs": 1785,
+        "sceneUs": 1284,
+        "sourceFrame": 273,
+        "sourceUnixMs": 1796438124898
+      },
+      {
+        "bitBltUs": 385,
+        "markerToBlitUs": 557,
+        "markerToEndPaintUs": 959,
+        "paintUs": 1501,
+        "sceneUs": 1099,
+        "sourceFrame": 274,
+        "sourceUnixMs": 1796438124905
+      },
+      {
+        "bitBltUs": 371,
+        "markerToBlitUs": 555,
+        "markerToEndPaintUs": 943,
+        "paintUs": 1576,
+        "sceneUs": 1188,
+        "sourceFrame": 275,
+        "sourceUnixMs": 1796438124912
+      },
+      {
+        "bitBltUs": 304,
+        "markerToBlitUs": 642,
+        "markerToEndPaintUs": 959,
+        "paintUs": 1570,
+        "sceneUs": 1253,
+        "sourceFrame": 276,
+        "sourceUnixMs": 1796438124920
+      },
+      {
+        "bitBltUs": 359,
+        "markerToBlitUs": 546,
+        "markerToEndPaintUs": 924,
+        "paintUs": 1487,
+        "sceneUs": 1109,
+        "sourceFrame": 277,
+        "sourceUnixMs": 1796438124926
+      },
+      {
+        "bitBltUs": 353,
+        "markerToBlitUs": 810,
+        "markerToEndPaintUs": 1183,
+        "paintUs": 1846,
+        "sceneUs": 1473,
+        "sourceFrame": 278,
+        "sourceUnixMs": 1796438124934
+      },
+      {
+        "bitBltUs": 382,
+        "markerToBlitUs": 565,
+        "markerToEndPaintUs": 964,
+        "paintUs": 1540,
+        "sceneUs": 1141,
+        "sourceFrame": 279,
+        "sourceUnixMs": 1796438124940
+      },
+      {
+        "bitBltUs": 575,
+        "markerToBlitUs": 625,
+        "markerToEndPaintUs": 1322,
+        "paintUs": 1871,
+        "sceneUs": 1174,
+        "sourceFrame": 280,
+        "sourceUnixMs": 1796438124947
+      },
+      {
+        "bitBltUs": 684,
+        "markerToBlitUs": 584,
+        "markerToEndPaintUs": 1293,
+        "paintUs": 1907,
+        "sceneUs": 1198,
+        "sourceFrame": 281,
+        "sourceUnixMs": 1796438124954
+      },
+      {
+        "bitBltUs": 420,
+        "markerToBlitUs": 614,
+        "markerToEndPaintUs": 1052,
+        "paintUs": 1679,
+        "sceneUs": 1241,
+        "sourceFrame": 282,
+        "sourceUnixMs": 1796438124961
+      },
+      {
+        "bitBltUs": 486,
+        "markerToBlitUs": 714,
+        "markerToEndPaintUs": 1215,
+        "paintUs": 2020,
+        "sceneUs": 1518,
+        "sourceFrame": 283,
+        "sourceUnixMs": 1796438124968
+      },
+      {
+        "bitBltUs": 467,
+        "markerToBlitUs": 979,
+        "markerToEndPaintUs": 1461,
+        "paintUs": 2043,
+        "sceneUs": 1561,
+        "sourceFrame": 284,
+        "sourceUnixMs": 1796438124975
+      },
+      {
+        "bitBltUs": 385,
+        "markerToBlitUs": 755,
+        "markerToEndPaintUs": 1156,
+        "paintUs": 1835,
+        "sceneUs": 1434,
+        "sourceFrame": 285,
+        "sourceUnixMs": 1796438124982
+      },
+      {
+        "bitBltUs": 381,
+        "markerToBlitUs": 589,
+        "markerToEndPaintUs": 984,
+        "paintUs": 1669,
+        "sceneUs": 1274,
+        "sourceFrame": 286,
+        "sourceUnixMs": 1796438124989
+      },
+      {
+        "bitBltUs": 379,
+        "markerToBlitUs": 445,
+        "markerToEndPaintUs": 855,
+        "paintUs": 1342,
+        "sceneUs": 931,
+        "sourceFrame": 287,
+        "sourceUnixMs": 1796438124997
+      },
+      {
+        "bitBltUs": 244,
+        "markerToBlitUs": 552,
+        "markerToEndPaintUs": 810,
+        "paintUs": 1288,
+        "sceneUs": 1030,
+        "sourceFrame": 288,
+        "sourceUnixMs": 1796438125002
+      },
+      {
+        "bitBltUs": 249,
+        "markerToBlitUs": 384,
+        "markerToEndPaintUs": 642,
+        "paintUs": 1022,
+        "sceneUs": 764,
+        "sourceFrame": 289,
+        "sourceUnixMs": 1796438125009
+      },
+      {
+        "bitBltUs": 245,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 651,
+        "paintUs": 1047,
+        "sceneUs": 787,
+        "sourceFrame": 290,
+        "sourceUnixMs": 1796438125016
+      },
+      {
+        "bitBltUs": 317,
+        "markerToBlitUs": 521,
+        "markerToEndPaintUs": 855,
+        "paintUs": 1333,
+        "sceneUs": 999,
+        "sourceFrame": 291,
+        "sourceUnixMs": 1796438125024
+      },
+      {
+        "bitBltUs": 331,
+        "markerToBlitUs": 611,
+        "markerToEndPaintUs": 957,
+        "paintUs": 1462,
+        "sceneUs": 1116,
+        "sourceFrame": 292,
+        "sourceUnixMs": 1796438125031
+      },
+      {
+        "bitBltUs": 308,
+        "markerToBlitUs": 568,
+        "markerToEndPaintUs": 903,
+        "paintUs": 1454,
+        "sceneUs": 1119,
+        "sourceFrame": 293,
+        "sourceUnixMs": 1796438125037
+      },
+      {
+        "bitBltUs": 303,
+        "markerToBlitUs": 552,
+        "markerToEndPaintUs": 869,
+        "paintUs": 1318,
+        "sceneUs": 1002,
+        "sourceFrame": 294,
+        "sourceUnixMs": 1796438125044
+      },
+      {
+        "bitBltUs": 382,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 962,
+        "paintUs": 1530,
+        "sceneUs": 1126,
+        "sourceFrame": 295,
+        "sourceUnixMs": 1796438125051
+      },
+      {
+        "bitBltUs": 405,
+        "markerToBlitUs": 695,
+        "markerToEndPaintUs": 1118,
+        "paintUs": 1808,
+        "sceneUs": 1385,
+        "sourceFrame": 296,
+        "sourceUnixMs": 1796438125058
+      },
+      {
+        "bitBltUs": 544,
+        "markerToBlitUs": 634,
+        "markerToEndPaintUs": 1202,
+        "paintUs": 1790,
+        "sceneUs": 1222,
+        "sourceFrame": 297,
+        "sourceUnixMs": 1796438125065
+      },
+      {
+        "bitBltUs": 376,
+        "markerToBlitUs": 1022,
+        "markerToEndPaintUs": 1420,
+        "paintUs": 1990,
+        "sceneUs": 1592,
+        "sourceFrame": 298,
+        "sourceUnixMs": 1796438125072
+      },
+      {
+        "bitBltUs": 375,
+        "markerToBlitUs": 580,
+        "markerToEndPaintUs": 972,
+        "paintUs": 1515,
+        "sceneUs": 1124,
+        "sourceFrame": 299,
+        "sourceUnixMs": 1796438125079
+      },
+      {
+        "bitBltUs": 291,
+        "markerToBlitUs": 418,
+        "markerToEndPaintUs": 725,
+        "paintUs": 1212,
+        "sceneUs": 904,
+        "sourceFrame": 300,
+        "sourceUnixMs": 1796438125086
+      },
+      {
+        "bitBltUs": 359,
+        "markerToBlitUs": 530,
+        "markerToEndPaintUs": 904,
+        "paintUs": 1511,
+        "sceneUs": 1136,
+        "sourceFrame": 301,
+        "sourceUnixMs": 1796438125093
+      },
+      {
+        "bitBltUs": 297,
+        "markerToBlitUs": 548,
+        "markerToEndPaintUs": 859,
+        "paintUs": 1474,
+        "sceneUs": 1163,
+        "sourceFrame": 302,
+        "sourceUnixMs": 1796438125100
+      },
+      {
+        "bitBltUs": 469,
+        "markerToBlitUs": 513,
+        "markerToEndPaintUs": 1118,
+        "paintUs": 1653,
+        "sceneUs": 1049,
+        "sourceFrame": 303,
+        "sourceUnixMs": 1796438125107
+      },
+      {
+        "bitBltUs": 451,
+        "markerToBlitUs": 566,
+        "markerToEndPaintUs": 1034,
+        "paintUs": 1622,
+        "sceneUs": 1155,
+        "sourceFrame": 304,
+        "sourceUnixMs": 1796438125114
+      },
+      {
+        "bitBltUs": 333,
+        "markerToBlitUs": 566,
+        "markerToEndPaintUs": 914,
+        "paintUs": 1471,
+        "sceneUs": 1123,
+        "sourceFrame": 305,
+        "sourceUnixMs": 1796438125121
+      },
+      {
+        "bitBltUs": 425,
+        "markerToBlitUs": 590,
+        "markerToEndPaintUs": 1032,
+        "paintUs": 1777,
+        "sceneUs": 1336,
+        "sourceFrame": 306,
+        "sourceUnixMs": 1796438125128
+      },
+      {
+        "bitBltUs": 368,
+        "markerToBlitUs": 577,
+        "markerToEndPaintUs": 963,
+        "paintUs": 1562,
+        "sceneUs": 1176,
+        "sourceFrame": 307,
+        "sourceUnixMs": 1796438125135
+      },
+      {
+        "bitBltUs": 370,
+        "markerToBlitUs": 557,
+        "markerToEndPaintUs": 944,
+        "paintUs": 1461,
+        "sceneUs": 1074,
+        "sourceFrame": 308,
+        "sourceUnixMs": 1796438125142
+      },
+      {
+        "bitBltUs": 511,
+        "markerToBlitUs": 594,
+        "markerToEndPaintUs": 1123,
+        "paintUs": 1565,
+        "sceneUs": 1036,
+        "sourceFrame": 309,
+        "sourceUnixMs": 1796438125148
+      },
+      {
+        "bitBltUs": 380,
+        "markerToBlitUs": 389,
+        "markerToEndPaintUs": 786,
+        "paintUs": 1224,
+        "sceneUs": 827,
+        "sourceFrame": 310,
+        "sourceUnixMs": 1796438125155
+      },
+      {
+        "bitBltUs": 390,
+        "markerToBlitUs": 637,
+        "markerToEndPaintUs": 1045,
+        "paintUs": 1562,
+        "sceneUs": 1153,
+        "sourceFrame": 311,
+        "sourceUnixMs": 1796438125162
+      },
+      {
+        "bitBltUs": 262,
+        "markerToBlitUs": 452,
+        "markerToEndPaintUs": 724,
+        "paintUs": 1170,
+        "sceneUs": 898,
+        "sourceFrame": 312,
+        "sourceUnixMs": 1796438125169
+      },
+      {
+        "bitBltUs": 363,
+        "markerToBlitUs": 540,
+        "markerToEndPaintUs": 919,
+        "paintUs": 1556,
+        "sceneUs": 1176,
+        "sourceFrame": 313,
+        "sourceUnixMs": 1796438125176
+      },
+      {
+        "bitBltUs": 225,
+        "markerToBlitUs": 442,
+        "markerToEndPaintUs": 677,
+        "paintUs": 1215,
+        "sceneUs": 979,
+        "sourceFrame": 314,
+        "sourceUnixMs": 1796438125183
+      },
+      {
+        "bitBltUs": 409,
+        "markerToBlitUs": 576,
+        "markerToEndPaintUs": 1002,
+        "paintUs": 1560,
+        "sceneUs": 1135,
+        "sourceFrame": 315,
+        "sourceUnixMs": 1796438125190
+      },
+      {
+        "bitBltUs": 858,
+        "markerToBlitUs": 562,
+        "markerToEndPaintUs": 2154,
+        "paintUs": 2674,
+        "sceneUs": 1081,
+        "sourceFrame": 316,
+        "sourceUnixMs": 1796438125197
+      },
+      {
+        "bitBltUs": 308,
+        "markerToBlitUs": 579,
+        "markerToEndPaintUs": 905,
+        "paintUs": 1371,
+        "sceneUs": 1045,
+        "sourceFrame": 317,
+        "sourceUnixMs": 1796438125205
+      },
+      {
+        "bitBltUs": 425,
+        "markerToBlitUs": 525,
+        "markerToEndPaintUs": 971,
+        "paintUs": 1514,
+        "sceneUs": 1067,
+        "sourceFrame": 318,
+        "sourceUnixMs": 1796438125212
+      },
+      {
+        "bitBltUs": 354,
+        "markerToBlitUs": 564,
+        "markerToEndPaintUs": 938,
+        "paintUs": 1490,
+        "sceneUs": 1115,
+        "sourceFrame": 319,
+        "sourceUnixMs": 1796438125218
+      },
+      {
+        "bitBltUs": 391,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 797,
+        "paintUs": 1230,
+        "sceneUs": 826,
+        "sourceFrame": 320,
+        "sourceUnixMs": 1796438125224
+      },
+      {
+        "bitBltUs": 260,
+        "markerToBlitUs": 661,
+        "markerToEndPaintUs": 932,
+        "paintUs": 1383,
+        "sceneUs": 1112,
+        "sourceFrame": 321,
+        "sourceUnixMs": 1796438125232
+      },
+      {
+        "bitBltUs": 295,
+        "markerToBlitUs": 459,
+        "markerToEndPaintUs": 768,
+        "paintUs": 1222,
+        "sceneUs": 912,
+        "sourceFrame": 322,
+        "sourceUnixMs": 1796438125239
+      },
+      {
+        "bitBltUs": 265,
+        "markerToBlitUs": 419,
+        "markerToEndPaintUs": 696,
+        "paintUs": 1226,
+        "sceneUs": 950,
+        "sourceFrame": 323,
+        "sourceUnixMs": 1796438125246
+      },
+      {
+        "bitBltUs": 436,
+        "markerToBlitUs": 586,
+        "markerToEndPaintUs": 1037,
+        "paintUs": 1593,
+        "sceneUs": 1142,
+        "sourceFrame": 324,
+        "sourceUnixMs": 1796438125253
+      },
+      {
+        "bitBltUs": 507,
+        "markerToBlitUs": 508,
+        "markerToEndPaintUs": 1029,
+        "paintUs": 1474,
+        "sceneUs": 953,
+        "sourceFrame": 325,
+        "sourceUnixMs": 1796438125260
+      },
+      {
+        "bitBltUs": 398,
+        "markerToBlitUs": 408,
+        "markerToEndPaintUs": 821,
+        "paintUs": 1303,
+        "sceneUs": 891,
+        "sourceFrame": 326,
+        "sourceUnixMs": 1796438125267
+      },
+      {
+        "bitBltUs": 334,
+        "markerToBlitUs": 453,
+        "markerToEndPaintUs": 802,
+        "paintUs": 1326,
+        "sceneUs": 977,
+        "sourceFrame": 327,
+        "sourceUnixMs": 1796438125273
+      },
+      {
+        "bitBltUs": 296,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 698,
+        "paintUs": 1096,
+        "sceneUs": 790,
+        "sourceFrame": 328,
+        "sourceUnixMs": 1796438125280
+      },
+      {
+        "bitBltUs": 284,
+        "markerToBlitUs": 463,
+        "markerToEndPaintUs": 763,
+        "paintUs": 1410,
+        "sceneUs": 1110,
+        "sourceFrame": 329,
+        "sourceUnixMs": 1796438125287
+      },
+      {
+        "bitBltUs": 397,
+        "markerToBlitUs": 433,
+        "markerToEndPaintUs": 849,
+        "paintUs": 1296,
+        "sceneUs": 881,
+        "sourceFrame": 330,
+        "sourceUnixMs": 1796438125294
+      },
+      {
+        "bitBltUs": 333,
+        "markerToBlitUs": 432,
+        "markerToEndPaintUs": 781,
+        "paintUs": 1265,
+        "sceneUs": 915,
+        "sourceFrame": 331,
+        "sourceUnixMs": 1796438125301
+      },
+      {
+        "bitBltUs": 436,
+        "markerToBlitUs": 623,
+        "markerToEndPaintUs": 1072,
+        "paintUs": 1690,
+        "sceneUs": 1240,
+        "sourceFrame": 332,
+        "sourceUnixMs": 1796438125308
+      },
+      {
+        "bitBltUs": 810,
+        "markerToBlitUs": 613,
+        "markerToEndPaintUs": 1469,
+        "paintUs": 1979,
+        "sceneUs": 1124,
+        "sourceFrame": 333,
+        "sourceUnixMs": 1796438125315
+      },
+      {
+        "bitBltUs": 451,
+        "markerToBlitUs": 417,
+        "markerToEndPaintUs": 1084,
+        "paintUs": 1567,
+        "sceneUs": 901,
+        "sourceFrame": 334,
+        "sourceUnixMs": 1796438125322
+      },
+      {
+        "bitBltUs": 312,
+        "markerToBlitUs": 561,
+        "markerToEndPaintUs": 890,
+        "paintUs": 1373,
+        "sceneUs": 1044,
+        "sourceFrame": 335,
+        "sourceUnixMs": 1796438125329
+      },
+      {
+        "bitBltUs": 339,
+        "markerToBlitUs": 461,
+        "markerToEndPaintUs": 886,
+        "paintUs": 1483,
+        "sceneUs": 1058,
+        "sourceFrame": 336,
+        "sourceUnixMs": 1796438125336
+      },
+      {
+        "bitBltUs": 336,
+        "markerToBlitUs": 468,
+        "markerToEndPaintUs": 817,
+        "paintUs": 1315,
+        "sceneUs": 966,
+        "sourceFrame": 337,
+        "sourceUnixMs": 1796438125343
+      },
+      {
+        "bitBltUs": 326,
+        "markerToBlitUs": 562,
+        "markerToEndPaintUs": 902,
+        "paintUs": 1413,
+        "sceneUs": 1073,
+        "sourceFrame": 338,
+        "sourceUnixMs": 1796438125350
+      },
+      {
+        "bitBltUs": 338,
+        "markerToBlitUs": 525,
+        "markerToEndPaintUs": 880,
+        "paintUs": 1458,
+        "sceneUs": 1103,
+        "sourceFrame": 339,
+        "sourceUnixMs": 1796438125357
+      },
+      {
+        "bitBltUs": 592,
+        "markerToBlitUs": 536,
+        "markerToEndPaintUs": 1147,
+        "paintUs": 1801,
+        "sceneUs": 1190,
+        "sourceFrame": 340,
+        "sourceUnixMs": 1796438125364
+      },
+      {
+        "bitBltUs": 317,
+        "markerToBlitUs": 469,
+        "markerToEndPaintUs": 806,
+        "paintUs": 1457,
+        "sceneUs": 1120,
+        "sourceFrame": 341,
+        "sourceUnixMs": 1796438125371
+      },
+      {
+        "bitBltUs": 505,
+        "markerToBlitUs": 1051,
+        "markerToEndPaintUs": 1580,
+        "paintUs": 2314,
+        "sceneUs": 1784,
+        "sourceFrame": 342,
+        "sourceUnixMs": 1796438125379
+      },
+      {
+        "bitBltUs": 295,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 868,
+        "paintUs": 1380,
+        "sceneUs": 1070,
+        "sourceFrame": 343,
+        "sourceUnixMs": 1796438125385
+      },
+      {
+        "bitBltUs": 357,
+        "markerToBlitUs": 560,
+        "markerToEndPaintUs": 936,
+        "paintUs": 1581,
+        "sceneUs": 1205,
+        "sourceFrame": 344,
+        "sourceUnixMs": 1796438125391
+      },
+      {
+        "bitBltUs": 683,
+        "markerToBlitUs": 572,
+        "markerToEndPaintUs": 1276,
+        "paintUs": 1899,
+        "sceneUs": 1195,
+        "sourceFrame": 345,
+        "sourceUnixMs": 1796438125398
+      },
+      {
+        "bitBltUs": 721,
+        "markerToBlitUs": 569,
+        "markerToEndPaintUs": 1316,
+        "paintUs": 2196,
+        "sceneUs": 1450,
+        "sourceFrame": 346,
+        "sourceUnixMs": 1796438125406
+      },
+      {
+        "bitBltUs": 387,
+        "markerToBlitUs": 466,
+        "markerToEndPaintUs": 867,
+        "paintUs": 1574,
+        "sceneUs": 1174,
+        "sourceFrame": 347,
+        "sourceUnixMs": 1796438125413
+      },
+      {
+        "bitBltUs": 472,
+        "markerToBlitUs": 684,
+        "markerToEndPaintUs": 1181,
+        "paintUs": 1895,
+        "sceneUs": 1398,
+        "sourceFrame": 348,
+        "sourceUnixMs": 1796438125420
+      },
+      {
+        "bitBltUs": 462,
+        "markerToBlitUs": 600,
+        "markerToEndPaintUs": 1183,
+        "paintUs": 1811,
+        "sceneUs": 1228,
+        "sourceFrame": 349,
+        "sourceUnixMs": 1796438125427
+      },
+      {
+        "bitBltUs": 403,
+        "markerToBlitUs": 605,
+        "markerToEndPaintUs": 1064,
+        "paintUs": 1840,
+        "sceneUs": 1381,
+        "sourceFrame": 350,
+        "sourceUnixMs": 1796438125434
+      },
+      {
+        "bitBltUs": 265,
+        "markerToBlitUs": 600,
+        "markerToEndPaintUs": 875,
+        "paintUs": 1467,
+        "sceneUs": 1192,
+        "sourceFrame": 351,
+        "sourceUnixMs": 1796438125440
+      },
+      {
+        "bitBltUs": 260,
+        "markerToBlitUs": 386,
+        "markerToEndPaintUs": 663,
+        "paintUs": 1029,
+        "sceneUs": 752,
+        "sourceFrame": 352,
+        "sourceUnixMs": 1796438125447
+      },
+      {
+        "bitBltUs": 266,
+        "markerToBlitUs": 658,
+        "markerToEndPaintUs": 938,
+        "paintUs": 1550,
+        "sceneUs": 1270,
+        "sourceFrame": 353,
+        "sourceUnixMs": 1796438125454
+      },
+      {
+        "bitBltUs": 308,
+        "markerToBlitUs": 503,
+        "markerToEndPaintUs": 822,
+        "paintUs": 1294,
+        "sceneUs": 975,
+        "sourceFrame": 354,
+        "sourceUnixMs": 1796438125461
+      },
+      {
+        "bitBltUs": 247,
+        "markerToBlitUs": 739,
+        "markerToEndPaintUs": 1002,
+        "paintUs": 1478,
+        "sceneUs": 1215,
+        "sourceFrame": 355,
+        "sourceUnixMs": 1796438125468
+      },
+      {
+        "bitBltUs": 373,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 779,
+        "paintUs": 1259,
+        "sceneUs": 872,
+        "sourceFrame": 356,
+        "sourceUnixMs": 1796438125475
+      },
+      {
+        "bitBltUs": 543,
+        "markerToBlitUs": 391,
+        "markerToEndPaintUs": 1064,
+        "paintUs": 1520,
+        "sceneUs": 846,
+        "sourceFrame": 357,
+        "sourceUnixMs": 1796438125482
+      },
+      {
+        "bitBltUs": 363,
+        "markerToBlitUs": 467,
+        "markerToEndPaintUs": 848,
+        "paintUs": 1400,
+        "sceneUs": 1019,
+        "sourceFrame": 358,
+        "sourceUnixMs": 1796438125489
+      },
+      {
+        "bitBltUs": 348,
+        "markerToBlitUs": 388,
+        "markerToEndPaintUs": 752,
+        "paintUs": 1204,
+        "sceneUs": 840,
+        "sourceFrame": 359,
+        "sourceUnixMs": 1796438125496
+      },
+      {
+        "bitBltUs": 313,
+        "markerToBlitUs": 646,
+        "markerToEndPaintUs": 982,
+        "paintUs": 1490,
+        "sceneUs": 1154,
+        "sourceFrame": 360,
+        "sourceUnixMs": 1796438125503
+      },
+      {
+        "bitBltUs": 344,
+        "markerToBlitUs": 387,
+        "markerToEndPaintUs": 747,
+        "paintUs": 1189,
+        "sceneUs": 829,
+        "sourceFrame": 361,
+        "sourceUnixMs": 1796438125510
+      },
+      {
+        "bitBltUs": 337,
+        "markerToBlitUs": 639,
+        "markerToEndPaintUs": 989,
+        "paintUs": 1499,
+        "sceneUs": 1149,
+        "sourceFrame": 362,
+        "sourceUnixMs": 1796438125516
+      },
+      {
+        "bitBltUs": 282,
+        "markerToBlitUs": 542,
+        "markerToEndPaintUs": 841,
+        "paintUs": 1427,
+        "sceneUs": 1128,
+        "sourceFrame": 363,
+        "sourceUnixMs": 1796438125524
+      },
+      {
+        "bitBltUs": 332,
+        "markerToBlitUs": 537,
+        "markerToEndPaintUs": 882,
+        "paintUs": 1539,
+        "sceneUs": 1194,
+        "sourceFrame": 364,
+        "sourceUnixMs": 1796438125531
+      },
+      {
+        "bitBltUs": 344,
+        "markerToBlitUs": 560,
+        "markerToEndPaintUs": 919,
+        "paintUs": 1651,
+        "sceneUs": 1292,
+        "sourceFrame": 365,
+        "sourceUnixMs": 1796438125538
+      },
+      {
+        "bitBltUs": 399,
+        "markerToBlitUs": 449,
+        "markerToEndPaintUs": 858,
+        "paintUs": 1413,
+        "sceneUs": 1004,
+        "sourceFrame": 366,
+        "sourceUnixMs": 1796438125544
+      },
+      {
+        "bitBltUs": 365,
+        "markerToBlitUs": 679,
+        "markerToEndPaintUs": 1061,
+        "paintUs": 1764,
+        "sceneUs": 1381,
+        "sourceFrame": 367,
+        "sourceUnixMs": 1796438125552
+      },
+      {
+        "bitBltUs": 452,
+        "markerToBlitUs": 523,
+        "markerToEndPaintUs": 990,
+        "paintUs": 1562,
+        "sceneUs": 1096,
+        "sourceFrame": 368,
+        "sourceUnixMs": 1796438125559
+      },
+      {
+        "bitBltUs": 540,
+        "markerToBlitUs": 551,
+        "markerToEndPaintUs": 1111,
+        "paintUs": 2087,
+        "sceneUs": 1527,
+        "sourceFrame": 369,
+        "sourceUnixMs": 1796438125566
+      },
+      {
+        "bitBltUs": 546,
+        "markerToBlitUs": 1157,
+        "markerToEndPaintUs": 1722,
+        "paintUs": 2840,
+        "sceneUs": 2274,
+        "sourceFrame": 370,
+        "sourceUnixMs": 1796438125573
+      },
+      {
+        "bitBltUs": 508,
+        "markerToBlitUs": 865,
+        "markerToEndPaintUs": 1388,
+        "paintUs": 2075,
+        "sceneUs": 1551,
+        "sourceFrame": 371,
+        "sourceUnixMs": 1796438125579
+      },
+      {
+        "bitBltUs": 778,
+        "markerToBlitUs": 1013,
+        "markerToEndPaintUs": 1855,
+        "paintUs": 2648,
+        "sceneUs": 1806,
+        "sourceFrame": 372,
+        "sourceUnixMs": 1796438125586
+      },
+      {
+        "bitBltUs": 290,
+        "markerToBlitUs": 501,
+        "markerToEndPaintUs": 804,
+        "paintUs": 1385,
+        "sceneUs": 1082,
+        "sourceFrame": 373,
+        "sourceUnixMs": 1796438125593
+      },
+      {
+        "bitBltUs": 332,
+        "markerToBlitUs": 553,
+        "markerToEndPaintUs": 902,
+        "paintUs": 1518,
+        "sceneUs": 1169,
+        "sourceFrame": 374,
+        "sourceUnixMs": 1796438125600
+      },
+      {
+        "bitBltUs": 500,
+        "markerToBlitUs": 691,
+        "markerToEndPaintUs": 1324,
+        "paintUs": 1968,
+        "sceneUs": 1334,
+        "sourceFrame": 375,
+        "sourceUnixMs": 1796438125607
+      },
+      {
+        "bitBltUs": 348,
+        "markerToBlitUs": 770,
+        "markerToEndPaintUs": 1133,
+        "paintUs": 1666,
+        "sceneUs": 1303,
+        "sourceFrame": 376,
+        "sourceUnixMs": 1796438125614
+      },
+      {
+        "bitBltUs": 337,
+        "markerToBlitUs": 536,
+        "markerToEndPaintUs": 889,
+        "paintUs": 1515,
+        "sceneUs": 1162,
+        "sourceFrame": 377,
+        "sourceUnixMs": 1796438125621
+      },
+      {
+        "bitBltUs": 262,
+        "markerToBlitUs": 403,
+        "markerToEndPaintUs": 677,
+        "paintUs": 1084,
+        "sceneUs": 810,
+        "sourceFrame": 378,
+        "sourceUnixMs": 1796438125628
+      },
+      {
+        "bitBltUs": 301,
+        "markerToBlitUs": 916,
+        "markerToEndPaintUs": 1228,
+        "paintUs": 1810,
+        "sceneUs": 1499,
+        "sourceFrame": 379,
+        "sourceUnixMs": 1796438125635
+      },
+      {
+        "bitBltUs": 333,
+        "markerToBlitUs": 825,
+        "markerToEndPaintUs": 1173,
+        "paintUs": 1758,
+        "sceneUs": 1410,
+        "sourceFrame": 380,
+        "sourceUnixMs": 1796438125641
+      },
+      {
+        "bitBltUs": 505,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 912,
+        "paintUs": 1314,
+        "sceneUs": 797,
+        "sourceFrame": 381,
+        "sourceUnixMs": 1796438125648
+      },
+      {
+        "bitBltUs": 421,
+        "markerToBlitUs": 508,
+        "markerToEndPaintUs": 948,
+        "paintUs": 1494,
+        "sceneUs": 1055,
+        "sourceFrame": 382,
+        "sourceUnixMs": 1796438125655
+      },
+      {
+        "bitBltUs": 437,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 848,
+        "paintUs": 1261,
+        "sceneUs": 808,
+        "sourceFrame": 383,
+        "sourceUnixMs": 1796438125662
+      },
+      {
+        "bitBltUs": 264,
+        "markerToBlitUs": 449,
+        "markerToEndPaintUs": 721,
+        "paintUs": 1411,
+        "sceneUs": 1138,
+        "sourceFrame": 384,
+        "sourceUnixMs": 1796438125669
+      },
+      {
+        "bitBltUs": 271,
+        "markerToBlitUs": 504,
+        "markerToEndPaintUs": 786,
+        "paintUs": 1339,
+        "sceneUs": 1057,
+        "sourceFrame": 385,
+        "sourceUnixMs": 1796438125676
+      },
+      {
+        "bitBltUs": 261,
+        "markerToBlitUs": 428,
+        "markerToEndPaintUs": 700,
+        "paintUs": 1215,
+        "sceneUs": 942,
+        "sourceFrame": 386,
+        "sourceUnixMs": 1796438125683
+      },
+      {
+        "bitBltUs": 352,
+        "markerToBlitUs": 389,
+        "markerToEndPaintUs": 755,
+        "paintUs": 1238,
+        "sceneUs": 873,
+        "sourceFrame": 387,
+        "sourceUnixMs": 1796438125690
+      },
+      {
+        "bitBltUs": 306,
+        "markerToBlitUs": 446,
+        "markerToEndPaintUs": 869,
+        "paintUs": 1393,
+        "sceneUs": 969,
+        "sourceFrame": 388,
+        "sourceUnixMs": 1796438125697
+      },
+      {
+        "bitBltUs": 307,
+        "markerToBlitUs": 471,
+        "markerToEndPaintUs": 803,
+        "paintUs": 1337,
+        "sceneUs": 1005,
+        "sourceFrame": 389,
+        "sourceUnixMs": 1796438125704
+      },
+      {
+        "bitBltUs": 261,
+        "markerToBlitUs": 397,
+        "markerToEndPaintUs": 669,
+        "paintUs": 1099,
+        "sceneUs": 827,
+        "sourceFrame": 390,
+        "sourceUnixMs": 1796438125711
+      },
+      {
+        "bitBltUs": 324,
+        "markerToBlitUs": 444,
+        "markerToEndPaintUs": 781,
+        "paintUs": 1582,
+        "sceneUs": 1245,
+        "sourceFrame": 391,
+        "sourceUnixMs": 1796438125718
+      },
+      {
+        "bitBltUs": 452,
+        "markerToBlitUs": 529,
+        "markerToEndPaintUs": 1086,
+        "paintUs": 1609,
+        "sceneUs": 1053,
+        "sourceFrame": 392,
+        "sourceUnixMs": 1796438125725
+      },
+      {
+        "bitBltUs": 267,
+        "markerToBlitUs": 394,
+        "markerToEndPaintUs": 673,
+        "paintUs": 1056,
+        "sceneUs": 777,
+        "sourceFrame": 393,
+        "sourceUnixMs": 1796438125732
+      },
+      {
+        "bitBltUs": 384,
+        "markerToBlitUs": 552,
+        "markerToEndPaintUs": 949,
+        "paintUs": 1530,
+        "sceneUs": 1133,
+        "sourceFrame": 394,
+        "sourceUnixMs": 1796438125739
+      },
+      {
+        "bitBltUs": 549,
+        "markerToBlitUs": 600,
+        "markerToEndPaintUs": 1211,
+        "paintUs": 1792,
+        "sceneUs": 1182,
+        "sourceFrame": 395,
+        "sourceUnixMs": 1796438125746
+      },
+      {
+        "bitBltUs": 284,
+        "markerToBlitUs": 390,
+        "markerToEndPaintUs": 685,
+        "paintUs": 1103,
+        "sceneUs": 808,
+        "sourceFrame": 396,
+        "sourceUnixMs": 1796438125753
+      },
+      {
+        "bitBltUs": 378,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 782,
+        "paintUs": 1346,
+        "sceneUs": 957,
+        "sourceFrame": 397,
+        "sourceUnixMs": 1796438125760
+      },
+      {
+        "bitBltUs": 326,
+        "markerToBlitUs": 525,
+        "markerToEndPaintUs": 865,
+        "paintUs": 1544,
+        "sceneUs": 1204,
+        "sourceFrame": 398,
+        "sourceUnixMs": 1796438125766
+      },
+      {
+        "bitBltUs": 422,
+        "markerToBlitUs": 449,
+        "markerToEndPaintUs": 886,
+        "paintUs": 1382,
+        "sceneUs": 945,
+        "sourceFrame": 399,
+        "sourceUnixMs": 1796438125773
+      },
+      {
+        "bitBltUs": 303,
+        "markerToBlitUs": 396,
+        "markerToEndPaintUs": 708,
+        "paintUs": 1105,
+        "sceneUs": 793,
+        "sourceFrame": 400,
+        "sourceUnixMs": 1796438125780
+      },
+      {
+        "bitBltUs": 241,
+        "markerToBlitUs": 401,
+        "markerToEndPaintUs": 653,
+        "paintUs": 1245,
+        "sceneUs": 992,
+        "sourceFrame": 401,
+        "sourceUnixMs": 1796438125787
+      },
+      {
+        "bitBltUs": 402,
+        "markerToBlitUs": 389,
+        "markerToEndPaintUs": 806,
+        "paintUs": 1261,
+        "sceneUs": 843,
+        "sourceFrame": 402,
+        "sourceUnixMs": 1796438125794
+      },
+      {
+        "bitBltUs": 252,
+        "markerToBlitUs": 390,
+        "markerToEndPaintUs": 652,
+        "paintUs": 1045,
+        "sceneUs": 783,
+        "sourceFrame": 403,
+        "sourceUnixMs": 1796438125801
+      },
+      {
+        "bitBltUs": 657,
+        "markerToBlitUs": 563,
+        "markerToEndPaintUs": 1397,
+        "paintUs": 2013,
+        "sceneUs": 1179,
+        "sourceFrame": 404,
+        "sourceUnixMs": 1796438125808
+      },
+      {
+        "bitBltUs": 632,
+        "markerToBlitUs": 470,
+        "markerToEndPaintUs": 1121,
+        "paintUs": 1560,
+        "sceneUs": 909,
+        "sourceFrame": 405,
+        "sourceUnixMs": 1796438125815
+      },
+      {
+        "bitBltUs": 372,
+        "markerToBlitUs": 514,
+        "markerToEndPaintUs": 1058,
+        "paintUs": 1586,
+        "sceneUs": 1042,
+        "sourceFrame": 406,
+        "sourceUnixMs": 1796438125822
+      },
+      {
+        "bitBltUs": 323,
+        "markerToBlitUs": 388,
+        "markerToEndPaintUs": 726,
+        "paintUs": 1124,
+        "sceneUs": 785,
+        "sourceFrame": 407,
+        "sourceUnixMs": 1796438125829
+      },
+      {
+        "bitBltUs": 286,
+        "markerToBlitUs": 390,
+        "markerToEndPaintUs": 689,
+        "paintUs": 1208,
+        "sceneUs": 909,
+        "sourceFrame": 408,
+        "sourceUnixMs": 1796438125836
+      },
+      {
+        "bitBltUs": 414,
+        "markerToBlitUs": 422,
+        "markerToEndPaintUs": 849,
+        "paintUs": 1405,
+        "sceneUs": 977,
+        "sourceFrame": 409,
+        "sourceUnixMs": 1796438125843
+      },
+      {
+        "bitBltUs": 292,
+        "markerToBlitUs": 540,
+        "markerToEndPaintUs": 843,
+        "paintUs": 1368,
+        "sceneUs": 1064,
+        "sourceFrame": 410,
+        "sourceUnixMs": 1796438125850
+      },
+      {
+        "bitBltUs": 425,
+        "markerToBlitUs": 412,
+        "markerToEndPaintUs": 996,
+        "paintUs": 1455,
+        "sceneUs": 871,
+        "sourceFrame": 411,
+        "sourceUnixMs": 1796438125857
+      },
+      {
+        "bitBltUs": 317,
+        "markerToBlitUs": 398,
+        "markerToEndPaintUs": 725,
+        "paintUs": 1113,
+        "sceneUs": 785,
+        "sourceFrame": 412,
+        "sourceUnixMs": 1796438125864
+      },
+      {
+        "bitBltUs": 341,
+        "markerToBlitUs": 522,
+        "markerToEndPaintUs": 882,
+        "paintUs": 1594,
+        "sceneUs": 1234,
+        "sourceFrame": 413,
+        "sourceUnixMs": 1796438125871
+      },
+      {
+        "bitBltUs": 526,
+        "markerToBlitUs": 484,
+        "markerToEndPaintUs": 1023,
+        "paintUs": 1769,
+        "sceneUs": 1229,
+        "sourceFrame": 414,
+        "sourceUnixMs": 1796438125878
+      },
+      {
+        "bitBltUs": 349,
+        "markerToBlitUs": 510,
+        "markerToEndPaintUs": 872,
+        "paintUs": 1358,
+        "sceneUs": 997,
+        "sourceFrame": 415,
+        "sourceUnixMs": 1796438125884
+      },
+      {
+        "bitBltUs": 325,
+        "markerToBlitUs": 526,
+        "markerToEndPaintUs": 865,
+        "paintUs": 1410,
+        "sceneUs": 1070,
+        "sourceFrame": 416,
+        "sourceUnixMs": 1796438125891
+      },
+      {
+        "bitBltUs": 537,
+        "markerToBlitUs": 409,
+        "markerToEndPaintUs": 962,
+        "paintUs": 1409,
+        "sceneUs": 855,
+        "sourceFrame": 417,
+        "sourceUnixMs": 1796438125898
+      },
+      {
+        "bitBltUs": 395,
+        "markerToBlitUs": 444,
+        "markerToEndPaintUs": 852,
+        "paintUs": 1661,
+        "sceneUs": 1252,
+        "sourceFrame": 418,
+        "sourceUnixMs": 1796438125906
+      },
+      {
+        "bitBltUs": 284,
+        "markerToBlitUs": 394,
+        "markerToEndPaintUs": 690,
+        "paintUs": 1084,
+        "sceneUs": 788,
+        "sourceFrame": 419,
+        "sourceUnixMs": 1796438125912
+      },
+      {
+        "bitBltUs": 302,
+        "markerToBlitUs": 637,
+        "markerToEndPaintUs": 949,
+        "paintUs": 1563,
+        "sceneUs": 1251,
+        "sourceFrame": 420,
+        "sourceUnixMs": 1796438125920
+      },
+      {
+        "bitBltUs": 308,
+        "markerToBlitUs": 408,
+        "markerToEndPaintUs": 728,
+        "paintUs": 1224,
+        "sceneUs": 904,
+        "sourceFrame": 421,
+        "sourceUnixMs": 1796438125926
+      },
+      {
+        "bitBltUs": 265,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 837,
+        "paintUs": 1518,
+        "sceneUs": 1239,
+        "sourceFrame": 422,
+        "sourceUnixMs": 1796438125933
+      },
+      {
+        "bitBltUs": 531,
+        "markerToBlitUs": 503,
+        "markerToEndPaintUs": 1050,
+        "paintUs": 1584,
+        "sceneUs": 1037,
+        "sourceFrame": 423,
+        "sourceUnixMs": 1796438125940
+      },
+      {
+        "bitBltUs": 359,
+        "markerToBlitUs": 394,
+        "markerToEndPaintUs": 979,
+        "paintUs": 1365,
+        "sceneUs": 779,
+        "sourceFrame": 424,
+        "sourceUnixMs": 1796438125947
+      },
+      {
+        "bitBltUs": 474,
+        "markerToBlitUs": 498,
+        "markerToEndPaintUs": 984,
+        "paintUs": 1549,
+        "sceneUs": 1063,
+        "sourceFrame": 425,
+        "sourceUnixMs": 1796438125954
+      },
+      {
+        "bitBltUs": 411,
+        "markerToBlitUs": 416,
+        "markerToEndPaintUs": 841,
+        "paintUs": 1280,
+        "sceneUs": 855,
+        "sourceFrame": 426,
+        "sourceUnixMs": 1796438125961
+      },
+      {
+        "bitBltUs": 296,
+        "markerToBlitUs": 389,
+        "markerToEndPaintUs": 697,
+        "paintUs": 1143,
+        "sceneUs": 835,
+        "sourceFrame": 427,
+        "sourceUnixMs": 1796438125968
+      },
+      {
+        "bitBltUs": 258,
+        "markerToBlitUs": 406,
+        "markerToEndPaintUs": 676,
+        "paintUs": 1205,
+        "sceneUs": 935,
+        "sourceFrame": 428,
+        "sourceUnixMs": 1796438125975
+      },
+      {
+        "bitBltUs": 314,
+        "markerToBlitUs": 577,
+        "markerToEndPaintUs": 1080,
+        "paintUs": 1526,
+        "sceneUs": 1023,
+        "sourceFrame": 429,
+        "sourceUnixMs": 1796438125982
+      },
+      {
+        "bitBltUs": 480,
+        "markerToBlitUs": 464,
+        "markerToEndPaintUs": 959,
+        "paintUs": 1476,
+        "sceneUs": 981,
+        "sourceFrame": 430,
+        "sourceUnixMs": 1796438125988
+      },
+      {
+        "bitBltUs": 379,
+        "markerToBlitUs": 530,
+        "markerToEndPaintUs": 928,
+        "paintUs": 1445,
+        "sceneUs": 1046,
+        "sourceFrame": 431,
+        "sourceUnixMs": 1796438125996
+      },
+      {
+        "bitBltUs": 333,
+        "markerToBlitUs": 389,
+        "markerToEndPaintUs": 782,
+        "paintUs": 1194,
+        "sceneUs": 801,
+        "sourceFrame": 432,
+        "sourceUnixMs": 1796438126002
+      },
+      {
+        "bitBltUs": 340,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 745,
+        "paintUs": 1201,
+        "sceneUs": 848,
+        "sourceFrame": 433,
+        "sourceUnixMs": 1796438126009
+      },
+      {
+        "bitBltUs": 289,
+        "markerToBlitUs": 546,
+        "markerToEndPaintUs": 848,
+        "paintUs": 1400,
+        "sceneUs": 1098,
+        "sourceFrame": 434,
+        "sourceUnixMs": 1796438126017
+      },
+      {
+        "bitBltUs": 377,
+        "markerToBlitUs": 557,
+        "markerToEndPaintUs": 950,
+        "paintUs": 1488,
+        "sceneUs": 1095,
+        "sourceFrame": 435,
+        "sourceUnixMs": 1796438126024
+      },
+      {
+        "bitBltUs": 326,
+        "markerToBlitUs": 462,
+        "markerToEndPaintUs": 799,
+        "paintUs": 1384,
+        "sceneUs": 1047,
+        "sourceFrame": 436,
+        "sourceUnixMs": 1796438126030
+      },
+      {
+        "bitBltUs": 500,
+        "markerToBlitUs": 657,
+        "markerToEndPaintUs": 1177,
+        "paintUs": 1840,
+        "sceneUs": 1320,
+        "sourceFrame": 437,
+        "sourceUnixMs": 1796438126038
+      },
+      {
+        "bitBltUs": 361,
+        "markerToBlitUs": 518,
+        "markerToEndPaintUs": 891,
+        "paintUs": 1386,
+        "sceneUs": 1012,
+        "sourceFrame": 438,
+        "sourceUnixMs": 1796438126045
+      },
+      {
+        "bitBltUs": 259,
+        "markerToBlitUs": 603,
+        "markerToEndPaintUs": 888,
+        "paintUs": 1547,
+        "sceneUs": 1262,
+        "sourceFrame": 439,
+        "sourceUnixMs": 1796438126052
+      },
+      {
+        "bitBltUs": 260,
+        "markerToBlitUs": 387,
+        "markerToEndPaintUs": 658,
+        "paintUs": 1049,
+        "sceneUs": 778,
+        "sourceFrame": 440,
+        "sourceUnixMs": 1796438126059
+      },
+      {
+        "bitBltUs": 531,
+        "markerToBlitUs": 380,
+        "markerToEndPaintUs": 926,
+        "paintUs": 1343,
+        "sceneUs": 797,
+        "sourceFrame": 441,
+        "sourceUnixMs": 1796438126065
+      },
+      {
+        "bitBltUs": 301,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 742,
+        "paintUs": 1130,
+        "sceneUs": 766,
+        "sourceFrame": 442,
+        "sourceUnixMs": 1796438126072
+      },
+      {
+        "bitBltUs": 301,
+        "markerToBlitUs": 519,
+        "markerToEndPaintUs": 831,
+        "paintUs": 1247,
+        "sceneUs": 935,
+        "sourceFrame": 443,
+        "sourceUnixMs": 1796438126079
+      },
+      {
+        "bitBltUs": 262,
+        "markerToBlitUs": 539,
+        "markerToEndPaintUs": 815,
+        "paintUs": 1389,
+        "sceneUs": 1113,
+        "sourceFrame": 444,
+        "sourceUnixMs": 1796438126086
+      },
+      {
+        "bitBltUs": 448,
+        "markerToBlitUs": 649,
+        "markerToEndPaintUs": 1109,
+        "paintUs": 1689,
+        "sceneUs": 1229,
+        "sourceFrame": 445,
+        "sourceUnixMs": 1796438126093
+      },
+      {
+        "bitBltUs": 459,
+        "markerToBlitUs": 580,
+        "markerToEndPaintUs": 1057,
+        "paintUs": 2001,
+        "sceneUs": 1524,
+        "sourceFrame": 446,
+        "sourceUnixMs": 1796438126100
+      },
+      {
+        "bitBltUs": 768,
+        "markerToBlitUs": 709,
+        "markerToEndPaintUs": 1493,
+        "paintUs": 2304,
+        "sceneUs": 1520,
+        "sourceFrame": 447,
+        "sourceUnixMs": 1796438126107
+      },
+      {
+        "bitBltUs": 339,
+        "markerToBlitUs": 421,
+        "markerToEndPaintUs": 771,
+        "paintUs": 1260,
+        "sceneUs": 910,
+        "sourceFrame": 448,
+        "sourceUnixMs": 1796438126114
+      },
+      {
+        "bitBltUs": 351,
+        "markerToBlitUs": 643,
+        "markerToEndPaintUs": 1467,
+        "paintUs": 2130,
+        "sceneUs": 1306,
+        "sourceFrame": 449,
+        "sourceUnixMs": 1796438126121
+      },
+      {
+        "bitBltUs": 313,
+        "markerToBlitUs": 542,
+        "markerToEndPaintUs": 867,
+        "paintUs": 1437,
+        "sceneUs": 1112,
+        "sourceFrame": 450,
+        "sourceUnixMs": 1796438126128
+      },
+      {
+        "bitBltUs": 314,
+        "markerToBlitUs": 391,
+        "markerToEndPaintUs": 719,
+        "paintUs": 1200,
+        "sceneUs": 872,
+        "sourceFrame": 451,
+        "sourceUnixMs": 1796438126135
+      },
+      {
+        "bitBltUs": 405,
+        "markerToBlitUs": 388,
+        "markerToEndPaintUs": 808,
+        "paintUs": 1204,
+        "sceneUs": 784,
+        "sourceFrame": 452,
+        "sourceUnixMs": 1796438126142
+      },
+      {
+        "bitBltUs": 350,
+        "markerToBlitUs": 577,
+        "markerToEndPaintUs": 940,
+        "paintUs": 1437,
+        "sceneUs": 1074,
+        "sourceFrame": 453,
+        "sourceUnixMs": 1796438126149
+      },
+      {
+        "bitBltUs": 434,
+        "markerToBlitUs": 468,
+        "markerToEndPaintUs": 916,
+        "paintUs": 1528,
+        "sceneUs": 1080,
+        "sourceFrame": 454,
+        "sourceUnixMs": 1796438126156
+      },
+      {
+        "bitBltUs": 388,
+        "markerToBlitUs": 668,
+        "markerToEndPaintUs": 1069,
+        "paintUs": 1804,
+        "sceneUs": 1404,
+        "sourceFrame": 455,
+        "sourceUnixMs": 1796438126163
+      },
+      {
+        "bitBltUs": 296,
+        "markerToBlitUs": 546,
+        "markerToEndPaintUs": 855,
+        "paintUs": 1535,
+        "sceneUs": 1226,
+        "sourceFrame": 456,
+        "sourceUnixMs": 1796438126170
+      },
+      {
+        "bitBltUs": 540,
+        "markerToBlitUs": 380,
+        "markerToEndPaintUs": 960,
+        "paintUs": 1350,
+        "sceneUs": 771,
+        "sourceFrame": 457,
+        "sourceUnixMs": 1796438126176
+      },
+      {
+        "bitBltUs": 615,
+        "markerToBlitUs": 451,
+        "markerToEndPaintUs": 1403,
+        "paintUs": 1824,
+        "sceneUs": 872,
+        "sourceFrame": 458,
+        "sourceUnixMs": 1796438126184
+      },
+      {
+        "bitBltUs": 359,
+        "markerToBlitUs": 418,
+        "markerToEndPaintUs": 786,
+        "paintUs": 1206,
+        "sceneUs": 838,
+        "sourceFrame": 459,
+        "sourceUnixMs": 1796438126190
+      },
+      {
+        "bitBltUs": 334,
+        "markerToBlitUs": 392,
+        "markerToEndPaintUs": 1086,
+        "paintUs": 1475,
+        "sceneUs": 780,
+        "sourceFrame": 460,
+        "sourceUnixMs": 1796438126197
+      },
+      {
+        "bitBltUs": 288,
+        "markerToBlitUs": 414,
+        "markerToEndPaintUs": 714,
+        "paintUs": 1217,
+        "sceneUs": 917,
+        "sourceFrame": 461,
+        "sourceUnixMs": 1796438126204
+      },
+      {
+        "bitBltUs": 312,
+        "markerToBlitUs": 385,
+        "markerToEndPaintUs": 719,
+        "paintUs": 1087,
+        "sceneUs": 752,
+        "sourceFrame": 462,
+        "sourceUnixMs": 1796438126211
+      },
+      {
+        "bitBltUs": 1121,
+        "markerToBlitUs": 589,
+        "markerToEndPaintUs": 2171,
+        "paintUs": 2774,
+        "sceneUs": 1192,
+        "sourceFrame": 463,
+        "sourceUnixMs": 1796438126218
+      },
+      {
+        "bitBltUs": 318,
+        "markerToBlitUs": 376,
+        "markerToEndPaintUs": 703,
+        "paintUs": 1116,
+        "sceneUs": 790,
+        "sourceFrame": 464,
+        "sourceUnixMs": 1796438126225
+      },
+      {
+        "bitBltUs": 377,
+        "markerToBlitUs": 380,
+        "markerToEndPaintUs": 837,
+        "paintUs": 1213,
+        "sceneUs": 757,
+        "sourceFrame": 465,
+        "sourceUnixMs": 1796438126232
+      },
+      {
+        "bitBltUs": 289,
+        "markerToBlitUs": 381,
+        "markerToEndPaintUs": 681,
+        "paintUs": 1180,
+        "sceneUs": 880,
+        "sourceFrame": 466,
+        "sourceUnixMs": 1796438126239
+      },
+      {
+        "bitBltUs": 321,
+        "markerToBlitUs": 408,
+        "markerToEndPaintUs": 740,
+        "paintUs": 1207,
+        "sceneUs": 875,
+        "sourceFrame": 467,
+        "sourceUnixMs": 1796438126246
+      },
+      {
+        "bitBltUs": 312,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 699,
+        "paintUs": 1088,
+        "sceneUs": 767,
+        "sourceFrame": 468,
+        "sourceUnixMs": 1796438126253
+      },
+      {
+        "bitBltUs": 333,
+        "markerToBlitUs": 454,
+        "markerToEndPaintUs": 797,
+        "paintUs": 1167,
+        "sceneUs": 824,
+        "sourceFrame": 469,
+        "sourceUnixMs": 1796438126260
+      },
+      {
+        "bitBltUs": 288,
+        "markerToBlitUs": 561,
+        "markerToEndPaintUs": 862,
+        "paintUs": 1539,
+        "sceneUs": 1238,
+        "sourceFrame": 470,
+        "sourceUnixMs": 1796438126267
+      },
+      {
+        "bitBltUs": 406,
+        "markerToBlitUs": 380,
+        "markerToEndPaintUs": 891,
+        "paintUs": 1267,
+        "sceneUs": 755,
+        "sourceFrame": 471,
+        "sourceUnixMs": 1796438126274
+      },
+      {
+        "bitBltUs": 406,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 810,
+        "paintUs": 1178,
+        "sceneUs": 761,
+        "sourceFrame": 472,
+        "sourceUnixMs": 1796438126281
+      },
+      {
+        "bitBltUs": 231,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 710,
+        "paintUs": 1077,
+        "sceneUs": 745,
+        "sourceFrame": 473,
+        "sourceUnixMs": 1796438126288
+      },
+      {
+        "bitBltUs": 371,
+        "markerToBlitUs": 416,
+        "markerToEndPaintUs": 798,
+        "paintUs": 1189,
+        "sceneUs": 808,
+        "sourceFrame": 474,
+        "sourceUnixMs": 1796438126295
+      },
+      {
+        "bitBltUs": 205,
+        "markerToBlitUs": 438,
+        "markerToEndPaintUs": 654,
+        "paintUs": 1094,
+        "sceneUs": 879,
+        "sourceFrame": 475,
+        "sourceUnixMs": 1796438126302
+      },
+      {
+        "bitBltUs": 258,
+        "markerToBlitUs": 377,
+        "markerToEndPaintUs": 645,
+        "paintUs": 1136,
+        "sceneUs": 868,
+        "sourceFrame": 476,
+        "sourceUnixMs": 1796438126309
+      },
+      {
+        "bitBltUs": 369,
+        "markerToBlitUs": 380,
+        "markerToEndPaintUs": 766,
+        "paintUs": 1191,
+        "sceneUs": 805,
+        "sourceFrame": 477,
+        "sourceUnixMs": 1796438126315
+      },
+      {
+        "bitBltUs": 822,
+        "markerToBlitUs": 543,
+        "markerToEndPaintUs": 1895,
+        "paintUs": 2452,
+        "sceneUs": 1099,
+        "sourceFrame": 478,
+        "sourceUnixMs": 1796438126322
+      },
+      {
+        "bitBltUs": 300,
+        "markerToBlitUs": 379,
+        "markerToEndPaintUs": 688,
+        "paintUs": 1088,
+        "sceneUs": 779,
+        "sourceFrame": 479,
+        "sourceUnixMs": 1796438126329
+      },
+      {
+        "bitBltUs": 250,
+        "markerToBlitUs": 377,
+        "markerToEndPaintUs": 637,
+        "paintUs": 1078,
+        "sceneUs": 818,
+        "sourceFrame": 480,
+        "sourceUnixMs": 1796438126336
+      },
+      {
+        "bitBltUs": 454,
+        "markerToBlitUs": 721,
+        "markerToEndPaintUs": 1190,
+        "paintUs": 1632,
+        "sceneUs": 1163,
+        "sourceFrame": 481,
+        "sourceUnixMs": 1796438126343
+      },
+      {
+        "bitBltUs": 359,
+        "markerToBlitUs": 437,
+        "markerToEndPaintUs": 821,
+        "paintUs": 1239,
+        "sceneUs": 855,
+        "sourceFrame": 482,
+        "sourceUnixMs": 1796438126350
+      },
+      {
+        "bitBltUs": 256,
+        "markerToBlitUs": 423,
+        "markerToEndPaintUs": 688,
+        "paintUs": 1076,
+        "sceneUs": 811,
+        "sourceFrame": 483,
+        "sourceUnixMs": 1796438126357
+      },
+      {
+        "bitBltUs": 255,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 661,
+        "paintUs": 1195,
+        "sceneUs": 930,
+        "sourceFrame": 484,
+        "sourceUnixMs": 1796438126364
+      },
+      {
+        "bitBltUs": 207,
+        "markerToBlitUs": 573,
+        "markerToEndPaintUs": 790,
+        "paintUs": 1224,
+        "sceneUs": 1007,
+        "sourceFrame": 485,
+        "sourceUnixMs": 1796438126371
+      },
+      {
+        "bitBltUs": 483,
+        "markerToBlitUs": 562,
+        "markerToEndPaintUs": 1059,
+        "paintUs": 1656,
+        "sceneUs": 1159,
+        "sourceFrame": 486,
+        "sourceUnixMs": 1796438126378
+      },
+      {
+        "bitBltUs": 263,
+        "markerToBlitUs": 450,
+        "markerToEndPaintUs": 724,
+        "paintUs": 1422,
+        "sceneUs": 1148,
+        "sourceFrame": 487,
+        "sourceUnixMs": 1796438126385
+      },
+      {
+        "bitBltUs": 283,
+        "markerToBlitUs": 387,
+        "markerToEndPaintUs": 681,
+        "paintUs": 1154,
+        "sceneUs": 860,
+        "sourceFrame": 488,
+        "sourceUnixMs": 1796438126392
+      },
+      {
+        "bitBltUs": 278,
+        "markerToBlitUs": 688,
+        "markerToEndPaintUs": 979,
+        "paintUs": 1506,
+        "sceneUs": 1215,
+        "sourceFrame": 489,
+        "sourceUnixMs": 1796438126399
+      },
+      {
+        "bitBltUs": 293,
+        "markerToBlitUs": 557,
+        "markerToEndPaintUs": 860,
+        "paintUs": 1372,
+        "sceneUs": 1068,
+        "sourceFrame": 490,
+        "sourceUnixMs": 1796438126406
+      },
+      {
+        "bitBltUs": 348,
+        "markerToBlitUs": 425,
+        "markerToEndPaintUs": 784,
+        "paintUs": 1175,
+        "sceneUs": 815,
+        "sourceFrame": 491,
+        "sourceUnixMs": 1796438126412
+      },
+      {
+        "bitBltUs": 222,
+        "markerToBlitUs": 535,
+        "markerToEndPaintUs": 768,
+        "paintUs": 1180,
+        "sceneUs": 947,
+        "sourceFrame": 492,
+        "sourceUnixMs": 1796438126421
+      },
+      {
+        "bitBltUs": 282,
+        "markerToBlitUs": 381,
+        "markerToEndPaintUs": 674,
+        "paintUs": 1124,
+        "sceneUs": 831,
+        "sourceFrame": 493,
+        "sourceUnixMs": 1796438126426
+      },
+      {
+        "bitBltUs": 598,
+        "markerToBlitUs": 589,
+        "markerToEndPaintUs": 1299,
+        "paintUs": 2023,
+        "sceneUs": 1313,
+        "sourceFrame": 494,
+        "sourceUnixMs": 1796438126433
+      },
+      {
+        "bitBltUs": 334,
+        "markerToBlitUs": 510,
+        "markerToEndPaintUs": 858,
+        "paintUs": 1292,
+        "sceneUs": 945,
+        "sourceFrame": 495,
+        "sourceUnixMs": 1796438126440
+      },
+      {
+        "bitBltUs": 411,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 1148,
+        "paintUs": 1589,
+        "sceneUs": 820,
+        "sourceFrame": 496,
+        "sourceUnixMs": 1796438126447
+      },
+      {
+        "bitBltUs": 299,
+        "markerToBlitUs": 582,
+        "markerToEndPaintUs": 891,
+        "paintUs": 1415,
+        "sceneUs": 1106,
+        "sourceFrame": 497,
+        "sourceUnixMs": 1796438126455
+      },
+      {
+        "bitBltUs": 368,
+        "markerToBlitUs": 379,
+        "markerToEndPaintUs": 757,
+        "paintUs": 1280,
+        "sceneUs": 901,
+        "sourceFrame": 498,
+        "sourceUnixMs": 1796438126461
+      },
+      {
+        "bitBltUs": 411,
+        "markerToBlitUs": 514,
+        "markerToEndPaintUs": 949,
+        "paintUs": 1445,
+        "sceneUs": 1010,
+        "sourceFrame": 499,
+        "sourceUnixMs": 1796438126468
+      },
+      {
+        "bitBltUs": 394,
+        "markerToBlitUs": 416,
+        "markerToEndPaintUs": 822,
+        "paintUs": 1541,
+        "sceneUs": 1135,
+        "sourceFrame": 500,
+        "sourceUnixMs": 1796438126476
+      },
+      {
+        "bitBltUs": 267,
+        "markerToBlitUs": 376,
+        "markerToEndPaintUs": 737,
+        "paintUs": 1085,
+        "sceneUs": 724,
+        "sourceFrame": 501,
+        "sourceUnixMs": 1796438126481
+      },
+      {
+        "bitBltUs": 284,
+        "markerToBlitUs": 427,
+        "markerToEndPaintUs": 721,
+        "paintUs": 1253,
+        "sceneUs": 959,
+        "sourceFrame": 502,
+        "sourceUnixMs": 1796438126489
+      },
+      {
+        "bitBltUs": 392,
+        "markerToBlitUs": 567,
+        "markerToEndPaintUs": 987,
+        "paintUs": 1456,
+        "sceneUs": 1036,
+        "sourceFrame": 503,
+        "sourceUnixMs": 1796438126495
+      },
+      {
+        "bitBltUs": 361,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 796,
+        "paintUs": 1225,
+        "sceneUs": 824,
+        "sourceFrame": 504,
+        "sourceUnixMs": 1796438126502
+      },
+      {
+        "bitBltUs": 286,
+        "markerToBlitUs": 522,
+        "markerToEndPaintUs": 821,
+        "paintUs": 1337,
+        "sceneUs": 1037,
+        "sourceFrame": 505,
+        "sourceUnixMs": 1796438126510
+      },
+      {
+        "bitBltUs": 275,
+        "markerToBlitUs": 569,
+        "markerToEndPaintUs": 857,
+        "paintUs": 1331,
+        "sceneUs": 1043,
+        "sourceFrame": 506,
+        "sourceUnixMs": 1796438126517
+      },
+      {
+        "bitBltUs": 265,
+        "markerToBlitUs": 394,
+        "markerToEndPaintUs": 669,
+        "paintUs": 1047,
+        "sceneUs": 772,
+        "sourceFrame": 507,
+        "sourceUnixMs": 1796438126523
+      },
+      {
+        "bitBltUs": 323,
+        "markerToBlitUs": 461,
+        "markerToEndPaintUs": 793,
+        "paintUs": 1244,
+        "sceneUs": 912,
+        "sourceFrame": 508,
+        "sourceUnixMs": 1796438126531
+      },
+      {
+        "bitBltUs": 329,
+        "markerToBlitUs": 522,
+        "markerToEndPaintUs": 876,
+        "paintUs": 1485,
+        "sceneUs": 1130,
+        "sourceFrame": 509,
+        "sourceUnixMs": 1796438126537
+      },
+      {
+        "bitBltUs": 278,
+        "markerToBlitUs": 417,
+        "markerToEndPaintUs": 705,
+        "paintUs": 1101,
+        "sceneUs": 812,
+        "sourceFrame": 510,
+        "sourceUnixMs": 1796438126544
+      },
+      {
+        "bitBltUs": 471,
+        "markerToBlitUs": 777,
+        "markerToEndPaintUs": 1270,
+        "paintUs": 1791,
+        "sceneUs": 1297,
+        "sourceFrame": 511,
+        "sourceUnixMs": 1796438126551
+      },
+      {
+        "bitBltUs": 391,
+        "markerToBlitUs": 688,
+        "markerToEndPaintUs": 1154,
+        "paintUs": 1723,
+        "sceneUs": 1257,
+        "sourceFrame": 512,
+        "sourceUnixMs": 1796438126559
+      },
+      {
+        "bitBltUs": 475,
+        "markerToBlitUs": 478,
+        "markerToEndPaintUs": 969,
+        "paintUs": 1484,
+        "sceneUs": 993,
+        "sourceFrame": 513,
+        "sourceUnixMs": 1796438126565
+      },
+      {
+        "bitBltUs": 617,
+        "markerToBlitUs": 582,
+        "markerToEndPaintUs": 1436,
+        "paintUs": 1964,
+        "sceneUs": 1110,
+        "sourceFrame": 514,
+        "sourceUnixMs": 1796438126573
+      },
+      {
+        "bitBltUs": 393,
+        "markerToBlitUs": 558,
+        "markerToEndPaintUs": 1046,
+        "paintUs": 1538,
+        "sceneUs": 1050,
+        "sourceFrame": 515,
+        "sourceUnixMs": 1796438126579
+      },
+      {
+        "bitBltUs": 340,
+        "markerToBlitUs": 548,
+        "markerToEndPaintUs": 907,
+        "paintUs": 1510,
+        "sceneUs": 1151,
+        "sourceFrame": 516,
+        "sourceUnixMs": 1796438126586
+      },
+      {
+        "bitBltUs": 424,
+        "markerToBlitUs": 447,
+        "markerToEndPaintUs": 895,
+        "paintUs": 1490,
+        "sceneUs": 1042,
+        "sourceFrame": 517,
+        "sourceUnixMs": 1796438126593
+      },
+      {
+        "bitBltUs": 452,
+        "markerToBlitUs": 502,
+        "markerToEndPaintUs": 968,
+        "paintUs": 1611,
+        "sceneUs": 1144,
+        "sourceFrame": 518,
+        "sourceUnixMs": 1796438126600
+      },
+      {
+        "bitBltUs": 276,
+        "markerToBlitUs": 408,
+        "markerToEndPaintUs": 713,
+        "paintUs": 1220,
+        "sceneUs": 916,
+        "sourceFrame": 519,
+        "sourceUnixMs": 1796438126607
+      },
+      {
+        "bitBltUs": 311,
+        "markerToBlitUs": 488,
+        "markerToEndPaintUs": 812,
+        "paintUs": 1332,
+        "sceneUs": 1008,
+        "sourceFrame": 520,
+        "sourceUnixMs": 1796438126614
+      },
+      {
+        "bitBltUs": 323,
+        "markerToBlitUs": 533,
+        "markerToEndPaintUs": 866,
+        "paintUs": 1334,
+        "sceneUs": 1001,
+        "sourceFrame": 521,
+        "sourceUnixMs": 1796438126621
+      },
+      {
+        "bitBltUs": 323,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 726,
+        "paintUs": 1156,
+        "sceneUs": 823,
+        "sourceFrame": 522,
+        "sourceUnixMs": 1796438126627
+      },
+      {
+        "bitBltUs": 311,
+        "markerToBlitUs": 607,
+        "markerToEndPaintUs": 932,
+        "paintUs": 1468,
+        "sceneUs": 1143,
+        "sourceFrame": 523,
+        "sourceUnixMs": 1796438126635
+      },
+      {
+        "bitBltUs": 289,
+        "markerToBlitUs": 380,
+        "markerToEndPaintUs": 680,
+        "paintUs": 1048,
+        "sceneUs": 748,
+        "sourceFrame": 524,
+        "sourceUnixMs": 1796438126641
+      },
+      {
+        "bitBltUs": 381,
+        "markerToBlitUs": 607,
+        "markerToEndPaintUs": 1001,
+        "paintUs": 1507,
+        "sceneUs": 1112,
+        "sourceFrame": 525,
+        "sourceUnixMs": 1796438126649
+      },
+      {
+        "bitBltUs": 283,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 686,
+        "paintUs": 1136,
+        "sceneUs": 843,
+        "sourceFrame": 526,
+        "sourceUnixMs": 1796438126656
+      },
+      {
+        "bitBltUs": 333,
+        "markerToBlitUs": 393,
+        "markerToEndPaintUs": 741,
+        "paintUs": 1150,
+        "sceneUs": 802,
+        "sourceFrame": 527,
+        "sourceUnixMs": 1796438126663
+      },
+      {
+        "bitBltUs": 541,
+        "markerToBlitUs": 418,
+        "markerToEndPaintUs": 969,
+        "paintUs": 1381,
+        "sceneUs": 830,
+        "sourceFrame": 528,
+        "sourceUnixMs": 1796438126670
+      },
+      {
+        "bitBltUs": 407,
+        "markerToBlitUs": 460,
+        "markerToEndPaintUs": 879,
+        "paintUs": 1397,
+        "sceneUs": 978,
+        "sourceFrame": 529,
+        "sourceUnixMs": 1796438126676
+      },
+      {
+        "bitBltUs": 290,
+        "markerToBlitUs": 612,
+        "markerToEndPaintUs": 915,
+        "paintUs": 1508,
+        "sceneUs": 1206,
+        "sourceFrame": 530,
+        "sourceUnixMs": 1796438126683
+      },
+      {
+        "bitBltUs": 457,
+        "markerToBlitUs": 523,
+        "markerToEndPaintUs": 991,
+        "paintUs": 1535,
+        "sceneUs": 1067,
+        "sourceFrame": 531,
+        "sourceUnixMs": 1796438126690
+      },
+      {
+        "bitBltUs": 364,
+        "markerToBlitUs": 377,
+        "markerToEndPaintUs": 814,
+        "paintUs": 1204,
+        "sceneUs": 767,
+        "sourceFrame": 532,
+        "sourceUnixMs": 1796438126697
+      },
+      {
+        "bitBltUs": 293,
+        "markerToBlitUs": 378,
+        "markerToEndPaintUs": 682,
+        "paintUs": 1121,
+        "sceneUs": 817,
+        "sourceFrame": 533,
+        "sourceUnixMs": 1796438126704
+      },
+      {
+        "bitBltUs": 363,
+        "markerToBlitUs": 486,
+        "markerToEndPaintUs": 862,
+        "paintUs": 1575,
+        "sceneUs": 1199,
+        "sourceFrame": 534,
+        "sourceUnixMs": 1796438126711
+      },
+      {
+        "bitBltUs": 357,
+        "markerToBlitUs": 821,
+        "markerToEndPaintUs": 1192,
+        "paintUs": 1827,
+        "sceneUs": 1456,
+        "sourceFrame": 535,
+        "sourceUnixMs": 1796438126718
+      },
+      {
+        "bitBltUs": 310,
+        "markerToBlitUs": 395,
+        "markerToEndPaintUs": 717,
+        "paintUs": 1105,
+        "sceneUs": 782,
+        "sourceFrame": 536,
+        "sourceUnixMs": 1796438126725
+      }
+    ]
+  },
+  "sourceCapture": {
+    "height": 600,
+    "rgb": [
+      255,
+      255,
+      255
+    ],
+    "width": 800,
+    "x": 400,
+    "y": 450
+  }
+}

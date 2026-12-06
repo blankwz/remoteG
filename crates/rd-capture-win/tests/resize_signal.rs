@@ -11,8 +11,8 @@
 //! → 缩回 640x480 → 断言再次置位。全程按子进程 PID 清理。
 //!
 //! 注：`SetWindowPos` 的 900x600 为窗口外部尺寸，捕获帧为客户区尺寸（约
-//! 884x561）；且放大后第一帧（resized=true）可能仍是被旧帧池纹理裁剪的过渡
-//! 帧，故断言「信号置位」与「新尺寸帧出现」分别成立，不要求同一帧。
+//! 884x561）。旧帧池不足时应跳过被裁剪的过渡帧；这里独立核对信号与新尺寸，
+//! 也覆盖有界通道丢旧帧后信号继续传递的行为。
 
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -21,7 +21,9 @@ use anyhow::{bail, Context, Result};
 use rd_capture_win::{CaptureOptions, WindowCapture};
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsWindowVisible};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+};
 
 const BENCH_EXE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -158,7 +160,7 @@ impl BenchGuard {
     fn wait_window(&self, timeout: Duration) -> Result<isize> {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
-            if let Some(hwnd) = find_window_by_title("clarity-bench") {
+            if let Some(hwnd) = find_window_for_process(self.0.id(), "clarity-bench") {
                 return Ok(hwnd);
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -201,16 +203,24 @@ impl Drop for BenchGuard {
     }
 }
 
-/// 枚举可见顶层窗口，返回标题包含子串的第一个 HWND。
-fn find_window_by_title(sub: &str) -> Option<isize> {
+/// 只枚举本次子进程的可见窗口，避免捕获另一个同名测试窗口。
+fn find_window_for_process(pid: u32, sub: &str) -> Option<isize> {
     struct Ctx<'a> {
         sub: &'a str,
         found: Option<isize>,
+        pid: u32,
     }
     unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let ctx = unsafe { &mut *(lparam.0 as *mut Ctx) };
         if ctx.found.is_some() {
             return BOOL(0);
+        }
+        let mut pid = 0;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        }
+        if pid != ctx.pid {
+            return BOOL(1);
         }
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
             return BOOL(1);
@@ -224,7 +234,11 @@ fn find_window_by_title(sub: &str) -> Option<isize> {
         }
         BOOL(1)
     }
-    let mut ctx = Ctx { sub, found: None };
+    let mut ctx = Ctx {
+        sub,
+        found: None,
+        pid,
+    };
     unsafe {
         let _ = EnumWindows(Some(callback), LPARAM(&mut ctx as *mut Ctx as isize));
     }

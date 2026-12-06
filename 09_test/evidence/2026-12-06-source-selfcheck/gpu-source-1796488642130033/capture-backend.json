@@ -1,0 +1,15 @@
+{
+  "adapter": "NVIDIA GeForce GTX 1060 6GB",
+  "backend": "desktop_duplication",
+  "clockSource": "dxgi_last_present_qpc_ticks",
+  "modeRefreshHz": {
+    "denominator": 1,
+    "numerator": 144
+  },
+  "output": "\\\\.\\DISPLAY25",
+  "pacing": "explicit bounded polling; no WGC session interface",
+  "size": [
+    3840,
+    2160
+  ]
+}

@@ -246,7 +246,9 @@ fn agent_error(e: &rd_proto::v0::Error) -> String {
 ///
 /// `max_fps` 传 0 表示未指定（Agent 用配置默认值）。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // WebView scope is injected by Tauri, not a new frontend argument.
 pub async fn open_window(
+    webview: tauri::Webview,
     device_id: String,
     window_id: String,
     fit: FitDto,
@@ -260,7 +262,7 @@ pub async fn open_window(
 
     // 先注册帧路由再发 OpenWindow（任务卡步骤 1 顺序）：ack 之后视频/瓦片
     // 数据流随即开始推送，注册先行保证不丢首帧。
-    conn.register_window(root, on_frame);
+    conn.register_window(root, on_frame, &webview);
     let msg = envelope::Msg::OpenWindow(OpenWindow {
         window_id: root,
         fit: fit.proto() as i32,

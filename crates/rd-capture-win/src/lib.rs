@@ -7,7 +7,11 @@
 //! 执行（线程级临时切换，不影响进程 DPI 设置）。
 
 #[cfg(windows)]
+pub mod clock;
+#[cfg(windows)]
 pub mod crop;
+#[cfg(windows)]
+pub mod desktop_duplication;
 #[cfg(windows)]
 pub mod wgc;
 
@@ -15,6 +19,6 @@ pub mod wgc;
 pub use crop::Rect;
 #[cfg(windows)]
 pub use wgc::{
-    is_supported, list_monitors, CaptureOptions, CapturedFrame, GpuSurface, MonitorInfo,
-    SharedControl, WindowCapture,
+    is_supported, list_monitors, CaptureCounters, CaptureOptions, CapturedFrame, GpuSurface,
+    MonitorInfo, SharedControl, WindowCapture,
 };

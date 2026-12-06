@@ -1,0 +1,11 @@
+{
+  "driverStateRestored": true,
+  "observed": {
+    "height": 2160,
+    "refreshRateHz": 144,
+    "width": 3840
+  },
+  "operationError": null,
+  "scope": "real Agent authentication/config/session and OS mode; no video FPS or physical scan-out measurement",
+  "topologyRestored": true
+}

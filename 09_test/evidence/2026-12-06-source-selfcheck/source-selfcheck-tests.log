@@ -1,0 +1,31 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling clarity-bench v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\tools\clarity-bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.44s
+     Running unittests src\main.rs (target\debug\build\clarity-bench/bb1be10be6bfa2d9\out\clarity_bench-bb1be10be6bfa2d9.exe)
+
+running 10 tests
+test latency_code::tests::wire_vector ... ok
+test testwin::options_tests::cached_pacing_is_opt_in_and_invalid_requests_are_rejected ... ok
+test source_probe::verification_tests::malformed_data_errors_and_disabled_is_never_claimed_as_passed ... ok
+test source_probe::verification_tests::joins_exact_codes_and_keeps_trailing_unpresented_checks_visible ... ok
+test testwin::options_tests::fullscreen_requires_explicit_unambiguous_signed_monitor_origin ... ok
+test source_probe::verification_tests::missing_duplicate_mismatched_or_invalid_source_checks_do_not_pass ... ok
+test testwin::options_tests::presentation_experiments_are_explicit_and_gpu_only ... ok
+test controller_state::tests::an_absent_pid_cannot_be_reported_as_visible_or_foreground ... ok
+test testwin::pacing::tests::late_source_drops_missed_ticks_instead_of_bursting_stale_frames ... ok
+test testwin::cached::tests::repeated_cache_recreation_releases_its_actual_gdi_objects ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\compare.rs (target\debug\build\clarity-bench/cade89f2508d076f\out\compare-cade89f2508d076f.exe)
+
+running 4 tests
+test identical_image_is_100_percent ... ok
+test png_roundtrip_preserves_pixels ... ok
+test shift_by_3px_aligns_successfully ... ok
+test blur_3x3_sharply_reduces_ratio ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+

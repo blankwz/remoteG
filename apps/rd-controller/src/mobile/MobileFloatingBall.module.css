@@ -8,12 +8,12 @@
 }
 
 .anchor[data-side="right"] {
-  right: calc(10px + env(safe-area-inset-right, 0px));
+  right: calc(10px + var(--rd-safe-right));
   align-items: flex-end;
 }
 
 .anchor[data-side="left"] {
-  left: calc(10px + env(safe-area-inset-left, 0px));
+  left: calc(10px + var(--rd-safe-left));
   align-items: flex-start;
 }
 

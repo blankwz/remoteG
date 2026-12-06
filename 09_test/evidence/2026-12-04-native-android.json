@@ -1,0 +1,142 @@
+{
+  "nativeBridge": true,
+  "secureContext": true,
+  "videoDecoder": "function",
+  "viewport": {
+    "width": 412,
+    "height": 915,
+    "dpr": 2.625
+  },
+  "networkAccess": {
+    "required": false,
+    "granted": true,
+    "requested": false
+  },
+  "deviceId": "953115f4-2277-48c3-9c88-be103c3a6db9",
+  "sourceWindowId": "1511032",
+  "codec": "H264_420",
+  "width": 1280,
+  "height": 720,
+  "opticalRegion": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 600
+  },
+  "requestedFps": 5,
+  "renderedFrames": 42,
+  "uniqueOpticalCodes": 41,
+  "decodedWhitePatch": [
+    255,
+    254,
+    255
+  ],
+  "decoder": {
+    "scope": "controller-receive-to-canvas-submit",
+    "received": 42,
+    "submitted": 42,
+    "decoded": 42,
+    "painted": 42,
+    "droppedBeforeKey": 0,
+    "droppedForBacklog": 0,
+    "replacedBeforeDraw": 0,
+    "unmatchedOutput": 0,
+    "drawFailures": 0,
+    "resets": 0,
+    "samples": 42,
+    "decodeMs": {
+      "p50": 26.399999998509884,
+      "p95": 828.7999999970198,
+      "p99": 1219.8999999985099
+    },
+    "outputToDrawMs": {
+      "p50": 0.10000000149011612,
+      "p95": 0.8999999985098839,
+      "p99": 1.2999999970197678
+    },
+    "drawMs": {
+      "p50": 5,
+      "p95": 23.5,
+      "p99": 132.90000000223517
+    },
+    "receiveToDrawMs": {
+      "p50": 40.5,
+      "p95": 830.1999999992549,
+      "p99": 1233.300000000745
+    }
+  },
+  "stats": {
+    "fps": 4,
+    "decodedFps": 4,
+    "pipeline": {
+      "scope": "controller-receive-to-canvas-submit",
+      "received": 42,
+      "submitted": 42,
+      "decoded": 41,
+      "painted": 41,
+      "droppedBeforeKey": 0,
+      "droppedForBacklog": 0,
+      "replacedBeforeDraw": 0,
+      "unmatchedOutput": 0,
+      "drawFailures": 0,
+      "resets": 0,
+      "samples": 41,
+      "decodeMs": {
+        "p50": 26.100000001490116,
+        "p95": 828.7999999970198,
+        "p99": 1219.8999999985099
+      },
+      "outputToDrawMs": {
+        "p50": 0.10000000149011612,
+        "p95": 0.8999999985098839,
+        "p99": 1.2999999970197678
+      },
+      "drawMs": {
+        "p50": 4.900000002235174,
+        "p95": 23.5,
+        "p99": 132.90000000223517
+      },
+      "receiveToDrawMs": {
+        "p50": 31.199999999254942,
+        "p95": 830.1999999992549,
+        "p99": 1233.300000000745
+      }
+    },
+    "decodeMs": 46.900000002235174,
+    "width": 1280,
+    "height": 720,
+    "colorSpace": "BT.709 Limited"
+  },
+  "windowRelativeInput": true,
+  "fileProgressDone": 2,
+  "pulledPath": "/data/user/0/com.rd.controller/files/6865e59cc2ae5b1c53aca26d/android-中文-往返.bin",
+  "terminalMarker": "ANDROID_6865e59ccmd",
+  "terminalVerified": true,
+  "scope": "native ARM64 APK networking/IPC + production WebCodecs/Canvas/input/file/PTY modules",
+  "excluded": [
+    "embedded UI gesture acceptance",
+    "Android 17 permission deny/grant",
+    "physical phone",
+    "first desktop <30s",
+    "4K/144Hz or latency acceptance"
+  ],
+  "android": {
+    "version": "16",
+    "api": 36,
+    "supportedAbi": "x86_64,arm64-v8a",
+    "apkAbi": "arm64-v8a",
+    "translatedOnX86Emulator": true
+  },
+  "file": {
+    "bytes": 262281,
+    "sha256": "cbb842d5c0f160877d83ee63dd632a1bf1ef90e22331508d869a999d0154cbc9",
+    "returnedSha256": "cbb842d5c0f160877d83ee63dd632a1bf1ef90e22331508d869a999d0154cbc9",
+    "exactMatch": true
+  },
+  "persistence": {
+    "identityFileHashBefore": "f7d735c32c208f1c01495eff7f1b12ed5b142accb4cf327e553c5815e83d18b1",
+    "identityFileHashAfter": "f7d735c32c208f1c01495eff7f1b12ed5b142accb4cf327e553c5815e83d18b1",
+    "sameIdentity": true,
+    "pairedDevicePersisted": true
+  }
+}

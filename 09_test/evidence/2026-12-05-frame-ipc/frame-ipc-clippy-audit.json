@@ -1,0 +1,140 @@
+{
+  "scopedClippyBuildSucceeded": true,
+  "uniquePrimaryWarnings": 22,
+  "warningsInChangedFiles": [],
+  "warnings": [
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/input.rs",
+      "line": 166,
+      "code": "clippy::too_many_arguments",
+      "message": "this function has too many arguments (8/7)"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/lab.rs",
+      "line": 3275,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/lab.rs",
+      "line": 4541,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/lab.rs",
+      "line": 4542,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/tunnels.rs",
+      "line": 140,
+      "code": "clippy::needless_borrows_for_generic_args",
+      "message": "the borrowed expression implements the required traits"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 285,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 469,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 470,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 471,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 575,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 600,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 609,
+      "code": "clippy::manual_unwrap_or_default",
+      "message": "if let can be simplified with `.unwrap_or_default()`"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 636,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 653,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 776,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 812,
+      "code": "clippy::too_many_arguments",
+      "message": "this function has too many arguments (9/7)"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 886,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 950,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 951,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 1151,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 1152,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    },
+    {
+      "file": "apps/rd-controller/src-tauri/src/commands/waystation.rs",
+      "line": 1458,
+      "code": "clippy::collapsible_if",
+      "message": "this `if` statement can be collapsed"
+    }
+  ],
+  "strictWorkspaceAndPackageChecksPassed": false
+}

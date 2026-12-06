@@ -1,0 +1,13 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling rd-agent v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-agent)
+error[E0063]: missing fields `keysym` and `lock_state` in initializer of `KeyEvent`
+   --> apps\rd-agent\tests\e2e\main.rs:560:33
+    |
+560 |                 c.send(Msg::Key(KeyEvent {
+    |                                 ^^^^^^^^ missing `keysym` and `lock_state`
+
+For more information about this error, try `rustc --explain E0063`.
+error: could not compile `rd-agent` (test "e2e") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

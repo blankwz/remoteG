@@ -1,0 +1,8 @@
+Error: Only 0/300 valid optical samples; rejected=0; canvas=300x150; diagnostics={"scope":"controller-receive-to-canvas-submit","received":3519,"submitted":3512,"decoded":0,"painted":0,"droppedBeforeKey":7,"droppedForBacklog":0,"replacedBeforeDraw":0,"unmatchedOutput":0,"drawFailures":0,"resets":4,"samples":0,"decodeMs":null,"outputToDrawMs":null,"drawMs":null,"receiveToDrawMs":null}
+    at evaluate (evaluate at file:///G:/AICODE/202610_control_new/REQ-20261013-001/scripts/native-latency-probe.mjs:147:28, <anonymous>:57:46)
+    at #evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:402:19)
+    at async ExecutionContext.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:288:16)
+    at async IsolatedWorld.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/cdp/IsolatedWorld.js:104:16)
+    at async CdpFrame.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:364:20)
+    at async CdpPage.evaluate (file:///G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller/node_modules/.pnpm/puppeteer-core@25.16.0/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:832:20)
+    at async file:///G:/AICODE/202610_control_new/REQ-20261013-001/scripts/native-latency-probe.mjs:147:17

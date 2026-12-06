@@ -5,7 +5,7 @@
  * #/devices / #/windows/:id / #/session/:id。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getLastDeviceId, probeDecodeCaps, setDecodeCaps } from "./api/devices";
+import { getLastDeviceId, initializeDecodeCaps } from "./api/devices";
 import { spikeConnect } from "./api/spike";
 import { Hud } from "./hud/Hud";
 import { Devices } from "./pages/Devices";
@@ -13,9 +13,13 @@ import { Waystation } from "./pages/Waystation";
 import { AppleScreen } from "./pages/AppleScreen";
 import { Lab } from "./pages/Lab";
 import { Sandbox } from "./pages/Sandbox";
+import { Tunnels } from "./pages/Tunnels";
 import { Session } from "./pages/Session";
 import { Windows } from "./pages/Windows";
 import { Settings } from "./pages/Settings";
+import { DeviceTool } from "./pages/DeviceTool";
+import { QuickLauncher } from "./pages/QuickLauncher";
+import { ToolsMenu } from "./ui/ToolsMenu";
 import { deepLinkToHash, parseRdDeepLink } from "./api/deepLink";
 import type { DecodeStats } from "./video/decoder";
 import { H264Decoder } from "./video/decoder";
@@ -23,7 +27,7 @@ import { VideoCanvas } from "./video/VideoCanvas";
 import { IconGear } from "./ui/Icon";
 import { MacPermissionBanner } from "./ui/MacPermissionBanner";
 import { UpdateBanner } from "./ui/UpdateBanner";
-import { loadAdvancedMode, saveAdvancedMode, subscribeAdvancedMode } from "./ui/advancedMode";
+import { loadAdvancedMode, loadAdvancedModeError, saveAdvancedMode, subscribeAdvancedMode } from "./ui/advancedMode";
 import { loadWaystationEnabled, subscribeWaystationEnabled } from "./api/waystation";
 import { call, isTauriRuntime } from "./api/bridge";
 import { loadMainCloseAction, saveMainCloseAction } from "./ui/sessionPrefs";
@@ -40,6 +44,10 @@ type Route =
   | { page: "apple" }
   | { page: "lab"; deviceId: string | null }
   | { page: "sandbox" }
+  | { page: "tunnels" }
+  | { page: "launcher" }
+  | { page: "files"; deviceId?: string }
+  | { page: "tool"; kind: "terminal" | "wake" }
   | { page: "windows"; deviceId: string }
   | { page: "session"; deviceId: string }
   | { page: "settings" };
@@ -62,6 +70,14 @@ function parseRoute(hash: string): Route {
       return { page: "lab", deviceId: parts[1] ?? null };
     case "sandbox":
       return { page: "sandbox" };
+    case "tunnels":
+      return { page: "tunnels" };
+    case "files":
+      return { page: "files", deviceId: parts[1] };
+    case "tools":
+      if (parts[1] === "launcher") return { page: "launcher" };
+      if (parts[1] === "terminal" || parts[1] === "wake") return { page: "tool", kind: parts[1] };
+      break;
     case "settings":
       return { page: "settings" };
     case "windows":
@@ -180,9 +196,7 @@ export default function App() {
 
   // T-019 接线：启动时探测 WebCodecs 解码能力并上报后端（连接握手时填入 Hello）
   useEffect(() => {
-    probeDecodeCaps()
-      .then((caps) => setDecodeCaps(caps).catch(() => undefined))
-      .catch(() => undefined);
+    void initializeDecodeCaps().catch(() => undefined);
   }, []);
 
   // 主窗口关闭确认弹窗（支持缩放到托盘 / 直接退出，并记住选择）
@@ -339,6 +353,10 @@ export default function App() {
       {route.page === "apple" && <AppleScreen />}
       {route.page === "lab" && <Lab deviceId={route.deviceId} />}
       {route.page === "sandbox" && <Sandbox />}
+      {route.page === "tunnels" && <Tunnels />}
+      {route.page === "launcher" && <QuickLauncher />}
+      {route.page === "files" && <DeviceTool kind="files" deviceId={route.deviceId} />}
+      {route.page === "tool" && <DeviceTool key={route.kind} kind={route.kind} />}
       {route.page === "windows" && <Windows deviceId={route.deviceId} />}
       {route.page === "session" && <Session deviceId={route.deviceId} />}
       {route.page === "settings" && <Settings />}
@@ -458,18 +476,49 @@ export default function App() {
 }
 
 /** 导航上「窗口列表 / 会话」指向的最后连接设备 id；没有时链接禁用。 */
-function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean }) {
+export function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean }) {
   const lastDeviceId = getLastDeviceId();
   const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
+  const [modeSaving, setModeSaving] = useState(false);
+  const [modeError, setModeError] = useState(loadAdvancedModeError);
   const [waystationEnabled, setWaystationEnabled] = useState<boolean>(loadWaystationEnabled);
-  useEffect(() => subscribeAdvancedMode(setAdvancedMode), []);
+  useEffect(() => subscribeAdvancedMode(value => { setAdvancedMode(value); setModeError(null); }), []);
   useEffect(() => subscribeWaystationEnabled(setWaystationEnabled), []);
   const linkClass = (page: Route["page"]): string =>
     active === page
       ? `${styles.navLink} ${styles.navLinkActive}`
       : styles.navLink;
+  const modeButton = (
+    <button
+      type="button"
+      className={advancedMode ? `${styles.modePill} ${styles.modePillPro}` : styles.modePill}
+      onClick={async () => {
+        const next = !advancedMode;
+        setModeSaving(true);
+        try {
+          await saveAdvancedMode(next);
+          setModeError(null);
+          if (!next && (active === "lab" || active === "tunnels" || active === "sandbox")) window.location.hash = "#/devices";
+        } catch { setModeError("界面模式未保存，请重试。当前模式保持不变。"); }
+        finally { setModeSaving(false); }
+      }}
+      disabled={modeSaving}
+      aria-busy={modeSaving}
+      title={advancedMode ? "切回简洁模式" : "开启高级模式与实验室"}
+      aria-label={advancedMode ? "切换到简洁模式" : "切换到高级模式"}
+      aria-pressed={advancedMode}
+    >
+      <span className={styles.modeDot} aria-hidden="true" />
+      {advancedMode ? "高级模式" : "简洁模式"}
+    </button>
+  );
   return (
-    <nav className={isMobile ? `${styles.nav} ${styles.navBottom}` : styles.nav}>
+    <>
+    {isMobile && <header className={styles.mobileHeader}>
+      <a href="#/devices" className={styles.mobileBrand}>rd-controller</a>
+      {modeButton}
+    </header>}
+    <nav aria-label="主导航" className={isMobile ? `${styles.nav} ${styles.navBottom}` : styles.nav}>
       {!isMobile && (
         <a className={styles.brand} href="#/devices" title="返回设备页">
           <span className={styles.brandMark} aria-hidden="true" />
@@ -489,7 +538,7 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
             空间站
           </a>
         )}
-        {(advancedMode || isMobile || active === "lab") && (
+        {(advancedMode || active === "lab") && (
           <a
             className={linkClass("lab")}
             href={lastDeviceId ? `#/lab/${lastDeviceId}` : "#/lab"}
@@ -498,6 +547,8 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
             实验室
           </a>
         )}
+        {!isMobile && (advancedMode || active === "tunnels") && <a className={linkClass("tunnels")} href="#/tunnels" title="端口映射与 SSH 安全隧道">隧道</a>}
+        {isMobile && <ToolsMenu className={styles.navLink} placement="above" />}
         <a
           className={linkClass("settings")}
           href="#/settings"
@@ -510,26 +561,12 @@ function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean })
       </div>
       {!isMobile && (
         <div className={styles.navRight}>
-          <button
-            type="button"
-            className={advancedMode ? `${styles.modePill} ${styles.modePillPro}` : styles.modePill}
-            onClick={() => {
-              const next = !advancedMode;
-              saveAdvancedMode(next);
-              setAdvancedMode(next);
-            }}
-            title={
-              advancedMode
-                ? "当前：高级模式（已解锁实验室与底层调优）· 点击切回简洁模式"
-                : "当前：简洁模式（全自动零打扰）· 点击一键开启高级模式与实验室"
-            }
-            aria-pressed={advancedMode}
-          >
-            <span className={styles.modeDot} aria-hidden="true" />
-            {advancedMode ? "高级模式" : "简洁模式"}
-          </button>
+          <ToolsMenu className={styles.navLink} />
+          {modeButton}
         </div>
       )}
     </nav>
+    {modeError && <p role="alert" className={styles.modeError}>{modeError}</p>}
+    </>
   );
 }

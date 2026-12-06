@@ -1,0 +1,80 @@
+[
+  {
+    "viewport": 320,
+    "main": {
+      "width": 320,
+      "scrollWidth": 320
+    },
+    "address": {
+      "width": 258,
+      "height": 44
+    },
+    "nav": "设备\n空间站\n更多\n设置",
+    "overflow": []
+  },
+  {
+    "viewport": 360,
+    "main": {
+      "width": 360,
+      "scrollWidth": 360
+    },
+    "address": {
+      "width": 298,
+      "height": 44
+    },
+    "nav": "设备\n空间站\n更多\n设置",
+    "overflow": []
+  },
+  {
+    "viewport": 412,
+    "main": {
+      "width": 412,
+      "scrollWidth": 412
+    },
+    "address": {
+      "width": 350,
+      "height": 44
+    },
+    "nav": "设备\n空间站\n更多\n设置",
+    "overflow": []
+  },
+  {
+    "viewport": 768,
+    "main": {
+      "width": 768,
+      "scrollWidth": 768
+    },
+    "address": {
+      "width": 706,
+      "height": 44
+    },
+    "nav": "设备\n空间站\n更多\n设置",
+    "overflow": []
+  },
+  {
+    "viewport": 1024,
+    "main": {
+      "width": 1014,
+      "scrollWidth": 1014
+    },
+    "address": {
+      "width": 334,
+      "height": 40
+    },
+    "nav": "rd-controller\n设备\n空间站\n设置\n更多\n简洁模式",
+    "overflow": []
+  },
+  {
+    "viewport": 1280,
+    "main": {
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    "address": {
+      "width": 600,
+      "height": 40
+    },
+    "nav": "rd-controller\n设备\n空间站\n设置\n更多\n简洁模式",
+    "overflow": []
+  }
+]

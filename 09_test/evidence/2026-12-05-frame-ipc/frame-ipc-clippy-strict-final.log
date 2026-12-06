@@ -1,0 +1,465 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling rd-proto v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-proto)
+    Checking switchboard-core v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-core)
+    Checking rd-relay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-relay)
+    Checking rd-term v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-term)
+    Checking rd-update-pack v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-update-pack)
+    Checking rd-window-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-window-win)
+    Checking rd-tunnel v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-tunnel)
+    Checking rd-launcher v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-launcher)
+   Compiling rd-controller v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri)
+    Checking rd-capture-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-capture-win)
+    Checking rd-input-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-input-win)
+    Checking rd-vdisplay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-vdisplay)
+    Checking switchboard-mod-fec-rs v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-mod-fec-rs)
+    Checking switchboard-mod-easytier v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-mod-easytier)
+    Checking rd-crash v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-crash)
+    Checking rd-iroh v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-iroh)
+    Checking rd-ssh v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-ssh)
+    Checking rd-apple-screen v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-apple-screen)
+    Checking rd-sandbox v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-sandbox)
+    Checking rd-touch-translate v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-touch-translate)
+    Checking rd-transport v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-transport)
+    Checking rd-encode v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-encode)
+    Checking rd-switch v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-switch)
+    Checking rd-security v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-security)
+    Checking rd-agent v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-agent)
+error: this function has too many arguments (8/7)
+   --> apps\rd-controller\src-tauri\src\commands\input.rs:166:1
+    |
+166 | / pub async fn key_event(
+167 | |     device_id: String,
+168 | |     scancode: u32,
+169 | |     extended: bool,
+...   |
+174 | |     state: State<'_, ConnManager>,
+175 | | ) -> Result<(), String> {
+    | |_______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#too_many_arguments
+    = note: `-D clippy::too-many-arguments` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::too_many_arguments)]`
+
+error: this `if` statement can be collapsed
+    --> apps\rd-controller\src-tauri\src\commands\lab.rs:3275:13
+     |
+3275 | /             if local_port > 0 {
+3276 | |                 if let Ok(ifaces) = if_addrs::get_if_addrs() {
+3277 | |                     for iface in ifaces {
+3278 | |                         if iface.is_loopback() {
+...    |
+3293 | |             }
+     | |_____________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+     = note: `-D clippy::collapsible-if` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::collapsible_if)]`
+help: collapse nested if block
+     |
+3275 ~             if local_port > 0
+3276 ~                 && let Ok(ifaces) = if_addrs::get_if_addrs() {
+3277 |                     for iface in ifaces {
+ ...
+3291 |                     }
+3292 ~                 }
+     |
+
+error: this `if` statement can be collapsed
+    --> apps\rd-controller\src-tauri\src\commands\lab.rs:4541:13
+     |
+4541 | /             if let Ok(resp) = client.get(url).send().await {
+4542 | |                 if resp.status().is_success() {
+4543 | |                     if let Ok(body) = resp.text().await {
+4544 | |                         let mut added = 0usize;
+...    |
+4564 | |             }
+     | |_____________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+     |
+4541 ~             if let Ok(resp) = client.get(url).send().await
+4542 ~                 && resp.status().is_success() {
+4543 |                     if let Ok(body) = resp.text().await {
+ ...
+4562 |                     }
+4563 ~                 }
+     |
+
+error: this `if` statement can be collapsed
+    --> apps\rd-controller\src-tauri\src\commands\lab.rs:4542:17
+     |
+4542 | /                 if resp.status().is_success() {
+4543 | |                     if let Ok(body) = resp.text().await {
+4544 | |                         let mut added = 0usize;
+4545 | |                         for line in body.lines() {
+...    |
+4563 | |                 }
+     | |_________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+     |
+4542 ~                 if resp.status().is_success()
+4543 ~                     && let Ok(body) = resp.text().await {
+4544 |                         let mut added = 0usize;
+ ...
+4561 |                         }
+4562 ~                     }
+     |
+
+error: the borrowed expression implements the required traits
+   --> apps\rd-controller\src-tauri\src\commands\tunnels.rs:140:37
+    |
+140 |             std::fs::create_dir_all(&dir)?;
+    |                                     ^^^^ help: change this to: `dir`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrows_for_generic_args
+    = note: `-D clippy::needless-borrows-for-generic-args` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_borrows_for_generic_args)]`
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:285:13
+    |
+285 | /             if let Some(proxy_url) = detect_windows_system_proxy() {
+286 | |                 if let Ok(proxy) = reqwest::Proxy::all(&proxy_url) {
+287 | |                     builder = builder.proxy(proxy);
+288 | |                 }
+289 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+285 ~             if let Some(proxy_url) = detect_windows_system_proxy()
+286 ~                 && let Ok(proxy) = reqwest::Proxy::all(&proxy_url) {
+287 |                     builder = builder.proxy(proxy);
+288 ~                 }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:469:5
+    |
+469 | /     if !force_refresh {
+470 | |         if let Ok(guard) = local_cache().lock() {
+471 | |             if let Some(cached) = guard.as_ref() {
+472 | |                 if cached.captured_at.elapsed() < LOCAL_CACHE_TTL {
+...   |
+477 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+469 ~     if !force_refresh
+470 ~         && let Ok(guard) = local_cache().lock() {
+471 |             if let Some(cached) = guard.as_ref() {
+...
+475 |             }
+476 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:470:9
+    |
+470 | /         if let Ok(guard) = local_cache().lock() {
+471 | |             if let Some(cached) = guard.as_ref() {
+472 | |                 if cached.captured_at.elapsed() < LOCAL_CACHE_TTL {
+473 | |                     return (peer_id, cached.pair_code.clone(), cached.endpoints.clone());
+...   |
+476 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+470 ~         if let Ok(guard) = local_cache().lock()
+471 ~             && let Some(cached) = guard.as_ref() {
+472 |                 if cached.captured_at.elapsed() < LOCAL_CACHE_TTL {
+473 |                     return (peer_id, cached.pair_code.clone(), cached.endpoints.clone());
+474 |                 }
+475 ~             }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:471:13
+    |
+471 | /             if let Some(cached) = guard.as_ref() {
+472 | |                 if cached.captured_at.elapsed() < LOCAL_CACHE_TTL {
+473 | |                     return (peer_id, cached.pair_code.clone(), cached.endpoints.clone());
+474 | |                 }
+475 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+471 ~             if let Some(cached) = guard.as_ref()
+472 ~                 && cached.captured_at.elapsed() < LOCAL_CACHE_TTL {
+473 |                     return (peer_id, cached.pair_code.clone(), cached.endpoints.clone());
+474 ~                 }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:575:5
+    |
+575 | /     if let Ok(relay_st) = relay_id_status(app.clone(), state.clone()) {
+576 | |         if let Some(relay_addr) = relay_st.relay_addr.filter(|s| !s.trim().is_empty()) {
+577 | |             let digits: String = relay_st
+578 | |                 .numeric_id
+...   |
+597 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+575 ~     if let Ok(relay_st) = relay_id_status(app.clone(), state.clone())
+576 ~         && let Some(relay_addr) = relay_st.relay_addr.filter(|s| !s.trim().is_empty()) {
+577 |             let digits: String = relay_st
+...
+595 |             });
+596 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:600:5
+    |
+600 | /     if let Ok(et) = et_res {
+601 | |         if et.enabled || et.running || !et.virtual_ip.trim().is_empty() {
+602 | |             let vip = et.virtual_ip.trim().to_string();
+603 | |             let target = if !vip.is_empty() {
+...   |
+634 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+600 ~     if let Ok(et) = et_res
+601 ~         && (et.enabled || et.running || !et.virtual_ip.trim().is_empty()) {
+602 |             let vip = et.virtual_ip.trim().to_string();
+...
+632 |             }
+633 ~         }
+    |
+
+error: if let can be simplified with `.unwrap_or_default()`
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:609:20
+    |
+609 |               } else if let Some(inv) = et.invite_code.clone() {
+    |  ____________________^
+610 | |                 inv
+611 | |             } else {
+612 | |                 String::new()
+613 | |             };
+    | |_____________^ help: ascribe the type std::string::String and replace your expression with: `et.invite_code.clone().unwrap_or_default()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_unwrap_or_default
+    = note: `-D clippy::manual-unwrap-or-default` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_unwrap_or_default)]`
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:636:5
+    |
+636 | /     if let Some(iroh_dto) = iroh_opt {
+637 | |         if !iroh_dto.ticket.trim().is_empty() {
+638 | |             let mut meta = HashMap::new();
+639 | |             meta.insert("peerId".into(), iroh_dto.node_id);
+...   |
+651 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+636 ~     if let Some(iroh_dto) = iroh_opt
+637 ~         && !iroh_dto.ticket.trim().is_empty() {
+638 |             let mut meta = HashMap::new();
+...
+649 |             });
+650 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:653:5
+    |
+653 | /     if let Some(p2p_dto) = p2p_opt {
+654 | |         if !p2p_dto.token.trim().is_empty() {
+655 | |             let mut meta = HashMap::new();
+656 | |             meta.insert("externalAddr".into(), p2p_dto.mapped_addr);
+...   |
+668 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+653 ~     if let Some(p2p_dto) = p2p_opt
+654 ~         && !p2p_dto.token.trim().is_empty() {
+655 |             let mut meta = HashMap::new();
+...
+666 |             });
+667 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:776:9
+    |
+776 | /         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+777 | |             if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+778 | |                 return Err(format!("空间站拒绝请求 ({}): {err}", status.as_u16()));
+779 | |             }
+780 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+776 ~         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
+777 ~             && let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+778 |                 return Err(format!("空间站拒绝请求 ({}): {err}", status.as_u16()));
+779 ~             }
+    |
+
+error: this function has too many arguments (9/7)
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:812:1
+    |
+812 | / pub async fn waystation_leave(
+813 | |     server_host: String,
+814 | |     server_port: Option<u16>,
+815 | |     room_id: String,
+...   |
+821 | |     state: State<'_, ConnManager>,
+822 | | ) -> Result<(), String> {
+    | |_______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#too_many_arguments
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:886:9
+    |
+886 | /         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+887 | |             if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+888 | |                 return Err(err.to_string());
+889 | |             }
+890 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+886 ~         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
+887 ~             && let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+888 |                 return Err(err.to_string());
+889 ~             }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:950:13
+    |
+950 | /             if let Some(relay_addr) = ep.meta.get("relayAddr").cloned() {
+951 | |                 if let Ok(Ok(res)) = tokio::time::timeout(
+952 | |                     Duration::from_millis(900),
+953 | |                     relay_resolve_id(relay_addr, ep.target.clone()),
+...   |
+964 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+950 ~             if let Some(relay_addr) = ep.meta.get("relayAddr").cloned()
+951 ~                 && let Ok(Ok(res)) = tokio::time::timeout(
+952 |                     Duration::from_millis(900),
+...
+962 |                     }
+963 ~                 }
+    |
+
+error: this `if` statement can be collapsed
+   --> apps\rd-controller\src-tauri\src\commands\waystation.rs:951:17
+    |
+951 | /                 if let Ok(Ok(res)) = tokio::time::timeout(
+952 | |                     Duration::from_millis(900),
+953 | |                     relay_resolve_id(relay_addr, ep.target.clone()),
+...   |
+963 | |                 }
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+955 ~                 .await
+956 ~                     && res.ok && res.online {
+957 |                         return ProbeVerdict {
+...
+960 |                         };
+961 ~                     }
+    |
+
+error: this `if` statement can be collapsed
+    --> apps\rd-controller\src-tauri\src\commands\waystation.rs:1151:9
+     |
+1151 | /         if let Ok(guard) = upgrade_cooldown().lock() {
+1152 | |             if let Some(last) = guard.get(&device_id) {
+1153 | |                 if last.elapsed() < Duration::from_secs(UPGRADE_COOLDOWN_SECS) {
+1154 | |                     return;
+...    |
+1157 | |         }
+     | |_________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+     |
+1151 ~         if let Ok(guard) = upgrade_cooldown().lock()
+1152 ~             && let Some(last) = guard.get(&device_id) {
+1153 |                 if last.elapsed() < Duration::from_secs(UPGRADE_COOLDOWN_SECS) {
+1154 |                     return;
+1155 |                 }
+1156 ~             }
+     |
+
+error: this `if` statement can be collapsed
+    --> apps\rd-controller\src-tauri\src\commands\waystation.rs:1152:13
+     |
+1152 | /             if let Some(last) = guard.get(&device_id) {
+1153 | |                 if last.elapsed() < Duration::from_secs(UPGRADE_COOLDOWN_SECS) {
+1154 | |                     return;
+1155 | |                 }
+1156 | |             }
+     | |_____________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+     |
+1152 ~             if let Some(last) = guard.get(&device_id)
+1153 ~                 && last.elapsed() < Duration::from_secs(UPGRADE_COOLDOWN_SECS) {
+1154 |                     return;
+1155 ~                 }
+     |
+
+error: this `if` statement can be collapsed
+    --> apps\rd-controller\src-tauri\src\commands\waystation.rs:1458:5
+     |
+1458 | /     if let Ok(exe) = std::env::current_exe() {
+1459 | |         if let Some(parent) = exe.parent() {
+1460 | |             seeds.push(parent.to_path_buf());
+1461 | |         }
+1462 | |     }
+     | |_____^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+help: collapse nested if block
+     |
+1458 ~     if let Ok(exe) = std::env::current_exe()
+1459 ~         && let Some(parent) = exe.parent() {
+1460 |             seeds.push(parent.to_path_buf());
+1461 ~         }
+     |
+
+error: could not compile `rd-controller` (lib) due to 22 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rd-controller` (lib test) due to 22 previous errors

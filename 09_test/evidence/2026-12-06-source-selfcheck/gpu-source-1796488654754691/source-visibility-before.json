@@ -1,0 +1,16 @@
+{
+  "bottomCornerSystemTaskbar": [
+    false,
+    false
+  ],
+  "cornerOwned": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "foregroundOwned": false,
+  "markerOwned": true,
+  "markerSystemTaskbar": false,
+  "topmost": true
+}

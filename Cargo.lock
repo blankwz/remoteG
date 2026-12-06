@@ -924,7 +924,11 @@ name = "clarity-bench"
 version = "0.4.7"
 dependencies = [
  "anyhow",
+ "crossbeam-channel",
  "png 0.17.16",
+ "rd-capture-win",
+ "rd-vdisplay",
+ "rd-window-win",
  "serde",
  "serde_json",
  "windows",
@@ -5230,6 +5234,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "rustls-pki-types",
+ "rustls-platform-verifier",
  "slab",
  "thiserror 2.0.21",
  "tinyvec",
@@ -5383,6 +5388,7 @@ dependencies = [
  "rd-crash",
  "rd-encode",
  "rd-input-win",
+ "rd-launcher",
  "rd-mac",
  "rd-proto",
  "rd-relay",
@@ -5390,6 +5396,7 @@ dependencies = [
  "rd-switch",
  "rd-term",
  "rd-transport",
+ "rd-tunnel",
  "rd-update-pack",
  "rd-vdisplay",
  "rd-window-win",
@@ -5450,13 +5457,16 @@ dependencies = [
  "rd-crash",
  "rd-encode",
  "rd-iroh",
+ "rd-launcher",
  "rd-mac",
  "rd-proto",
  "rd-sandbox",
  "rd-security",
+ "rd-ssh",
  "rd-switch",
  "rd-touch-translate",
  "rd-transport",
+ "rd-tunnel",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -5470,8 +5480,10 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "toml 0.8.2",
  "tracing",
  "tracing-appender",
@@ -5504,6 +5516,7 @@ dependencies = [
  "openh264-sys2",
  "qoi",
  "rd-proto",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
  "windows",
@@ -5528,6 +5541,18 @@ dependencies = [
  "serde",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "rd-launcher"
+version = "0.4.7"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "windows",
 ]
 
 [[package]]
@@ -5594,6 +5619,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rd-ssh"
+version = "0.4.7"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "rd-switch"
 version = "0.4.7"
 dependencies = [
@@ -5643,6 +5680,21 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "tracing-subscriber",
+ "zeroize",
+]
+
+[[package]]
+name = "rd-tunnel"
+version = "0.4.7"
+dependencies = [
+ "anyhow",
+ "quinn",
+ "rd-transport",
+ "serde",
+ "serde_json",
+ "socket2",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

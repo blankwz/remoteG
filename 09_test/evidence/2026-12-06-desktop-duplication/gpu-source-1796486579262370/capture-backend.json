@@ -1,0 +1,10 @@
+{
+  "adapter": "NVIDIA GeForce GTX 1060 6GB",
+  "backend": "desktop_duplication",
+  "output": "\\\\.\\DISPLAY25",
+  "pacing": "explicit bounded polling; no WGC session interface",
+  "size": [
+    3840,
+    2160
+  ]
+}

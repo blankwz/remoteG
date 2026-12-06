@@ -31,6 +31,8 @@ pub struct Config {
     pub confirm_connection: bool,
     /// 终端功能开关(11_security:信任设备才可开,此处为总开关)。
     pub terminal_enabled: bool,
+    /// Authenticated port forwarding; remote non-loopback IPs require an explicit allowlist.
+    pub tunnel: rd_tunnel::Policy,
     /// 语义化精修(T-016 L2 渲染)开关。
     pub refine_enabled: bool,
     /// 默认最大帧率。120（2026-10-23 用户主诉流畅度；WGC 跟随合成器刷新,
@@ -54,9 +56,20 @@ pub struct Config {
 }
 
 /// agent.toml `[virtual_display]` 节(全部字段有默认,旧配置文件零改动兼容)。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VirtualDisplayProfile {
+    #[default]
+    Phone,
+    Desktop,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct VirtualDisplayConfig {
+    pub profile: VirtualDisplayProfile,
+    pub desktop_width: u32,
+    pub desktop_height: u32,
     /// 总开关(默认开;环境变量 `RD_VDISPLAY=0` 可强制关,测试/排障用)。
     pub enabled: bool,
     /// 用户手机物理像素宽(0 = 用标准机 1320×2868)。
@@ -65,15 +78,21 @@ pub struct VirtualDisplayConfig {
     pub phone_height: u32,
     /// 手机逻辑宽度(点);0 = 未知,档位数学按 400 估。
     pub points: u32,
+    /// Requested virtual display mode; verified against OS readback. 60 remains selectable.
+    pub refresh_rate_hz: u32,
 }
 
 impl Default for VirtualDisplayConfig {
     fn default() -> Self {
         Self {
+            profile: VirtualDisplayProfile::Phone,
+            desktop_width: 3840,
+            desktop_height: 2160,
             enabled: true,
             phone_width: 0,
             phone_height: 0,
             points: 0,
+            refresh_rate_hz: 144,
         }
     }
 }
@@ -132,6 +151,7 @@ impl Default for Config {
             allow_lan: true,
             confirm_connection: false,
             terminal_enabled: true,
+            tunnel: rd_tunnel::Policy::default(),
             refine_enabled: true,
             max_fps: 144,
             start_kbps: 8000,
@@ -184,6 +204,7 @@ mod tests {
         assert!(cfg.virtual_display.enabled);
         assert_eq!(cfg.virtual_display.phone_width, 0);
         assert_eq!(cfg.virtual_display.points, 0);
+        assert_eq!(cfg.virtual_display.refresh_rate_hz, 144);
     }
 
     /// [virtual_display] 节完整解析。
@@ -195,12 +216,33 @@ enabled = false
 phone_width = 1080
 phone_height = 2400
 points = 400
+refresh_rate_hz = 60
 "#;
         let cfg: Config = toml::from_str(raw).unwrap();
         assert!(!cfg.virtual_display.enabled);
         assert_eq!(cfg.virtual_display.phone_width, 1080);
         assert_eq!(cfg.virtual_display.phone_height, 2400);
         assert_eq!(cfg.virtual_display.points, 400);
+        assert_eq!(cfg.virtual_display.refresh_rate_hz, 60);
+    }
+
+    #[test]
+    fn desktop_virtual_display_profile_is_explicit_and_preserves_phone_defaults() {
+        let cfg: Config =
+            toml::from_str("[virtual_display]\nprofile='desktop'\nrefresh_rate_hz=144\n").unwrap();
+        assert_eq!(cfg.virtual_display.profile, VirtualDisplayProfile::Desktop);
+        assert_eq!(
+            (
+                cfg.virtual_display.desktop_width,
+                cfg.virtual_display.desktop_height
+            ),
+            (3840, 2160)
+        );
+        assert_eq!(
+            Config::default().virtual_display.profile,
+            VirtualDisplayProfile::Phone
+        );
+        assert!(toml::from_str::<Config>("[virtual_display]\nprofile='unknown'\n").is_err());
     }
 
     /// [easytier] 节完整解析。

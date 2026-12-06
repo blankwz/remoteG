@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "realWebSocketForwarding": true,
+  "bothDirections": true,
+  "verified": [
+    {
+      "bytesEachDirection": 8,
+      "sha256": "8a851ff82ee7048ad09ec3847f1ddf44944104d2cbd17ef4e3db22c6785a0d45"
+    },
+    {
+      "bytesEachDirection": 125,
+      "sha256": "3daa582f9563601e290f3cd6d304bff7e25a9ee42a34ffbac5cf2bf40134e0d4"
+    },
+    {
+      "bytesEachDirection": 126,
+      "sha256": "5dda7cb7c2282a55676f8ad5c448092f4a9ebd65338b07ed224fcd7b6c73f5ef"
+    },
+    {
+      "bytesEachDirection": 65535,
+      "sha256": "dda402a2c028f0cbbdbc5c6ebae965eed9c75f71236e7022b0386d3455d5ae2f"
+    },
+    {
+      "bytesEachDirection": 65536,
+      "sha256": "4b640d85ab3ba30fd02c9fc9db4a8928f416322ad27022ea58a65aaee68a4df2"
+    },
+    {
+      "bytesEachDirection": 1000000,
+      "sha256": "2c030d49ec131bfbbb446ad21e7a2f12cdb4f2f4f3fda3ac709dd2e68a4646c7"
+    }
+  ],
+  "sessionsReclaimed": true,
+  "excluded": [
+    "Docker engine",
+    "Caddy TLS certificate",
+    "real VPS firewall",
+    "QUIC session acceptance"
+  ]
+}

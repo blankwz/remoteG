@@ -928,3 +928,117 @@ fn create_probe_bgra_texture(device: &ID3D11Device, w: u32, h: u32) -> Result<ID
         .context("创建 D3D11 探测 BGRA 纹理失败")?;
     tex.ok_or_else(|| anyhow!("CreateTexture2D 返回空纹理"))
 }
+
+#[cfg(test)]
+mod range_probe {
+    use super::*;
+    #[test]
+    #[ignore = "requires a real D3D11 video processor; explicit color-range acceptance probe"]
+    fn gpu_nv12_black_white_range() -> Result<()> {
+        use windows::Win32::Foundation::HMODULE;
+        use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+        use windows::Win32::Graphics::Direct3D11::{
+            D3D11CreateDevice, D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ, D3D11_SDK_VERSION, D3D11_SUBRESOURCE_DATA,
+            D3D11_USAGE_STAGING,
+        };
+        use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_NV12;
+        let mut device = None;
+        let mut context = None;
+        unsafe {
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                None,
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                Some(&mut context),
+            )
+        }?;
+        let device = device.unwrap();
+        let context = context.unwrap();
+        let (w, h) = (64u32, 64u32);
+        let mut bgra = vec![255u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in w / 2..w {
+                let index = ((y * w + x) * 4) as usize;
+                bgra[index..index + 3].fill(0);
+            }
+        }
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: w,
+            Height: h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+            ..Default::default()
+        };
+        let input = D3D11_SUBRESOURCE_DATA {
+            pSysMem: bgra.as_ptr().cast(),
+            SysMemPitch: w * 4,
+            SysMemSlicePitch: 0,
+        };
+        let mut source = None;
+        unsafe { device.CreateTexture2D(&desc, Some(&input), Some(&mut source)) }?;
+        let source = source.unwrap();
+        let output_desc = D3D11_TEXTURE2D_DESC {
+            Format: DXGI_FORMAT_NV12,
+            ..desc
+        };
+        let mut output = None;
+        unsafe { device.CreateTexture2D(&output_desc, None, Some(&mut output)) }?;
+        let output = output.unwrap();
+        let staging_desc = D3D11_TEXTURE2D_DESC {
+            Usage: D3D11_USAGE_STAGING,
+            BindFlags: 0,
+            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+            ..output_desc
+        };
+        let mut staging = None;
+        unsafe { device.CreateTexture2D(&staging_desc, None, Some(&mut staging)) }?;
+        let staging = staging.unwrap();
+        let mut results = Vec::new();
+        for profile in [ColorProfile::Bt709Full, ColorProfile::Bt709Limited] {
+            let mut converter = GpuColorConverter::new(&device, &context, w, h, w, h, profile)?;
+            converter.blit_bgra_to_nv12(&source, (0, 0, w, h), &output, 0)?;
+            unsafe {
+                context.CopyResource(&staging, &output);
+            }
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            unsafe { context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped)) }?;
+            let pixels = unsafe {
+                std::slice::from_raw_parts(
+                    mapped.pData.cast::<u8>(),
+                    (mapped.RowPitch * h) as usize,
+                )
+            };
+            let white = pixels[(mapped.RowPitch * 8 + 8) as usize];
+            let black = pixels[(mapped.RowPitch * 8 + 48) as usize];
+            unsafe {
+                context.Unmap(&staging, 0);
+            }
+            println!("GPU NV12 {profile:?}: Y(white)={white} Y(black)={black}");
+            results.push((profile, white, black));
+        }
+        for (profile, white, black) in results {
+            let (expected_white, expected_black) = match profile {
+                ColorProfile::Bt709Full => (255u8, 0u8),
+                ColorProfile::Bt709Limited => (235, 16),
+            };
+            anyhow::ensure!(
+                white.abs_diff(expected_white) <= 1 && black.abs_diff(expected_black) <= 1,
+                "{profile:?} output disagrees with requested range: Ywhite={white},Yblack={black}"
+            );
+        }
+        Ok(())
+    }
+}

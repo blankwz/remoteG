@@ -1,0 +1,4 @@
+TypeError: fetch failed
+    at node:internal/deps/undici/undici:13510:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async file:///G:/AICODE/202610_control_new/REQ-20261013-001/scripts/native-latency-probe.mjs:50:3

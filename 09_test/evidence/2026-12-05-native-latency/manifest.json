@@ -1,0 +1,170 @@
+{
+  "baseCommit": "d93b010e2536dab5487408219fd632baca7b1eea",
+  "baselineBuildCommand": "cargo build -p rd-agent -p rd-controller -p clarity-bench --config profile.dev.package.rd-controller.debug=0",
+  "runs": [
+    {
+      "label": "baseline-1",
+      "run": "DNhcsi",
+      "sourcePaintTraceEnabled": false,
+      "sourceVariant": "original",
+      "p50Ms": 15.800048828125,
+      "p95Ms": 24.199951171875,
+      "p99Ms": 27.300048828125,
+      "gateExitCode": 0,
+      "sourceCodeHz": 18.863163207368622,
+      "matchedCaptureSamples": 300
+    },
+    {
+      "label": "baseline-2",
+      "run": "GAoBbW",
+      "sourcePaintTraceEnabled": false,
+      "sourceVariant": "original",
+      "p50Ms": 17.2998046875,
+      "p95Ms": 25.199951171875,
+      "p99Ms": 29.2998046875,
+      "gateExitCode": 2,
+      "sourceCodeHz": 17.93103448275862,
+      "matchedCaptureSamples": 300
+    },
+    {
+      "label": "baseline-3",
+      "run": "gT14CO",
+      "sourcePaintTraceEnabled": false,
+      "sourceVariant": "original",
+      "p50Ms": 17.699951171875,
+      "p95Ms": 26.10009765625,
+      "p99Ms": 28.5,
+      "gateExitCode": 2,
+      "sourceCodeHz": 17.92458485702296,
+      "matchedCaptureSamples": 300
+    },
+    {
+      "label": "trace-initial",
+      "run": "J5No1G",
+      "sourcePaintTraceEnabled": true,
+      "sourceVariant": "trace-capable",
+      "p50Ms": 33,
+      "p95Ms": 58,
+      "p99Ms": 60.800048828125,
+      "gateExitCode": 2,
+      "sourceCodeHz": 16.47110670412604,
+      "matchedCaptureSamples": 300,
+      "sourcePaintSummary": {
+        "scope": "source CPU paint APIs; no GPU completion, DWM presentation or scan-out measurement",
+        "complete": true,
+        "recorded": 432,
+        "matched": 300,
+        "unmatched": 0,
+        "ambiguous": 0,
+        "invalid": 0,
+        "parseErrors": 0,
+        "dropped": 0,
+        "summaryUs": {
+          "sceneUs": {
+            "samples": 300,
+            "p50": 55298,
+            "p95": 82336,
+            "p99": 101129
+          },
+          "markerToBlitUs": {
+            "samples": 300,
+            "p50": 445,
+            "p95": 703,
+            "p99": 953
+          },
+          "bitBltUs": {
+            "samples": 300,
+            "p50": 308,
+            "p95": 525,
+            "p99": 656
+          },
+          "markerToEndPaintUs": {
+            "samples": 300,
+            "p50": 830,
+            "p95": 1260,
+            "p99": 1891
+          },
+          "paintUs": {
+            "samples": 300,
+            "p50": 55613,
+            "p95": 82743,
+            "p99": 101472
+          }
+        }
+      }
+    },
+    {
+      "label": "control-off",
+      "run": "HiFG3y",
+      "sourcePaintTraceEnabled": false,
+      "sourceVariant": "trace-capable",
+      "p50Ms": 16,
+      "p95Ms": 24.400146484375,
+      "p99Ms": 26,
+      "gateExitCode": 0,
+      "sourceCodeHz": 17.382710307540258,
+      "matchedCaptureSamples": 300
+    },
+    {
+      "label": "control-on",
+      "run": "rHtcJn",
+      "sourcePaintTraceEnabled": true,
+      "sourceVariant": "trace-capable",
+      "p50Ms": 17.60009765625,
+      "p95Ms": 26,
+      "p99Ms": 32.699951171875,
+      "gateExitCode": 2,
+      "sourceCodeHz": 17.52021563342318,
+      "matchedCaptureSamples": 300,
+      "sourcePaintSummary": {
+        "scope": "source CPU paint APIs; no GPU completion, DWM presentation or scan-out measurement",
+        "complete": true,
+        "recorded": 333,
+        "matched": 300,
+        "unmatched": 0,
+        "ambiguous": 0,
+        "invalid": 0,
+        "parseErrors": 0,
+        "dropped": 0,
+        "summaryUs": {
+          "sceneUs": {
+            "samples": 300,
+            "p50": 54548,
+            "p95": 67368,
+            "p99": 75632
+          },
+          "markerToBlitUs": {
+            "samples": 300,
+            "p50": 416,
+            "p95": 654,
+            "p99": 771
+          },
+          "bitBltUs": {
+            "samples": 300,
+            "p50": 262,
+            "p95": 466,
+            "p99": 834
+          },
+          "markerToEndPaintUs": {
+            "samples": 300,
+            "p50": 828,
+            "p95": 1242,
+            "p99": 1796
+          },
+          "paintUs": {
+            "samples": 300,
+            "p50": 55022,
+            "p95": 68509,
+            "p99": 76118
+          }
+        }
+      }
+    }
+  ],
+  "currentExecutableSha256": {
+    "target\\debug\\rd-agent.exe": "8D101860C126224BC9A3250D1BDBD8D20A1E79597D47C1CD19B3BD635D1B8B57",
+    "target\\debug\\rd-controller.exe": "1C0102C92A29E13E4F30599AB6CBC76A531FC781EAAF259C3FFB9CEC9F43A3C6",
+    "target\\debug\\clarity-bench.exe": "93C5F94AD1D0635A97214A6EE32EFC85A843D52D6529D501E07981586791F49B"
+  },
+  "note": "Source executable was rebuilt after the original three rounds; these current source bytes only identify trace-capable rounds. No binary rebuilds during each measurement."
+}

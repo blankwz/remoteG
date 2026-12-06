@@ -19,14 +19,15 @@ pub struct DisplayInfo {
     pub position: (i32, i32),
     pub width: u32,
     pub height: u32,
+    /// OS-reported integer Hz; 0/1 (driver default/unknown) are not measurements.
+    pub refresh_rate_hz: Option<u32>,
 }
 
 impl DisplayInfo {
     /// 是否是 virtual-display-rs 的屏（按适配器字符串识别，跨设备名重排稳定）。
     pub fn is_virtual_display(&self) -> bool {
-        self.adapter
-            .to_ascii_lowercase()
-            .contains("virtual display")
+        let name = self.adapter.to_ascii_lowercase();
+        name == "virtual display" || name.starts_with("virtual display driver")
     }
 }
 
@@ -40,8 +41,14 @@ pub trait VDisplayBackend {
     fn driver_remove(&mut self, ids: &[u32]) -> Result<(), Error>;
     /// 当前系统拓扑（含各屏当前模式与位置）。
     fn displays(&mut self) -> Result<Vec<DisplayInfo>, Error>;
-    /// 用 CCD 把指定屏切到 `width × height`（调用方负责等生效）。
-    fn switch_mode(&mut self, device_name: &str, width: u32, height: u32) -> Result<(), Error>;
+    /// 临时切到指定尺寸及刷新率；调用方须核对OS读回值。
+    fn switch_mode(
+        &mut self,
+        device_name: &str,
+        width: u32,
+        height: u32,
+        refresh_rate_hz: u32,
+    ) -> Result<(), Error>;
     /// 等待/轮询用（假后端可立即返回，测编排逻辑时不用真睡眠）。
     fn sleep(&mut self, duration: Duration);
 }
@@ -64,9 +71,15 @@ pub struct FakeBackend {
     /// true = 换档永远不生效（模拟驱动不支持该模式）。
     pub switch_fail: bool,
     /// CCD 换档调用记录（(设备名, 宽, 高)）。
-    pub switch_calls: Vec<(String, u32, u32)>,
+    pub switch_calls: Vec<(String, u32, u32, u32)>,
+    pub owned_monitor_name: String,
+    pub reported_refresh_override: Option<Option<u32>>,
+    pub audit_state: std::sync::Arc<std::sync::Mutex<Vec<Monitor>>>,
+    pub remove_failures_remaining: usize,
+    pub notify_error_after_apply: bool,
     /// 我们那块屏的当前尺寸（屏还没出现时为 None）。
     our_size: Option<(u32, u32)>,
+    our_refresh: Option<u32>,
     pending: u32,
 }
 
@@ -81,7 +94,9 @@ impl FakeBackend {
                 position: (0, 0),
                 width: 1920,
                 height: 1080,
+                refresh_rate_hz: Some(60),
             }],
+            owned_monitor_name: crate::MONITOR_NAME.into(),
             ..Self::default()
         }
     }
@@ -97,8 +112,15 @@ impl FakeBackend {
     fn our_present(&self) -> bool {
         self.monitors
             .iter()
-            .any(|m| m.name.as_deref() == Some(crate::MONITOR_NAME) && m.enabled)
+            .any(|m| m.name.as_deref() == Some(self.owner_name()) && m.enabled)
             && !self.appear_fail
+    }
+    fn owner_name(&self) -> &str {
+        if self.owned_monitor_name.is_empty() {
+            crate::MONITOR_NAME
+        } else {
+            &self.owned_monitor_name
+        }
     }
 }
 
@@ -117,18 +139,31 @@ impl VDisplayBackend for FakeBackend {
         let has = self.our_present();
         if has && !had {
             self.pending = self.appear_delay;
+            self.our_size = None;
+            self.our_refresh = None;
         }
         if !has {
             self.our_size = None;
+            self.our_refresh = None;
+        }
+        *self.audit_state.lock().unwrap() = self.monitors.clone();
+        if self.notify_error_after_apply {
+            return Err(Error::Io("simulated partial Notify failure".into()));
         }
         Ok(())
     }
 
     fn driver_remove(&mut self, ids: &[u32]) -> Result<(), Error> {
+        if self.remove_failures_remaining > 0 {
+            self.remove_failures_remaining -= 1;
+            return Err(Error::Io("simulated Remove failure".into()));
+        }
         self.monitors.retain(|m| !ids.contains(&m.id));
         if !self.our_present() {
             self.our_size = None;
+            self.our_refresh = None;
         }
+        *self.audit_state.lock().unwrap() = self.monitors.clone();
         Ok(())
     }
 
@@ -143,7 +178,7 @@ impl VDisplayBackend for FakeBackend {
                     .or_else(|| {
                         self.monitors
                             .iter()
-                            .find(|m| m.name.as_deref() == Some(crate::MONITOR_NAME))
+                            .find(|m| m.name.as_deref() == Some(self.owner_name()))
                             .and_then(|m| m.modes.first().map(|x| (x.width, x.height)))
                     })
                     .unwrap_or((0, 0));
@@ -153,15 +188,31 @@ impl VDisplayBackend for FakeBackend {
                     position: (1920, 0),
                     width: size.0,
                     height: size.1,
+                    refresh_rate_hz: self.reported_refresh_override.unwrap_or_else(|| {
+                        self.our_refresh.or_else(|| {
+                            self.monitors
+                                .iter()
+                                .find(|m| m.name.as_deref() == Some(self.owner_name()))
+                                .and_then(|m| m.modes.first())
+                                .and_then(|m| m.refresh_rates.first())
+                                .copied()
+                        })
+                    }),
                 });
             }
         }
         Ok(list)
     }
 
-    fn switch_mode(&mut self, device_name: &str, width: u32, height: u32) -> Result<(), Error> {
+    fn switch_mode(
+        &mut self,
+        device_name: &str,
+        width: u32,
+        height: u32,
+        refresh_rate_hz: u32,
+    ) -> Result<(), Error> {
         self.switch_calls
-            .push((device_name.to_string(), width, height));
+            .push((device_name.to_string(), width, height, refresh_rate_hz));
         if self.switch_fail {
             return Err(Error::SwitchFailed {
                 width,
@@ -170,6 +221,7 @@ impl VDisplayBackend for FakeBackend {
             });
         }
         self.our_size = Some((width, height));
+        self.our_refresh = Some(refresh_rate_hz);
         Ok(())
     }
 

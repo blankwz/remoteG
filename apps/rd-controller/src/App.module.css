@@ -7,6 +7,10 @@
  */
 
 :root {
+  --rd-safe-top: max(env(safe-area-inset-top, 0px), var(--rd-system-inset-top, 0px));
+  --rd-safe-right: max(env(safe-area-inset-right, 0px), var(--rd-system-inset-right, 0px));
+  --rd-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--rd-system-inset-bottom, 0px));
+  --rd-safe-left: max(env(safe-area-inset-left, 0px), var(--rd-system-inset-left, 0px));
   color-scheme: dark;
   --rd-bg: #101216;
   --rd-bg-deep: #0a0c0f;
@@ -235,6 +239,9 @@
   color: var(--rd-text);
 }
 
+.modePill:disabled { opacity: .65; cursor: wait; }
+.modeError { margin: 0; padding: 8px 12px; color: var(--rd-err); font-size: var(--rd-fs-dim); }
+
 .modePillPro {
   border-color: rgb(61 126 255 / 55%);
   background: var(--rd-accent-soft);
@@ -393,9 +400,9 @@
 /* ---- 移动端底部 Tab 导航与刘海/灵动岛/手势条安全区（宪法 #4） ---- */
 
 .appMobile {
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+  padding-top: var(--rd-safe-top);
+  padding-left: var(--rd-safe-left);
+  padding-right: var(--rd-safe-right);
   -webkit-user-select: none;
   user-select: none;
 }
@@ -408,11 +415,36 @@
   user-select: text;
 }
 
+.mobileHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rd-border);
+  background: var(--rd-panel);
+}
+
+.mobileBrand {
+  color: var(--rd-text);
+  font-size: var(--rd-fs-body);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mobileHeader .modePill {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .navBottom {
   order: 99;
   height: auto;
   min-height: 54px;
-  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 12px calc(6px + var(--rd-safe-bottom));
   border-bottom: none;
   border-top: 1px solid var(--rd-border);
   justify-content: space-around;
@@ -420,12 +452,20 @@
 
 .navBottom .navLinks {
   width: 100%;
+  min-width: 0;
+  gap: 0;
   justify-content: space-around;
 }
 
-.navBottom .navLink {
+.navBottom .navLinks > * {
   flex: 1;
+  min-width: 0;
+}
+
+.navBottom .navLink {
+  box-sizing: border-box;
+  min-height: 44px;
   justify-content: center;
-  gap: 5px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 8px 4px;
 }

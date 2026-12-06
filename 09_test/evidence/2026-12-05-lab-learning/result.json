@@ -1,0 +1,165 @@
+{
+  "scope": "installed native ARM64 APK embedded UI",
+  "checks": {
+    "portrait": {
+      "width": 412,
+      "height": 915,
+      "dpr": 2.625,
+      "mainWidth": 402,
+      "scrollWidth": 402,
+      "systemInsetsPixels": {
+        "top": 136,
+        "right": 0,
+        "bottom": 63,
+        "left": 0
+      },
+      "headerBounds": {
+        "top": 51.80952453613281,
+        "left": 0,
+        "right": 412.19049072265625,
+        "bottom": 96.57143020629883
+      },
+      "safeAreaPassed": true,
+      "addressHeight": 44,
+      "addressWidth": 340.76190185546875,
+      "hostPanel": false,
+      "labInNav": false,
+      "nav": "设备\n空间站\n更多\n设置",
+      "screenshot": "portrait.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    },
+    "persistence": {
+      "advancedMode": true,
+      "modeBefore": "1",
+      "modeAfter": "1",
+      "durableWhileStopped": true,
+      "durableAfter": true,
+      "stopIssuedAfterUiAckMs": 10,
+      "sameIdentity": true,
+      "identityBefore": "f7d735c32c208f1c01495eff7f1b12ed5b142accb4cf327e553c5815e83d18b1",
+      "identityAfter": "f7d735c32c208f1c01495eff7f1b12ed5b142accb4cf327e553c5815e83d18b1",
+      "restart": "immediate am force-stop after the toggle; no storage flush delay"
+    },
+    "settingsModeSynchronized": true,
+    "returnToSimple": {
+      "passed": true,
+      "nativeWhileStopped": false,
+      "nativeAfterRestart": false,
+      "stopIssuedAfterUiAckMs": 0
+    },
+    "tools": {
+      "menu": {
+        "top": 777.0952758789062,
+        "bottom": 828.0476570129395,
+        "screenHeight": 915
+      },
+      "left": 20,
+      "right": 392.19049072265625,
+      "top": 158.36904907226562,
+      "bottom": 784.4881286621094,
+      "screenWidth": 412,
+      "screenHeight": 915,
+      "links": [
+        "#/files",
+        "#/tools/terminal",
+        "#/tunnels",
+        "#/tools/launcher",
+        "#/tools/wake"
+      ],
+      "screenshot": "tools.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    },
+    "fileToolEntry": {
+      "width": 412,
+      "height": 915,
+      "dpr": 2.625,
+      "mainWidth": 412,
+      "scrollWidth": 412,
+      "systemInsetsPixels": {
+        "top": 136,
+        "right": 0,
+        "bottom": 63,
+        "left": 0
+      },
+      "headerBounds": {
+        "top": 51.80952453613281,
+        "left": 0,
+        "right": 412.19049072265625,
+        "bottom": 96.57143020629883
+      },
+      "safeAreaPassed": true,
+      "addressHeight": null,
+      "addressWidth": null,
+      "hostPanel": false,
+      "labInNav": false,
+      "nav": "设备\n空间站\n更多\n设置",
+      "screenshot": "files.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    },
+    "landscape": {
+      "width": 915,
+      "height": 412,
+      "dpr": 2.625,
+      "mainWidth": 853,
+      "scrollWidth": 853,
+      "systemInsetsPixels": {
+        "top": 74,
+        "right": 0,
+        "bottom": 63,
+        "left": 136
+      },
+      "headerBounds": {
+        "top": 28.19047737121582,
+        "left": 51.80952453613281,
+        "right": 915.0476226806641,
+        "bottom": 72.95238304138184
+      },
+      "safeAreaPassed": true,
+      "addressHeight": 40,
+      "addressWidth": 494.27978515625,
+      "hostPanel": false,
+      "labInNav": false,
+      "nav": "设备\n空间站\n更多\n设置",
+      "screenshot": "landscape.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    },
+    "learning": {
+      "entries": 13,
+      "turnBoundary": true,
+      "benchmarkRejections": [
+        {
+          "command": "lab_run_ab_bench",
+          "rejected": true,
+          "message": "此移动端尚未实现本机 A/B 编码压测，未产生实测结果；请在桌面端运行，远端会话调优仍可使用"
+        },
+        {
+          "command": "lab_benchmark_all_routes",
+          "rejected": true,
+          "message": "此移动端尚未实现本机 A/B 编码压测，未产生实测结果；请在桌面端运行，远端会话调优仍可使用"
+        },
+        {
+          "command": "lab_start_sandbox",
+          "rejected": true,
+          "message": "此移动端尚未实现本机编码沙盒；可连接被控电脑查看真实会话，或在桌面端运行本机压测"
+        }
+      ],
+      "screenshot": "learning.png",
+      "anrDialog": false,
+      "dumpExitCode": 0
+    }
+  },
+  "excluded": [
+    "physical phone",
+    "Android17 permission dialog",
+    "first remote desktop <30s",
+    "4K/144Hz",
+    "long stability acceptance"
+  ],
+  "nativeBridge": true,
+  "coldAppUiReadyMs": 10043,
+  "passed": true
+}

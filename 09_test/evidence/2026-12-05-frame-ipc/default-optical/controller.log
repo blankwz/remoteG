@@ -1,0 +1,131 @@
+RD_FRAME_IPC_CONFIG={"mode":"default-channel","inlineLimitBytes":0}
+[h264_nvenc @ 000001c23ff4bfc0] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[h264_nvenc @ 000001c23ff4bfc0] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[h264_nvenc @ 000001c240108100] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[h264_nvenc @ 000001c240108100] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[h264_qsv @ 000001c240107d40] [Eval @ 000000b3cd9fe890] Undefined constant or missing '(' in 'high444p'
+[h264_qsv @ 000001c240107d40] Unable to parse "profile" option value "high444p"
+[h264_qsv @ 000001c240107d40] Error setting option profile to value high444p.
+[h264_qsv @ 000001c240106e80] Specified pixel format yuv444p is not supported by the h264_qsv encoder.
+[h264_qsv @ 000001c240106e80] Supported pixel formats:
+[h264_qsv @ 000001c240106e80]   nv12
+[h264_qsv @ 000001c240106e80]   qsv
+[h264_amf @ 000001c240106740] [Eval @ 000000b3cd9fe890] Undefined constant or missing '(' in 'high444p'
+[h264_amf @ 000001c240106740] Unable to parse "profile" option value "high444p"
+[h264_amf @ 000001c240106740] Error setting option profile to value high444p.
+[h264_amf @ 000001c240106b00] Specified pixel format yuv444p is not supported by the h264_amf encoder.
+[h264_amf @ 000001c240106b00] Supported pixel formats:
+[h264_amf @ 000001c240106b00]   nv12
+[h264_amf @ 000001c240106b00]   yuv420p
+[h264_amf @ 000001c240106b00]   d3d11
+[h264_amf @ 000001c240106b00]   dxva2_vld
+[h264_amf @ 000001c240106b00]   p010le
+[h264_amf @ 000001c240106b00]   amf
+[h264_amf @ 000001c240106b00]   bgr0
+[h264_amf @ 000001c240106b00]   rgb0
+[h264_amf @ 000001c240106b00]   bgra
+[h264_amf @ 000001c240106b00]   argb
+[h264_amf @ 000001c240106b00]   rgba
+[h264_amf @ 000001c240106b00]   x2bgr10le
+[h264_amf @ 000001c240106b00]   rgbaf16le
+[h264_mf @ 000001c240107240] Specified pixel format yuv444p is not supported by the h264_mf encoder.
+[h264_mf @ 000001c240107240] Supported pixel formats:
+[h264_mf @ 000001c240107240]   nv12
+[h264_mf @ 000001c240107240]   yuv420p
+[h264_mf @ 000001c240107240]   d3d11
+[h264_mf @ 000001c240108100] Specified pixel format yuv444p is not supported by the h264_mf encoder.
+[h264_mf @ 000001c240108100] Supported pixel formats:
+[h264_mf @ 000001c240108100]   nv12
+[h264_mf @ 000001c240108100]   yuv420p
+[h264_mf @ 000001c240108100]   d3d11
+[hevc_nvenc @ 000001c240107d40] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001c240107d40] The minimum required Nvidia driver for nvenc is 610.00 or newer
+2026-12-05T06:42:04.602159Z  WARN rd_agent::discover: UDP 发现端口绑定失败,发现功能停用: 通常每个套接字地址(协议/网络地址/端口)只允许使用一次。 (os error 10048) port=21119
+[hevc_nvenc @ 000001c240107240] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001c240107240] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001c240107d40] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001c240107d40] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001c240108100] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001c240108100] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001c240107240] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001c240107240] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_nvenc @ 000001c240106b00] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[hevc_nvenc @ 000001c240106b00] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[hevc_qsv @ 000001c240106b00] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240106b00] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001c240106b00] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240106e80] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240106e80] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001c240106e80] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240106740] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240106740] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001c240106740] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240107600] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240107600] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001c240107600] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c2401079c0] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c2401079c0] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001c2401079c0] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240106740] Error creating a MFX session: -9.
+[hevc_qsv @ 000001c240106740] The current mfx implementation is not supported, try next mfx implementation.
+[hevc_qsv @ 000001c240106740] Error creating a MFX session: -9.
+[AMF @ 000001c24014efc0] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001c2400ae280] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001c24014efc0] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001c2400ae0c0] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001c24014efc0] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001c2400add80] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001c24014ea00] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001c2400add80] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001c24014fe40] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001c2400ae400] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001c24014ea00] DLL amfrt64.dll failed to open
+[hevc_amf @ 000001c2400ae5c0] Failed to create  hardware device context (AMF) : Unknown error occurred
+[hevc_mf @ 000001c240107240] MFT name: 'NVIDIA HEVC Encoder MFT'
+2026-12-05T06:42:05.949921Z  WARN rd_controller_lib::conn: control stream error: connection lost: closed device=pairing
+2026-12-05T06:42:06.361634Z ERROR tauri_plugin_updater::updater: failed to deserialize update response: missing field `version`
+[hevc_mf @ 000001c240106e80] MFT name: 'NVIDIA HEVC Encoder MFT'
+[av1_nvenc @ 000001c248bbc2c0] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001c248bbc2c0] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001c248bbc680] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001c248bbc680] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001c248bbd540] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001c248bbd540] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001c248bbd900] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001c248bbd900] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001c248bbc2c0] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001c248bbc2c0] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_nvenc @ 000001c248bbd180] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0
+[av1_nvenc @ 000001c248bbd180] The minimum required Nvidia driver for nvenc is 610.00 or newer
+[av1_qsv @ 000001c248bbd540] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbd540] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001c248bbd540] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbd540] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbd540] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001c248bbd540] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbce00] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbce00] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001c248bbce00] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbd900] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbd900] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001c248bbd900] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbd540] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbd540] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001c248bbd540] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbca40] Error creating a MFX session: -9.
+[av1_qsv @ 000001c248bbca40] The current mfx implementation is not supported, try next mfx implementation.
+[av1_qsv @ 000001c248bbca40] Error creating a MFX session: -9.
+[av1_amf @ 000001c248bbd900] [Eval @ 000000b3cd9fd8c0] Undefined constant or missing '(' in 'idr'
+[av1_amf @ 000001c248bbd900] Unable to parse "header_insertion_mode" option value "idr"
+[av1_amf @ 000001c248bbd900] Error setting option header_insertion_mode to value idr.
+[AMF @ 000001c2402cfd40] DLL amfrt64.dll failed to open
+[av1_amf @ 000001c2400ae400] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001c2402cfc40] DLL amfrt64.dll failed to open
+[av1_amf @ 000001c2400ae5c0] Failed to create  hardware device context (AMF) : Unknown error occurred
+[av1_amf @ 000001c248bbc2c0] [Eval @ 000000b3cd9fd8c0] Undefined constant or missing '(' in 'idr'
+[av1_amf @ 000001c248bbc2c0] Unable to parse "header_insertion_mode" option value "idr"
+[av1_amf @ 000001c248bbc2c0] Error setting option header_insertion_mode to value idr.
+[AMF @ 000001c2402cff00] DLL amfrt64.dll failed to open
+[av1_amf @ 000001c2400ae400] Failed to create  hardware device context (AMF) : Unknown error occurred
+[AMF @ 000001c2402cfc40] DLL amfrt64.dll failed to open
+[av1_amf @ 000001c2400ae5c0] Failed to create  hardware device context (AMF) : Unknown error occurred

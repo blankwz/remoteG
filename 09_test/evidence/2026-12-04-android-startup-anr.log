@@ -1,0 +1,2 @@
+--------- beginning of events
+12-04 19:33:48.697   698  2129 I am_anr  : [0,963,com.android.systemui,550026765,executing service com.android.systemui/.keyguard.KeyguardService, waited 20175ms]

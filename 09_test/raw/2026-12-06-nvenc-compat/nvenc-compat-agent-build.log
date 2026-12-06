@@ -1,0 +1,292 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Blocking waiting for file lock on build directory
+   Compiling windows-sys v0.61.2
+   Compiling smallvec v1.16.3
+   Compiling serde_core v1.0.229
+   Compiling getrandom v0.2.17
+   Compiling bytes v1.12.1
+   Compiling syn v3.0.9
+   Compiling version_check v0.9.5
+   Compiling zeroize v1.9.1
+   Compiling subtle v2.6.1
+   Compiling parking_lot_core v0.9.12
+   Compiling serde v1.0.229
+   Compiling generic-array v0.14.7
+   Compiling cmake v0.1.58
+   Compiling fs_extra v1.3.0
+   Compiling dunce v1.0.5
+   Compiling tracing v0.1.44
+   Compiling typenum v1.20.1
+   Compiling libc v0.2.190
+   Compiling aws-lc-sys v0.46.0
+   Compiling ring v0.17.14
+   Compiling parking_lot v0.12.5
+   Compiling synstructure v0.14.0
+   Compiling rustls-pki-types v1.15.1
+   Compiling aws-lc-rs v1.18.2
+   Compiling serde_derive v1.0.229
+   Compiling tokio-macros v2.7.2
+   Compiling stable_deref_trait v1.2.1
+   Compiling hashbrown v0.17.1
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling equivalent v1.0.3
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling untrusted v0.9.0
+   Compiling futures-core v0.3.34
+   Compiling either v1.19.0
+   Compiling digest v0.10.7
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling zerofrom v0.1.8
+   Compiling itertools v0.14.0
+   Compiling yoke v0.8.4
+   Compiling tokio v1.53.3
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling rustls v0.23.46
+   Compiling bitflags v2.13.2
+   Compiling rand_core v0.6.4
+   Compiling slab v0.4.12
+   Compiling thiserror v2.0.21
+   Compiling cpufeatures v0.2.17
+   Compiling thiserror v1.0.69
+   Compiling memchr v2.8.3
+   Compiling rustc-hash v2.1.3
+   Compiling thiserror-impl v2.0.21
+   Compiling zerovec v0.11.9
+   Compiling http v1.5.0
+   Compiling thiserror-impl v1.0.69
+   Compiling futures-sink v0.3.34
+   Compiling tinystr v0.8.5
+   Compiling serde_json v1.0.154
+   Compiling prost-derive v0.14.4
+   Compiling litemap v0.8.3
+   Compiling httparse v1.10.1
+   Compiling libm v0.2.16
+   Compiling zerocopy v0.8.63
+   Compiling semver v1.0.28
+   Compiling writeable v0.6.4
+   Compiling rustc_version v0.4.1
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling rand_core v0.10.1
+   Compiling winapi v0.3.9
+   Compiling cfg_aliases v0.2.2
+   Compiling utf8_iter v1.0.4
+   Compiling futures-task v0.3.34
+   Compiling icu_normalizer_data v2.4.0
+   Compiling const-oid v0.9.6
+   Compiling icu_properties_data v2.4.0
+   Compiling futures-util v0.3.34
+   Compiling der v0.7.10
+   Compiling prost v0.14.4
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling curve25519-dalek v4.1.3
+   Compiling indexmap v2.14.2
+   Compiling percent-encoding v2.3.2
+   Compiling getrandom v0.4.3
+   Compiling portable-atomic v1.15.0
+   Compiling simd-adler32 v0.3.10
+   Compiling petgraph v0.8.3
+   Compiling nom v7.1.3
+   Compiling spki v0.7.3
+   Compiling windows v0.62.2
+   Compiling prost-types v0.14.4
+   Compiling ppv-lite86 v0.2.21
+   Compiling sha2 v0.10.9
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling crc32fast v1.5.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling base64 v0.23.1
+   Compiling cpufeatures v0.3.1
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling regex-automata v0.4.18
+   Compiling chacha20 v0.10.2
+   Compiling prost-build v0.14.4
+   Compiling icu_normalizer v2.4.0
+   Compiling rand_chacha v0.3.1
+   Compiling icu_properties v2.4.0
+   Compiling cexpr v0.6.0
+   Compiling pkcs8 v0.10.2
+   Compiling quinn-udp v0.5.16
+   Compiling winapi-util v0.1.11
+   Compiling webpki-roots v1.0.11
+   Compiling bytemuck v1.25.2
+   Compiling signature v2.2.0
+   Compiling foldhash v0.2.0
+   Compiling num-conv v0.2.2
+   Compiling adler2 v2.0.1
+   Compiling siphasher v1.0.4
+   Compiling time-core v0.1.9
+   Compiling powerfmt v0.2.1
+   Compiling deranged v0.5.9
+   Compiling bindgen v0.73.2
+   Compiling fastbloom v0.17.0
+   Compiling ed25519 v2.2.3
+   Compiling idna_adapter v1.2.2
+   Compiling same-file v1.0.6
+   Compiling rand v0.10.3
+   Compiling rd-proto v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-proto)
+   Compiling rand v0.8.8
+   Compiling matchers v0.2.0
+   Compiling time v0.3.55
+   Compiling form_urlencoded v1.2.2
+   Compiling quinn v0.11.12
+   Compiling rand_pcg v0.10.2
+   Compiling http-body v1.1.0
+   Compiling toml_datetime v0.6.3
+   Compiling serde_spanned v0.6.9
+   Compiling nu-ansi-term v0.50.3
+   Compiling ahash v0.7.8
+   Compiling winnow v0.5.40
+   Compiling tinyvec v1.13.3
+   Compiling lru-slab v0.1.3
+   Compiling windows_x86_64_msvc v0.53.1
+   Compiling tracing-subscriber v0.3.23
+   Compiling toml_edit v0.20.2
+   Compiling crossbeam-channel v0.5.17
+   Compiling ffmpeg-sys-next v9.0.1
+   Compiling windows-targets v0.52.6
+   Compiling walkdir v2.5.0
+   Compiling ed25519-dalek v2.2.0
+   Compiling idna v1.1.0
+   Compiling miniz_oxide v0.9.1
+   Compiling sha1 v0.10.7
+   Compiling byteorder v1.5.0
+   Compiling data-encoding v2.11.1
+   Compiling cfg_aliases v0.1.1
+   Compiling tower-service v0.3.3
+   Compiling parking_lot_core v0.8.6
+   Compiling try-lock v0.2.5
+   Compiling utf-8 v0.7.6
+   Compiling want v0.3.2
+   Compiling nix v0.28.0
+   Compiling toml v0.8.2
+   Compiling flate2 v1.1.10
+   Compiling openh264-sys2 v0.9.8
+   Compiling url v2.5.8
+   Compiling windows-sys v0.59.0
+   Compiling yasna v0.6.0
+   Compiling webpki-roots v0.26.11
+   Compiling pem v4.0.0
+   Compiling async-trait v0.1.92
+   Compiling instant v0.1.13
+   Compiling utf8parse v0.2.2
+   Compiling atomic-waker v1.1.2
+   Compiling once_cell_polyfill v1.70.2
+   Compiling winreg v0.10.1
+   Compiling anstyle-wincon v3.0.11
+   Compiling anstyle-parse v1.0.0
+   Compiling hyper v1.12.0
+   Compiling if-addrs v0.13.4
+   Compiling switchboard-core v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-core)
+   Compiling rcgen v0.14.10
+   Compiling hashbrown v0.12.3
+   Compiling windows-targets v0.53.5
+   Compiling rd-relay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-relay)
+   Compiling miniz_oxide v0.8.9
+   Compiling safe_arch v1.2.0
+   Compiling fdeflate v0.3.7
+   Compiling dcv-color-primitives v1.0.0
+   Compiling hmac v0.12.1
+   Compiling anstyle-query v1.1.5
+   Compiling futures-channel v0.3.34
+   Compiling sync_wrapper v1.0.2
+   Compiling colorchoice v1.0.5
+   Compiling pxfm v0.1.30
+   Compiling tower-layer v0.3.3
+   Compiling ipnet v2.12.2
+   Compiling unicode-segmentation v1.13.3
+   Compiling reed-solomon-erasure v6.0.0
+   Compiling fnv v1.0.7
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling http v0.2.12
+   Compiling anstream v1.0.0
+   Compiling keyboard-types v0.7.0
+   Compiling moxcms v0.8.1
+   Compiling hyper-util v0.1.21
+   Compiling tower v0.5.3
+   Compiling hkdf v0.12.4
+   Compiling png v0.18.1
+   Compiling wide v1.7.1
+   Compiling lru v0.7.8
+   Compiling windows-sys v0.60.2
+   Compiling parking_lot v0.11.2
+   Compiling filedescriptor v0.8.3
+   Compiling shared_library v0.1.9
+   Compiling serial2 v0.2.38
+   Compiling option-ext v0.2.0
+   Compiling bitflags v1.3.2
+   Compiling spin v0.9.9
+   Compiling base64 v0.22.1
+   Compiling zip v2.6.1
+   Compiling dpi v0.1.2
+   Compiling wildmatch v1.1.0
+   Compiling xml-rs v0.8.29
+   Compiling downcast-rs v1.2.1
+   Compiling byteorder-lite v0.1.0
+   Compiling ryu v1.0.23
+   Compiling shell-words v1.1.1
+   Compiling strsim v0.11.1
+   Compiling bumpalo v3.20.3
+   Compiling zopfli v0.8.4
+   Compiling clap_builder v4.6.7
+   Compiling xmltree v0.10.3
+   Compiling portable-pty v0.9.0
+   Compiling serde_urlencoded v0.7.1
+   Compiling image v0.25.10
+   Compiling attohttpc v0.16.3
+   Compiling ffmpeg-next v9.0.0
+   Compiling muda v0.17.2
+   Compiling dirs-sys v0.5.0
+   Compiling spake2 v0.4.0
+   Compiling tower-http v0.6.11
+   Compiling http-body-util v0.1.5
+   Compiling qoi v0.4.1
+   Compiling tokio-util v0.7.20
+   Compiling clap_derive v4.6.7
+   Compiling symlink v0.1.0
+   Compiling tracing-appender v0.2.5
+   Compiling directories v6.0.0
+   Compiling switchboard-mod-fec-rs v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-mod-fec-rs)
+   Compiling clap v4.6.7
+   Compiling rd-window-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-window-win)
+   Compiling tray-icon v0.21.3
+   Compiling igd v0.12.1
+   Compiling rd-term v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-term)
+   Compiling rd-update-pack v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-update-pack)
+   Compiling rd-launcher v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-launcher)
+   Compiling rd-input-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-input-win)
+   Compiling rd-capture-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-capture-win)
+   Compiling switchboard-mod-easytier v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-mod-easytier)
+   Compiling rd-vdisplay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-vdisplay)
+   Compiling rd-crash v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-crash)
+   Compiling rustls-webpki v0.103.15
+   Compiling openh264 v0.9.8
+   Compiling rd-encode v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-encode)
+   Compiling rustls-platform-verifier v0.7.1
+   Compiling tokio-rustls v0.26.6
+   Compiling tungstenite v0.24.0
+   Compiling quinn-proto v0.11.19
+   Compiling hyper-rustls v0.27.10
+   Compiling tokio-tungstenite v0.24.0
+   Compiling reqwest v0.12.28
+   Compiling rd-transport v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-transport)
+   Compiling rd-tunnel v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-tunnel)
+   Compiling rd-switch v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-switch)
+   Compiling rd-security v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-security)
+   Compiling rd-agent v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-agent)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6m 06s
+{
+  "package": "agent",
+  "profile": "debug",
+  "avcodecMajor": 62,
+  "target": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\ffmpeg-62-0cee1dee0f18",
+  "output": "G:\\AICODE\\202610_control_new\\REQ-20261013-001\\target\\ffmpeg-62-0cee1dee0f18\\debug"
+}

@@ -1,0 +1,46 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling rd-capture-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-capture-win)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.71s
+     Running unittests src\lib.rs (target\debug\build\rd-capture-win/c2cbd1fbe07025a1\out\rd_capture_win-c2cbd1fbe07025a1.exe)
+
+running 9 tests
+test clock::tests::rejects_wrong_epochs_future_frames_invalid_frequency_and_underflow ... ok
+test wgc::delivery_tests::resize_sets_flag_once_each_direction ... ok
+test clock::tests::handles_non_ten_megahertz_qpc_and_subtraction_without_float_loss ... ok
+test clock::tests::preserves_future_compositor_phase_instead_of_claiming_zero_latency ... ok
+test wgc::delivery_tests::flag_survives_backpressure_drop ... ok
+test wgc::delivery_tests::actual_content_excludes_padding_and_rejects_clipped_resize_surfaces ... ok
+test wgc::delivery_tests::slow_consumer_and_cached_clone_keep_texture_slots_leased ... ok
+test wgc::delivery_tests::monitor_retry_keeps_the_requested_target_on_transient_errors ... ok
+test wgc::delivery_tests::invalid_or_denied_monitor_never_changes_capture_scope ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests\crop.rs (target\debug\build\rd-capture-win/8b9d5e6eb52c49f3\out\crop-8b9d5e6eb52c49f3.exe)
+
+running 7 tests
+test client_overhang_clamped_to_frame ... ok
+test minimized_empty_client_returns_none ... ok
+test client_outside_frame_returns_none ... ok
+test borderless_window_no_offset ... ok
+test secondary_monitor_negative_origin ... ok
+test dpi_100_titled_window ... ok
+test dpi_150_titled_window ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\resize_signal.rs (target\debug\build\rd-capture-win/bd73e88228ef736b\out\resize_signal-bd73e88228ef736b.exe)
+
+running 1 test
+test resize_signal_fires_on_window_resize ... ignored, 需要 GUI 与 clarity-bench 可执行文件（先 cargo build -p clarity-bench）
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rd_capture_win
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

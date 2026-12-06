@@ -1,0 +1,69 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling rd-vdisplay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-vdisplay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.48s
+     Running unittests src\lib.rs (target\debug\build\rd-vdisplay/ebbb970d8c826dca\out\rd_vdisplay-ebbb970d8c826dca.exe)
+
+running 45 tests
+test fit::tests::fit_raises_width_when_window_too_wide ... ok
+test fit::tests::ratio_is_clamped_to_range ... ok
+test fit::tests::fit_keeps_current_when_window_fits ... ok
+test fit::tests::fit_caps_at_max_width ... ok
+test fit::tests::fit_does_not_over_round_on_float_noise ... ok
+test fit::tests::fit_raises_width_when_window_too_tall ... ok
+test fit::tests::invalid_phone_falls_back_to_standard ... ok
+test fit::tests::degenerate_area_returns_current ... ok
+test fit::tests::ratio_uses_points_when_known_and_assumed_when_not ... ok
+test fit::tests::scale_and_home_bar_follow_width ... ok
+test fit::tests::squat_ratio_raises_base_width_to_reach_min_height ... ok
+test fit::tests::standard_phone_is_540x950_base ... ok
+test fit::tests::width_for_windows_caps_at_max_and_scales_with_height ... ok
+test fit::tests::width_for_windows_empty_returns_base ... ok
+test fit::tests::width_for_windows_picks_narrowest_fitting_tier ... ok
+test fit::tests::width_for_windows_tolerates_fitted_frame_overshoot ... ok
+test protocol::tests::remove_and_remove_all_wire_format ... ok
+test protocol::tests::splitter_ignores_empty_frame ... ok
+test protocol::tests::parse_state_and_changed ... ok
+test protocol::tests::notify_wire_format_matches_upstream ... ok
+test protocol::tests::splitter_handles_partial_and_batched_frames ... ok
+test protocol::tests::state_request_is_bare_string ... ok
+test protocol::tests::unknown_and_garbage_frames_are_ignored ... ok
+test tests::adapter_detection_does_not_claim_other_remote_display_drivers ... ok
+test tests::close_removes_registration_and_waits_for_gone ... ok
+test tests::drop_removes_registration ... ok
+test tests::failed_close_remains_retryable ... ok
+test tests::invalid_profile_is_rejected_before_any_driver_mutation ... ok
+test tests::desktop_profile_and_explicit_low_refresh_are_verified ... ok
+test tests::lost_ownership_cannot_change_or_remove_the_foreign_registration ... ok
+test tests::open_cleans_stale_registration_left_by_crash ... ok
+test tests::open_creates_display_at_base_tier ... ok
+test tests::open_fails_when_all_ids_taken ... ok
+test tests::open_picks_lowest_free_id ... ok
+test tests::open_registers_every_tier_once ... ok
+test tests::partially_applied_notify_is_rolled_back ... ok
+test tests::set_fit_replaces_tiers_and_returns_to_new_base ... ok
+test tests::set_width_after_close_is_detached ... ok
+test tests::set_width_fails_when_system_does_not_apply ... ok
+test tests::set_width_rejects_unregistered_tier ... ok
+test tests::set_width_switches_mode_without_recreate ... ok
+test tests::unique_owner_does_not_reclaim_an_existing_rd_registration ... ok
+test tests::appearance_failure_removes_only_its_new_registration ... ok
+test tests::open_times_out_when_display_never_appears ... ok
+test tests::unknown_or_wrong_actual_rate_fails_and_rolls_back ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+     Running tests\real_driver.rs (target\debug\build\rd-vdisplay/3f034f0162bb9b19\out\real_driver-3f034f0162bb9b19.exe)
+
+running 1 test
+test real_driver_roundtrip ... ignored, 需要本机已装 virtual-display-rs master 驱动
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rd_vdisplay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

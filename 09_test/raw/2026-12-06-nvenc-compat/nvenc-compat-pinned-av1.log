@@ -1,0 +1,27 @@
+[av1_nvenc @ 000001a6e9e6ee00] Codec not supported
+[av1_nvenc @ 000001a6e9e6ee00] Provided device doesn't support required NVENC features
+[av1_nvenc @ 000001a6e9e9d4c0] Codec not supported
+[av1_nvenc @ 000001a6e9e9d4c0] Provided device doesn't support required NVENC features
+[av1_nvenc @ 000001a6e9eab740] Codec not supported
+[av1_nvenc @ 000001a6e9eab740] Provided device doesn't support required NVENC features
+[av1_nvenc @ 000001a6e9e94980] Codec not supported
+[av1_nvenc @ 000001a6e9e94980] Provided device doesn't support required NVENC features
+[av1_nvenc @ 000001a6e9e94980] Codec not supported
+[av1_nvenc @ 000001a6e9e94980] Provided device doesn't support required NVENC features
+[av1_nvenc @ 000001a6e9e94980] Codec not supported
+[av1_nvenc @ 000001a6e9e94980] Provided device doesn't support required NVENC features
+[av1_amf @ 000001a6e9e94980] [Eval @ 000000151dffdb90] Undefined constant or missing '(' in 'idr'
+[av1_amf @ 000001a6e9e94980] Unable to parse "header_insertion_mode" option value "idr"
+[av1_amf @ 000001a6e9e94980] Error setting option header_insertion_mode to value idr.
+[AMF @ 000001a6e9e97240] DLL amfrt64.dll failed to open
+[av1_amf @ 000001a6e9e94d40] Failed to create derived AMF device context: Unknown error occurred
+[AMF @ 000001a6e9e8e880] DLL amfrt64.dll failed to open
+[av1_amf @ 000001a6e9e94d40] Failed to create derived AMF device context: Unknown error occurred
+[av1_amf @ 000001a6e9e94980] [Eval @ 000000151dffdb90] Undefined constant or missing '(' in 'idr'
+[av1_amf @ 000001a6e9e94980] Unable to parse "header_insertion_mode" option value "idr"
+[av1_amf @ 000001a6e9e94980] Error setting option header_insertion_mode to value idr.
+[AMF @ 000001a6e9e8d3c0] DLL amfrt64.dll failed to open
+[av1_amf @ 000001a6e9e94d40] Failed to create derived AMF device context: Unknown error occurred
+[AMF @ 000001a6e9e8db80] DLL amfrt64.dll failed to open
+[av1_amf @ 000001a6e9e94d40] Failed to create derived AMF device context: Unknown error occurred
+Error: av1_nvenc: av1_nvenc D3D11 avcodec_open2 失败 (ret=-40) | av1_amf: av1_amf D3D11 avcodec_open2 失败 (ret=-1313558101)

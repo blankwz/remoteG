@@ -1,0 +1,14 @@
+{
+  "captureMode": "monitor",
+  "closeError": null,
+  "driverStateRestored": true,
+  "integrityPassed": false,
+  "measurement": null,
+  "observedModeHz": 144,
+  "operationError": "实际捕获尺寸错误",
+  "ratePassed": false,
+  "rateThresholdFraction": 0.95,
+  "requestedModeHz": 144,
+  "scope": "GPU source and WGC CRC only; no encode/network/controller/physical scan-out",
+  "topologyRestored": true
+}

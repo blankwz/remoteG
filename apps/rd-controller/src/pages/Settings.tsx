@@ -33,7 +33,8 @@ import {
   type UiScale,
 } from "../ui/uiScale";
 import { Switch } from "../ui/Switch";
-import { loadAdvancedMode, saveAdvancedMode } from "../ui/advancedMode";
+import { SshCredentials, useSshIdentity } from "../ui/SshCredentials";
+import { loadAdvancedMode, saveAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
 import {
   loadDefaultFullDesktop,
   loadMainCloseAction,
@@ -384,6 +385,9 @@ export function Settings() {
 
   /** 交互模式（宪法 #2）：false=简洁模式（小白默认）；true=高级模式（极客调优）。 */
   const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
+  const [modeSaving, setModeSaving] = useState(false);
+  const [modeError, setModeError] = useState<string | null>(null);
+  useEffect(() => subscribeAdvancedMode(value => { setAdvancedMode(value); setModeError(null); }), []);
   /** 《空间站》总开关：关闭后隐藏顶栏入口并停止后台心跳，可随时在此重新开启。 */
   const [waystationEnabled, setWaystationEnabled] = useState<boolean>(
     loadWaystationEnabled,
@@ -396,15 +400,20 @@ export function Settings() {
   const [sshPort, setSshPort] = useState("22");
   const [sshUser, setSshUser] = useState("root");
   const [sshKeyPath, setSshKeyPath] = useState("");
+  const [sshAuthMode, setSshAuthMode] = useState<"key" | "password">("key");
+  const [sshPassword, setSshPassword] = useState("");
+  const sshIdentity = useSshIdentity(sshHost, sshPort);
   const [sshMode, setSshMode] = useState<"udp" | "docker">("udp");
   const [sshDomain, setSshDomain] = useState("");
   const [sshBusy, setSshBusy] = useState(false);
   const [sshResult, setSshResult] = useState<SshDeployResult | null>(null);
   const [sshError, setSshError] = useState<string | null>(null);
 
-  const onToggleAdvancedMode = useCallback((v: boolean) => {
-    setAdvancedMode(v);
-    saveAdvancedMode(v);
+  const onToggleAdvancedMode = useCallback(async (v: boolean) => {
+    setModeSaving(true);
+    try { await saveAdvancedMode(v); setModeError(null); }
+    catch { setModeError("界面模式未保存，请重试。当前模式保持不变。"); }
+    finally { setModeSaving(false); }
   }, []);
 
   const onDeployRelaySsh = useCallback(async () => {
@@ -418,6 +427,7 @@ export function Settings() {
       setSshError("Docker HTTPS 模式需要填写解析到该服务器的域名");
       return;
     }
+    if (sshAuthMode === "password" && !sshPassword) { setSshError("请填写SSH密码"); return; }
     setSshBusy(true);
     try {
       const normalized = normalizeSshInput({
@@ -426,11 +436,17 @@ export function Settings() {
         user: sshUser,
         keyPath: sshKeyPath,
       });
+      const hostKey = await sshIdentity.authorize(normalized.host, normalized.port);
+      if (!hostKey) return;
+      const password = sshPassword; setSshPassword("");
       const res = await deployRelaySsh({
         host: normalized.host,
         port: normalized.port,
         user: normalized.user,
         keyPath: normalized.keyPath,
+        authMode: sshAuthMode,
+        password: sshAuthMode === "password" ? password : "",
+        hostKey,
         relayPort: 21118,
         mode: sshMode,
         domain: sshDomain.trim(),
@@ -441,7 +457,7 @@ export function Settings() {
         setRelayDirty(false);
         setRelayError(null);
         try {
-          await setRelayAddr(res.relayAddr);
+          await setRelayAddr(res.relayAddr, res.relaySecret);
           setRelayMsg("已自动回填并保存（重启 rd-controller 后生效）");
         } catch (e) {
           setRelayDirty(true);
@@ -453,7 +469,7 @@ export function Settings() {
     } finally {
       setSshBusy(false);
     }
-  }, [sshDomain, sshHost, sshKeyPath, sshMode, sshPort, sshUser]);
+  }, [sshDomain, sshHost, sshKeyPath, sshMode, sshPort, sshUser, sshAuthMode, sshPassword, sshIdentity]);
 
   /** 全局 UI 缩放（P1-4）：改档即时生效 + 持久化。 */
   const onUiScale = useCallback((s: UiScale) => {
@@ -532,9 +548,9 @@ export function Settings() {
             <h1 className={styles.title}>设置</h1>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "var(--rd-text-dim)" }}>
               <span style={{ padding: "3px 8px", borderRadius: "999px", background: "rgba(70, 209, 126, 0.12)", color: "var(--rd-ok)", border: "1px solid rgba(70, 209, 126, 0.3)" }}>
-                ● 自动引擎已开启（LAN 自动发现 · 多路竞速 · 自适应 4K@144Hz）
+                连接与画质自动适配
               </span>
-              <button
+              {advancedMode && <button
                 type="button"
                 className={styles.stepBtn}
                 onClick={() => {
@@ -545,7 +561,7 @@ export function Settings() {
                 }}
               >
                 打开方案实验室 →
-              </button>
+              </button>}
             </div>
           </div>
           <ul className={styles.list}>
@@ -556,15 +572,17 @@ export function Settings() {
                 <span className={styles.hint}>
                   {advancedMode
                     ? "当前为高级模式：已解锁 EasyTier 虚拟局域网、FEC 底层调优与方案实验室（144Hz/200Mbps 压测）。"
-                    : "当前为简洁模式（默认）：保留高频设置与自建中转；开启高级模式可解锁 EasyTier 与方案实验室。"}
+                    : "当前为简洁模式（默认）：保留常用设置；开启高级模式可调整连接与画质参数。"}
                 </span>
               </span>
               <Switch
                 checked={advancedMode}
+                disabled={modeSaving}
                 onChange={onToggleAdvancedMode}
                 label="高级模式（极客调优）"
               />
             </li>
+            {modeError && <li role="alert" className={styles.error}>{modeError}</li>}
             <li className={styles.row}>
               <span className={styles.label}>
                 <b>空间站（专属房间与 9 位短码）</b>
@@ -958,14 +976,16 @@ export function Settings() {
               aria-label="SSH 用户名"
               onChange={(e) => setSshUser(e.currentTarget.value)}
             />
-            <input
+            {sshAuthMode === "key" && <input
               className={styles.relayInput}
               value={sshKeyPath}
               placeholder="私钥路径（可选，留空用默认 ~/.ssh）"
               spellCheck={false}
               aria-label="SSH 私钥路径"
               onChange={(e) => setSshKeyPath(e.currentTarget.value)}
-            />
+            />}
+            <SshCredentials mode={sshAuthMode} onMode={setSshAuthMode} password={sshPassword} onPassword={setSshPassword} busy={sshBusy} />
+            {sshIdentity.view}
             <select
               className={styles.select}
               value={sshMode}

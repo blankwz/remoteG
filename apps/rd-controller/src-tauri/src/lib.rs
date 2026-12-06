@@ -5,6 +5,7 @@
 
 mod commands;
 mod conn;
+mod frame_ipc;
 mod platform;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray_fusion;
@@ -39,87 +40,102 @@ fn quit_app(app: tauri::AppHandle) {
     }
 }
 
+fn initialize_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
+    // 日志：stdout + 按天滚动文件双写（保留 7 天）。RUST_LOG=debug 可看更多细节。
+    // Desktop retains the guard in run(); mobile manages it after sandbox setup.
+    let log_dir = platform::app_log_dir();
+    // 崩溃上报（T-040）：panic hook → logs/crash/*.json（元数据，无内存转储）
+    rd_crash::install_panic_hook(
+        "rd-controller",
+        env!("CARGO_PKG_VERSION"),
+        rd_crash::crash_dir(&log_dir),
+    );
+    // 人为崩溃测试开关（T-040 验收）：RD_TEST_CRASH=1 验证 dump 落盘。
+    // 仅 debug 构建可达（code-review LOW：release 收紧）
+    #[cfg(debug_assertions)]
+    if std::env::var("RD_TEST_CRASH").as_deref() == Ok("1") {
+        panic!("RD_TEST_CRASH 触发的测试崩溃（验证 dump 落盘）");
+    }
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    match std::fs::create_dir_all(&log_dir).ok().and_then(|()| {
+        tracing_appender::rolling::RollingFileAppender::builder()
+            .rotation(tracing_appender::rolling::Rotation::DAILY)
+            .filename_prefix("rd-app")
+            .filename_suffix("log")
+            .max_log_files(7)
+            .build(&log_dir)
+            .ok()
+    }) {
+        Some(appender) => {
+            let (writer, guard) = tracing_appender::non_blocking(appender);
+            tracing_subscriber::registry()
+                .with(filter)
+                .with(
+                    tracing_subscriber::fmt::layer()
+                        .with_ansi(false)
+                        .with_writer(writer),
+                )
+                .with(tracing_subscriber::fmt::layer().with_writer(std::io::stdout))
+                .init();
+            Some(guard)
+        }
+        None => {
+            tracing_subscriber::fmt().with_env_filter(filter).init();
+            None
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // 日志：stdout + 按天滚动文件双写（保留 7 天）。RUST_LOG=debug 可看更多细节。
-    // guard 必须存活至进程结束（run 的 event loop 不返回，局部绑定即可）。
-    let _log_guard: Option<tracing_appender::non_blocking::WorkerGuard> = {
-        let log_dir = platform::app_log_dir();
-        // 崩溃上报（T-040）：panic hook → logs/crash/*.json（元数据，无内存转储）
-        rd_crash::install_panic_hook(
-            "rd-controller",
-            env!("CARGO_PKG_VERSION"),
-            rd_crash::crash_dir(&log_dir),
-        );
-        // 人为崩溃测试开关（T-040 验收）：RD_TEST_CRASH=1 验证 dump 落盘。
-        // 仅 debug 构建可达（code-review LOW：release 收紧）
-        #[cfg(debug_assertions)]
-        if std::env::var("RD_TEST_CRASH").as_deref() == Ok("1") {
-            panic!("RD_TEST_CRASH 触发的测试崩溃（验证 dump 落盘）");
-        }
-        let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-        match std::fs::create_dir_all(&log_dir).ok().and_then(|()| {
-            tracing_appender::rolling::RollingFileAppender::builder()
-                .rotation(tracing_appender::rolling::Rotation::DAILY)
-                .filename_prefix("rd-app")
-                .filename_suffix("log")
-                .max_log_files(7)
-                .build(&log_dir)
-                .ok()
-        }) {
-            Some(appender) => {
-                let (writer, guard) = tracing_appender::non_blocking(appender);
-                tracing_subscriber::registry()
-                    .with(filter)
-                    .with(
-                        tracing_subscriber::fmt::layer()
-                            .with_ansi(false)
-                            .with_writer(writer),
-                    )
-                    .with(tracing_subscriber::fmt::layer().with_writer(std::io::stdout))
-                    .init();
-                Some(guard)
-            }
-            None => {
-                tracing_subscriber::fmt().with_env_filter(filter).init();
-                None
-            }
-        }
-    };
+    // Mobile paths are only available in setup; do not write files before then.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let _log_guard = initialize_logging();
 
-    let state = conn::ConnManager::new().expect("generate ephemeral controller identity");
-    tracing::info!(
-        fingerprint = %state.identity().fingerprint().short_hex(),
-        "controller identity ready (ephemeral, persisted in T-013)"
-    );
-
-    let builder = tauri::Builder::default()
+    let builder = frame_ipc::configure(tauri::Builder::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(commands::network::init());
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
-        }))
-        .plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = {
+        let builder = if platform::test_config_root().is_some() {
+            builder
+        } else {
+            builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.unminimize();
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }))
+        };
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    };
 
     builder
-        .manage(state)
         .manage(commands::apple_screen::AppleScreenManager::default())
+        .manage(commands::tunnels::TunnelManager::default())
+        .manage(commands::launcher::LauncherManager::default())
         .setup(|_app| {
             #[cfg(any(target_os = "android", target_os = "ios"))]
             {
-                if let Ok(dir) = _app.path().app_config_dir() {
-                    let _ = std::fs::create_dir_all(&dir);
-                    platform::init_config_dir(dir);
-                }
+                let dir = _app.path().app_config_dir()?;
+                std::fs::create_dir_all(&dir)?;
+                platform::init_config_dir(dir)?;
+                _app.manage(std::sync::Mutex::new(initialize_logging()));
+            }
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let state = conn::ConnManager::new_at(_app.path().app_data_dir()?)?;
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let state = conn::ConnManager::new()?;
+            tracing::info!(fingerprint = %state.identity().fingerprint().short_hex(), "controller identity ready (persisted)");
+            _app.manage(state);
+            if let Err(error) = commands::devices::restore_relay_credential() {
+                tracing::warn!("恢复中继凭据失败：{error}");
             }
             // 被控核心启动（Windows 与 macOS 融合版均内嵌 rd-agent；iOS / Android 作为纯控制端运行）
             #[cfg(any(windows, target_os = "macos"))]
@@ -172,6 +188,9 @@ pub fn run() {
             // T-019：设备
             commands::devices::list_devices,
             commands::devices::discover_devices,
+            commands::network::network_access,
+            commands::preferences::get_advanced_mode,
+            commands::preferences::set_advanced_mode,
             commands::devices::pair_device,
             commands::devices::remove_device,
             commands::devices::connect_device,
@@ -203,6 +222,8 @@ pub fn run() {
             commands::devices::wake_device,
             // T-031：文件传输
             commands::files::file_list,
+            commands::files::file_local_list,
+            commands::files::file_local_mkdir,
             commands::files::file_send,
             commands::files::file_pull,
             commands::files::file_cancel,
@@ -249,8 +270,16 @@ pub fn run() {
             commands::apple_screen::apple_screen_disconnect,
             // 宪法 #3：SSH 一键部署自建中转服务器
             commands::relay_deploy::deploy_relay_ssh,
+            commands::relay_deploy::inspect_ssh_host,
             // 后台隔离沙箱：独立会话 / 轻量级 VM（Docker / Win 多会话 / Parallels / UTM）
             commands::sandbox::sandbox_probe,
+            commands::tunnels::tunnel_list,
+            commands::launcher::launcher_action,
+            commands::frame_trace::frame_trace,
+            commands::tunnels::tunnel_save,
+            commands::tunnels::tunnel_start,
+            commands::tunnels::tunnel_stop,
+            commands::tunnels::tunnel_delete,
             commands::sandbox::sandbox_list,
             commands::sandbox::sandbox_presets,
             commands::sandbox::sandbox_create,

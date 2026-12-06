@@ -1,0 +1,26 @@
+{
+  "noticeReference": "driver/vdisplay/NOTICE.md",
+  "upstreamRepo": "https://github.com/MolotovCherry/virtual-display-rs",
+  "upstreamCommit": "22fcd2e065aac13745cb27dc869848091b9e3a23",
+  "sourceFiles": [
+    {
+      "upstreamPath": "rust/virtual-display-driver/src/swap_chain_processor.rs",
+      "commit": "22fcd2e065aac13745cb27dc869848091b9e3a23",
+      "sha256": "9f66d94a35356626414ad445d5e97eb89376ee595e1e2fcafb0a3a5baa465af3"
+    },
+    {
+      "upstreamPath": "rust/virtual-display-driver/src/callbacks.rs",
+      "commit": "22fcd2e065aac13745cb27dc869848091b9e3a23",
+      "sha256": "0306918179cc74e69e2ff2b311bd5ed8b3d60032a56e5f6edec5e86acb5e9f32"
+    }
+  ],
+  "packagedDllSha256": "19686f7d114399f05c263c9e94ff0ea6667de68a699efcf769c1f943ff61de87",
+  "driverStoreCopies": [
+    {
+      "driverStoreFolder": "virtualdisplaydriver.inf_amd64_9805acf66a94ed92",
+      "sha256": "19686f7d114399f05c263c9e94ff0ea6667de68a699efcf769c1f943ff61de87",
+      "matchesPackaged": true
+    }
+  ],
+  "scope": "Read-only source audit and DriverStore hash comparison; does not prove the loaded module or single cause of 60fps"
+}

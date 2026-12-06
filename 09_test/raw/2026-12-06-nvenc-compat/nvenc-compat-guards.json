@@ -1,0 +1,18 @@
+[
+  {
+    "passed": true,
+    "check": "outside target rejected"
+  },
+  {
+    "passed": true,
+    "check": "ABI63 SDK cannot reuse ABI62 target"
+  },
+  {
+    "passed": true,
+    "check": "rejected build preserved SDK marker"
+  },
+  {
+    "passed": true,
+    "check": "corrupt archive rejected before extraction"
+  }
+]

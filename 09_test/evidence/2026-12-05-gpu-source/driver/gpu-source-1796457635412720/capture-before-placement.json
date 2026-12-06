@@ -1,0 +1,11 @@
+{
+  "error": "CreateForWindow 失败: 参数错误。 (0x80070057)",
+  "sourceHwnd": 14748680,
+  "sourcePid": 3132,
+  "sourceRect": [
+    0,
+    0,
+    3840,
+    2160
+  ]
+}

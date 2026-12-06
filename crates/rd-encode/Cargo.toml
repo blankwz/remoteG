@@ -32,6 +32,7 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 criterion = "0.8"
 

@@ -12,6 +12,29 @@ use rd_vdisplay::FakeBackend;
 
 use super::orch::{Action, DisplayFactory, Orchestrator};
 
+#[test]
+fn configured_desktop_rate_reaches_the_actual_mode_plan() {
+    let cfg = crate::config::VirtualDisplayConfig {
+        profile: crate::config::VirtualDisplayProfile::Desktop,
+        refresh_rate_hz: 144,
+        ..Default::default()
+    };
+    let fit = super::fit_of(&cfg).unwrap();
+    let display = rd_vdisplay::VDisplay::with_backend(FakeBackend::new(), fit).unwrap();
+    assert_eq!(display.size(), (3840, 2160));
+    assert_eq!(display.info().refresh_rate_hz, Some(144));
+    let cfg = crate::config::VirtualDisplayConfig {
+        refresh_rate_hz: 60,
+        ..Default::default()
+    };
+    assert_eq!(super::fit_of(&cfg).unwrap().refresh_rate_hz, 60);
+    let cfg = crate::config::VirtualDisplayConfig {
+        refresh_rate_hz: 1,
+        ..Default::default()
+    };
+    assert!(super::fit_of(&cfg).is_err());
+}
+
 /// 假工厂：每次建屏用全新 FakeBackend，记录调用次数。
 fn fake_factory(calls: &Arc<AtomicUsize>) -> DisplayFactory {
     let calls = Arc::clone(calls);

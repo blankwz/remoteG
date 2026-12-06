@@ -7,6 +7,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Settings, relayAddrError } from "./Settings";
+import { Nav } from "../App";
 
 const { callMock } = vi.hoisted(() => ({ callMock: vi.fn() }));
 
@@ -18,6 +19,7 @@ vi.mock("../api/bridge", () => ({
 
 function mockReply(cmd: string): unknown {
   switch (cmd) {
+    case "inspect_ssh_host": return { host: "1.2.3.4", port: 22, status: "known", selected: { algorithm: "ssh-ed25519", publicKey: "fixture", fingerprint: "SHA256:fixture" }, previousFingerprints: [] };
     case "get_media_fec":
       return false;
     case "get_relay_addr":
@@ -273,6 +275,73 @@ describe("EasyTier 组网设置（T-043）", () => {
 });
 
 describe("简洁模式与高级模式 + SSH 一键部署中继（宪法 #2/#3）", () => {
+  it("移动导航一键切换模式，即时同步已经打开的设置与高级入口", async () => {
+    render(<><Nav active="settings" isMobile /><Settings /></>);
+    expect(screen.queryByLabelText("SSH 服务器地址")).toBeNull();
+    expect(screen.queryByRole("link", { name: "实验室" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "打开方案实验室 →" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "切换到高级模式" }));
+    expect(await screen.findByLabelText("SSH 服务器地址")).toBeTruthy();
+    expect((screen.getByRole("switch", { name: "高级模式（极客调优）" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("link", { name: "实验室" })).toBeTruthy();
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "切换到简洁模式" }).getAttribute("aria-busy")).toBe("false"));
+    fireEvent.click(screen.getByRole("button", { name: "切换到简洁模式" }));
+    await vi.waitFor(() => expect(screen.queryByLabelText("SSH 服务器地址")).toBeNull());
+    expect(screen.queryByRole("link", { name: "实验室" })).toBeNull();
+    expect(window.localStorage.getItem("rd.advancedMode")).toBe("0");
+  });
+
+  it("原生保存失败时不解锁高级入口，显示错误后可重试", async () => {
+    callMock.mockImplementation((cmd: string) => cmd === "set_advanced_mode" ? Promise.reject(new Error("disk fixture")) : Promise.resolve(mockReply(cmd)));
+    render(<Nav active="devices" isMobile />);
+    fireEvent.click(screen.getByRole("button", { name: "切换到高级模式" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("未保存");
+    expect(screen.queryByRole("link", { name: "实验室" })).toBeNull();
+    expect(window.localStorage.getItem("rd.advancedMode")).toBeNull();
+    callMock.mockImplementation((cmd: string) => Promise.resolve(mockReply(cmd)));
+    fireEvent.click(screen.getByRole("button", { name: "切换到高级模式" }));
+    expect(await screen.findByRole("link", { name: "实验室" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("首次主机必须核对指纹再发送密码，部署结束不保留密码", async () => {
+    window.localStorage.setItem("rd.advancedMode", "1");
+    const password = "ui-test-only-secret";
+    callMock.mockImplementation((cmd: string) => {
+      if (cmd === "inspect_ssh_host") return Promise.resolve({ host: "1.2.3.4", port: 22, status: "new", selected: { algorithm: "ssh-ed25519", publicKey: "fixture", fingerprint: "SHA256:verify-with-console" }, previousFingerprints: [] });
+      if (cmd === "deploy_relay_ssh") return Promise.resolve({ ok: false, relayAddr: "", summary: "密码错误", log: "Permission denied" });
+      return Promise.resolve(mockReply(cmd));
+    });
+    render(<Settings />);
+    fireEvent.change(await screen.findByLabelText("SSH 服务器地址"), { target: { value: "1.2.3.4" } });
+    fireEvent.change(screen.getByLabelText("SSH 登录方式"), { target: { value: "password" } });
+    fireEvent.change(screen.getByLabelText("SSH 密码"), { target: { value: password } });
+    fireEvent.click(screen.getByRole("button", { name: "一键上传并部署" }));
+    expect(await screen.findByText("SHA256:verify-with-console")).toBeTruthy();
+    expect(callMock.mock.calls.some(([cmd]) => cmd === "deploy_relay_ssh")).toBe(false);
+    fireEvent.click(screen.getByLabelText("已通过服务器控制台或管理员核对上述指纹，继续部署"));
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "一键上传并部署" }).hasAttribute("disabled")).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "一键上传并部署" }));
+    await vi.waitFor(() => expect(callMock.mock.calls.some(([cmd, args]) => cmd === "deploy_relay_ssh" && args?.req?.authMode === "password" && args.req.password === password && args.req.hostKey.fingerprint === "SHA256:verify-with-console")).toBe(true));
+    expect((screen.getByLabelText("SSH 密码") as HTMLInputElement).value).toBe("");
+    expect(JSON.stringify(window.localStorage)).not.toContain(password);
+  });
+  it("主机地址变化后重新核对身份，切换登录方式清空密码", async () => {
+    window.localStorage.setItem("rd.advancedMode", "1");
+    callMock.mockImplementation((cmd: string) => cmd === "inspect_ssh_host" ? Promise.resolve({ host: "1.2.3.4", port: 22, status: "changed", selected: { algorithm: "ssh-ed25519", publicKey: "fixture", fingerprint: "SHA256:new-key" }, previousFingerprints: ["SHA256:old-key"] }) : Promise.resolve(mockReply(cmd)));
+    render(<Settings />);
+    fireEvent.change(await screen.findByLabelText("SSH 服务器地址"), { target: { value: "1.2.3.4" } });
+    fireEvent.click(screen.getByRole("button", { name: "一键上传并部署" }));
+    expect(await screen.findByText("服务器身份已变化")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("已通过服务器控制台或管理员核对上述指纹，继续部署"));
+    fireEvent.change(screen.getByLabelText("SSH 服务器地址"), { target: { value: "1.2.3.5" } });
+    expect(screen.queryByLabelText("SSH 主机身份")).toBeNull();
+    fireEvent.change(screen.getByLabelText("SSH 登录方式"), { target: { value: "password" } });
+    fireEvent.change(screen.getByLabelText("SSH 密码"), { target: { value: "do-not-retain" } });
+    fireEvent.change(screen.getByLabelText("SSH 登录方式"), { target: { value: "key" } });
+    fireEvent.change(screen.getByLabelText("SSH 登录方式"), { target: { value: "password" } });
+    expect((screen.getByLabelText("SSH 密码") as HTMLInputElement).value).toBe("");
+  });
   it("默认简洁模式隐藏底层网络与实验室；切换高级模式后立即展开并持久化", async () => {
     render(<Settings />);
     // 自建中继地址在网络分类中常驻可配；底层 SSH 一键部署与 EasyTier 仅高级模式展开
@@ -282,8 +351,8 @@ describe("简洁模式与高级模式 + SSH 一键部署中继（宪法 #2/#3）
     const modeSwitch = screen.getByRole("switch", { name: "高级模式（极客调优）" });
     fireEvent.click(modeSwitch);
 
-    expect(window.localStorage.getItem("rd.advancedMode")).toBe("1");
     expect(await screen.findByLabelText("SSH 服务器地址")).toBeTruthy();
+    expect(window.localStorage.getItem("rd.advancedMode")).toBe("1");
   });
 
   it("高级模式下填写 SSH 信息并点击一键上传并部署：调用 deploy_relay_ssh 并自动回填保存", async () => {
@@ -293,6 +362,7 @@ describe("简洁模式与高级模式 + SSH 一键部署中继（宪法 #2/#3）
         return Promise.resolve({
           ok: true,
           relayAddr: "1.2.3.4:21118",
+          relaySecret: "generated-relay-token",
           summary: "部署成功！中继地址：1.2.3.4:21118",
           log: "[✓] SSH 连接 root@1.2.3.4:22 成功\nRD_RELAY_DEPLOY_OK",
         });
@@ -314,7 +384,7 @@ describe("简洁模式与高级模式 + SSH 一键部署中继（宪法 #2/#3）
       ).toBe(true);
       expect(
         callMock.mock.calls.some(
-          ([cmd, args]) => cmd === "set_relay_addr" && args?.relay === "1.2.3.4:21118",
+          ([cmd, args]) => cmd === "set_relay_addr" && args?.relay === "1.2.3.4:21118" && args?.relaySecret === "generated-relay-token",
         ),
       ).toBe(true);
     });

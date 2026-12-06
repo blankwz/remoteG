@@ -12,6 +12,7 @@ export interface FileEntryDto {
   name: string;
   dir: boolean;
   size: number;
+  modifiedAt?: number | null;
 }
 
 /** 列目录结果：path 为被控端规范化后的绝对路径（空请求 = 主目录展开），
@@ -34,6 +35,19 @@ export interface XferProgress {
 /** 列被控端目录：path 为绝对路径，空串 = 被控端主目录。 */
 export function fileList(deviceId: string, path: string): Promise<FileListResult> {
   return call<FileListResult>("file_list", { deviceId, path });
+}
+
+export function localFileList(path: string): Promise<FileListResult> {
+  return call("file_local_list", { path });
+}
+
+export async function makeDirectory(side: "local" | "remote", deviceId: string, path: string): Promise<void> {
+  if (side === "local") await call("file_local_mkdir", { path });
+  else {
+    const info = await fileList(deviceId, "__FILE_TRANSFER_INFO__");
+    if (!info.entries.some(e => e.name === "destination_dir_v1")) throw new Error("被控端需升级后才能在指定位置新建文件夹");
+    await fileList(deviceId, `__MKDIR__:${path}`);
+  }
 }
 
 /** 枚举被控端可用盘符（Windows: C:\, D:\…；Unix: /）。 */
@@ -61,6 +75,7 @@ export function fileSend(
   deviceId: string,
   paths: string[],
   onProgress: (p: XferProgress) => void,
+  destDir?: string,
 ): Promise<void> {
   if (!isTauriRuntime()) {
     return mockXfer(paths.map((p) => p.replace(/.*[\\/]/, "")), "sending", onProgress).then(
@@ -69,7 +84,7 @@ export function fileSend(
   }
   const ch = new Channel<XferProgress>();
   ch.onmessage = onProgress;
-  return invoke("file_send", { deviceId, paths, onProgress: ch });
+  return invoke("file_send", { deviceId, paths, destDir: destDir || null, onProgress: ch });
 }
 
 /** 拉取被控端文件到本机目录（destDir 绝对路径），返回保存的完整路径。 */
@@ -82,7 +97,7 @@ export function filePull(
   if (!isTauriRuntime()) {
     const name = remotePath.replace(/.*[\\/]/, "");
     return mockXfer([name], "receiving", onProgress).then(
-      () => `${destDir}/${name}`,
+      () => `${destDir.replace(/[\\/]$/, "")}${destDir.includes("\\") ? "\\" : "/"}${name}`,
     );
   }
   const ch = new Channel<XferProgress>();
@@ -97,12 +112,14 @@ async function mockXfer(
   onProgress: (p: XferProgress) => void,
 ): Promise<void> {
   names.forEach((name, i) => {
+    const sizes: Record<string, number> = { "项目说明.txt": 2048, "screenshot.png": 360448, "report.pdf": 1048576, "setup.exe": 50331648 };
+    const size = sizes[name] ?? 1048576;
     for (const pct of [0.25, 0.5, 0.75, 1]) {
       onProgress({
         xferId: i + 1,
         name,
-        bytes: Math.round(1024 * 1024 * pct),
-        total: 1024 * 1024,
+        bytes: Math.round(size * pct),
+        total: size,
         phase: pct === 1 ? "done" : phase,
         message: null,
       });

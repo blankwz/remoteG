@@ -273,6 +273,7 @@ async fn send_loop(
     let mut seq: u32 = 0;
     while let Some(au) = au_rx.recv().await {
         let header = VideoHeader {
+            codec: None,
             window_id,
             seq,
             pts_us: au.pts_us,

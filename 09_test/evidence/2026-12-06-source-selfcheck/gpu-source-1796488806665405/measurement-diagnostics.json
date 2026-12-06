@@ -1,0 +1,18 @@
+{
+  "captureCounters": {
+    "accumulatedUpdates": 301,
+    "acquired": 303,
+    "backend": "desktop_duplication",
+    "delivered": 301,
+    "gpuPoolBusy": 0,
+    "pointerOnly": 2,
+    "polls": 303,
+    "scope": "synchronous poller counter deltas",
+    "timeouts": 0
+  },
+  "crcValidCodes": 301,
+  "durationSeconds": 5.0149921,
+  "invalidCornerFrames": 0,
+  "invalidCrcCodes": 0,
+  "uniqueCrcCodes": 301
+}

@@ -33,6 +33,21 @@ pub use windows_backend::{displays, WindowsBackend};
 /// 驱动登记里标识「这块屏是 rd 的」的名字（建屏前据它清理残留）。
 pub const MONITOR_NAME: &str = "rd-vdisplay";
 
+/// Separate ownership lets QA/independent consumers avoid reclaiming another session.
+#[derive(Debug, Clone)]
+pub struct DisplayOptions {
+    pub monitor_name: String,
+    pub reclaim_stale: bool,
+}
+impl Default for DisplayOptions {
+    fn default() -> Self {
+        Self {
+            monitor_name: MONITOR_NAME.into(),
+            reclaim_stale: true,
+        }
+    }
+}
+
 /// 等屏从系统拓扑出现（实测建屏 528ms，留足宽松余量）。
 pub const APPEAR_TIMEOUT: Duration = Duration::from_secs(15);
 /// 等 CCD 换档生效（实测 228ms）。
@@ -64,6 +79,15 @@ impl Default for Timeouts {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("虚拟屏参数无效: {0}")]
+    InvalidOptions(String),
+    #[error("虚拟屏登记 {0} 已不属于本会话，拒绝撤销")]
+    OwnershipLost(u32),
+    #[error("创建失败: {cause}；回滚失败: {cleanup}")]
+    RollbackFailed {
+        cause: Box<Error>,
+        cleanup: Box<Error>,
+    },
     #[error("驱动管道不可用（驱动未安装 / 管道被独占）: {0}")]
     DriverUnavailable(String),
     #[error("驱动管道读写失败: {0}")]
@@ -80,7 +104,7 @@ pub enum Error {
     },
     #[error("撤屏后 {0:?} 内虚拟显示器仍未消失")]
     GoneTimeout(Duration),
-    #[error("档位 {0} 未登记（须在基准档与 1080 之间、每 10 一档）")]
+    #[error("档位 {0} 未在当前模式表中登记")]
     UnknownWidth(u32),
     #[error("虚拟屏已撤，不能再换档")]
     Detached,
@@ -92,11 +116,10 @@ pub fn pick_free_id(monitors: &[Monitor]) -> Option<u32> {
 }
 
 /// 把一套档位编成一条驱动 monitor 登记。
-fn monitor_for(fit: &ScreenFit, id: u32) -> Monitor {
-    use fit::REFRESH_RATE;
+fn monitor_for(fit: &ScreenFit, id: u32, name: &str) -> Monitor {
     Monitor {
         id,
-        name: Some(MONITOR_NAME.to_string()),
+        name: Some(name.to_owned()),
         enabled: true,
         modes: fit
             .widths
@@ -106,7 +129,7 @@ fn monitor_for(fit: &ScreenFit, id: u32) -> Monitor {
                 Mode {
                     width,
                     height,
-                    refresh_rates: vec![REFRESH_RATE],
+                    refresh_rates: vec![fit.refresh_rate_hz],
                 }
             })
             .collect(),
@@ -123,6 +146,7 @@ pub struct VDisplay<B: VDisplayBackend> {
     current: DisplayInfo,
     timeouts: Timeouts,
     closed: bool,
+    options: DisplayOptions,
 }
 
 impl<B: VDisplayBackend> VDisplay<B> {
@@ -136,16 +160,31 @@ impl<B: VDisplayBackend> VDisplay<B> {
 
     /// 同 [`with_backend`](Self::with_backend)，可注入各阶段等待上限。
     pub fn with_backend_and_timeouts(
-        mut backend: B,
+        backend: B,
         fit: ScreenFit,
         timeouts: Timeouts,
     ) -> Result<Self, Error> {
+        Self::with_backend_options(backend, fit, DisplayOptions::default(), timeouts)
+    }
+
+    pub fn with_backend_options(
+        mut backend: B,
+        fit: ScreenFit,
+        options: DisplayOptions,
+        timeouts: Timeouts,
+    ) -> Result<Self, Error> {
+        fit.validate()?;
+        if options.monitor_name.trim().is_empty() || options.monitor_name.len() > 128 {
+            return Err(Error::InvalidOptions("monitor_name需要1～128字节".into()));
+        }
         let mut state = backend.driver_state()?;
 
         // 上一次异常退出留下的同名登记会占住 id，也会让系统里多一块旧屏。
         let stale: Vec<u32> = state
             .iter()
-            .filter(|m| m.name.as_deref() == Some(MONITOR_NAME))
+            .filter(|m| {
+                options.reclaim_stale && m.name.as_deref() == Some(options.monitor_name.as_str())
+            })
             .map(|m| m.id)
             .collect();
         if !stale.is_empty() {
@@ -164,11 +203,23 @@ impl<B: VDisplayBackend> VDisplay<B> {
             .collect();
 
         let mut all = state;
-        all.push(monitor_for(&fit, id));
-        backend.driver_notify(&all)?;
+        all.push(monitor_for(&fit, id, &options.monitor_name));
+        if let Err(error) = backend.driver_notify(&all) {
+            return Err(rollback(&mut backend, id, &options.monitor_name, error));
+        }
 
-        let device = wait_for_new_display(&mut backend, &baseline, timeouts.appear, timeouts.poll)
-            .ok_or(Error::AppearTimeout(timeouts.appear))?;
+        let device =
+            match wait_for_new_display(&mut backend, &baseline, timeouts.appear, timeouts.poll) {
+                Some(device) => device,
+                None => {
+                    return Err(rollback(
+                        &mut backend,
+                        id,
+                        &options.monitor_name,
+                        Error::AppearTimeout(timeouts.appear),
+                    ))
+                }
+            };
 
         let mut this = Self {
             backend,
@@ -178,10 +229,21 @@ impl<B: VDisplayBackend> VDisplay<B> {
             current: device,
             timeouts,
             closed: false,
+            options,
         };
         let base = this.fit.size(this.fit.base_width);
-        if (this.current.width, this.current.height) != base {
-            this.apply_mode(base)?;
+        if (this.current.width, this.current.height) != base
+            || this.current.refresh_rate_hz != Some(this.fit.refresh_rate_hz)
+        {
+            if let Err(cause) = this.apply_mode(base) {
+                return Err(match this.close() {
+                    Ok(()) => cause,
+                    Err(cleanup) => Error::RollbackFailed {
+                        cause: Box::new(cause),
+                        cleanup: Box::new(cleanup),
+                    },
+                });
+            }
         }
         Ok(this)
     }
@@ -216,7 +278,13 @@ impl<B: VDisplayBackend> VDisplay<B> {
 
     /// 换比例（换手机）：同 id 重登记档位表，系统侧会重建这块屏，再切基准档。
     pub fn set_fit(&mut self, fit: ScreenFit) -> Result<(), Error> {
+        fit.validate()?;
         let device_name = self.device_name.clone().ok_or(Error::Detached)?;
+        require_owned(
+            &mut self.backend,
+            self.monitor_id,
+            &self.options.monitor_name,
+        )?;
         let mut others: Vec<Monitor> = self
             .backend
             .driver_state()?
@@ -230,7 +298,11 @@ impl<B: VDisplayBackend> VDisplay<B> {
             .filter(|d| d.device_name != device_name)
             .map(|d| d.device_name)
             .collect();
-        others.push(monitor_for(&fit, self.monitor_id));
+        others.push(monitor_for(
+            &fit,
+            self.monitor_id,
+            &self.options.monitor_name,
+        ));
         self.backend.driver_notify(&others)?;
 
         let device = wait_for_new_display(
@@ -244,7 +316,9 @@ impl<B: VDisplayBackend> VDisplay<B> {
         self.device_name = Some(device.device_name.clone());
         self.current = device;
         let base = self.fit.size(self.fit.base_width);
-        if (self.current.width, self.current.height) != base {
+        if (self.current.width, self.current.height) != base
+            || self.current.refresh_rate_hz != Some(self.fit.refresh_rate_hz)
+        {
             self.apply_mode(base)?;
         }
         Ok(())
@@ -255,34 +329,49 @@ impl<B: VDisplayBackend> VDisplay<B> {
         if self.closed {
             return Ok(());
         }
-        self.closed = true;
-        self.backend.driver_remove(&[self.monitor_id])?;
-        if let Some(device_name) = self.device_name.take() {
+        remove_owned(
+            &mut self.backend,
+            self.monitor_id,
+            &self.options.monitor_name,
+        )?;
+        if let Some(device_name) = self.device_name.as_ref() {
             wait_until_gone(
                 &mut self.backend,
-                &device_name,
+                device_name,
                 self.timeouts.gone,
                 self.timeouts.poll,
             )
             .ok_or(Error::GoneTimeout(self.timeouts.gone))?;
         }
+        self.closed = true;
+        self.device_name = None;
         Ok(())
     }
 
     fn apply_mode(&mut self, (width, height): (u32, u32)) -> Result<(), Error> {
         let device_name = self.device_name.clone().ok_or(Error::Detached)?;
-        self.backend.switch_mode(&device_name, width, height)?;
+        require_owned(
+            &mut self.backend,
+            self.monitor_id,
+            &self.options.monitor_name,
+        )?;
+        self.backend
+            .switch_mode(&device_name, width, height, self.fit.refresh_rate_hz)?;
         let device = wait_for_size(
             &mut self.backend,
             &device_name,
             (width, height),
+            self.fit.refresh_rate_hz,
             self.timeouts.mode,
             self.timeouts.poll,
         )
         .ok_or_else(|| Error::SwitchFailed {
             width,
             height,
-            reason: format!("{:?} 内系统未上报新模式", self.timeouts.mode),
+            reason: format!(
+                "{:?} 内系统未上报{}Hz目标模式",
+                self.timeouts.mode, self.fit.refresh_rate_hz
+            ),
         })?;
         self.current = device;
         Ok(())
@@ -293,7 +382,17 @@ impl<B: VDisplayBackend> VDisplay<B> {
 impl VDisplay<WindowsBackend> {
     /// 真机入口：连驱动管道建屏（调用线程会阻塞数百毫秒，异步侧请包 `spawn_blocking`）。
     pub fn open(fit: ScreenFit) -> Result<Self, Error> {
+        fit.validate()?;
         Self::with_backend(WindowsBackend::connect()?, fit)
+    }
+    pub fn open_with_options(fit: ScreenFit, options: DisplayOptions) -> Result<Self, Error> {
+        fit.validate()?;
+        Self::with_backend_options(
+            WindowsBackend::connect()?,
+            fit,
+            options,
+            Timeouts::default(),
+        )
     }
 }
 
@@ -302,8 +401,44 @@ impl<B: VDisplayBackend> Drop for VDisplay<B> {
     fn drop(&mut self) {
         if !self.closed {
             self.closed = true;
-            let _ = self.backend.driver_remove(&[self.monitor_id]);
+            if let Err(error) = remove_owned(
+                &mut self.backend,
+                self.monitor_id,
+                &self.options.monitor_name,
+            ) {
+                tracing::warn!(%error, "虚拟屏自动撤销失败");
+            }
         }
+    }
+}
+
+fn remove_owned<B: VDisplayBackend>(backend: &mut B, id: u32, name: &str) -> Result<(), Error> {
+    match backend.driver_state()?.into_iter().find(|m| m.id == id) {
+        None => Ok(()),
+        Some(monitor) if monitor.name.as_deref() == Some(name) => backend.driver_remove(&[id]),
+        Some(_) => Err(Error::OwnershipLost(id)),
+    }
+}
+
+fn require_owned<B: VDisplayBackend>(backend: &mut B, id: u32, name: &str) -> Result<(), Error> {
+    if backend
+        .driver_state()?
+        .iter()
+        .any(|m| m.id == id && m.name.as_deref() == Some(name))
+    {
+        Ok(())
+    } else {
+        Err(Error::OwnershipLost(id))
+    }
+}
+
+fn rollback<B: VDisplayBackend>(backend: &mut B, id: u32, name: &str, cause: Error) -> Error {
+    match remove_owned(backend, id, name) {
+        Ok(()) => cause,
+        Err(cleanup) => Error::RollbackFailed {
+            cause: Box::new(cause),
+            cleanup: Box::new(cleanup),
+        },
     }
 }
 
@@ -338,16 +473,18 @@ fn wait_for_size<B: VDisplayBackend>(
     backend: &mut B,
     device_name: &str,
     size: (u32, u32),
+    refresh_rate_hz: u32,
     timeout: Duration,
     poll: Duration,
 ) -> Option<DisplayInfo> {
     let deadline = Instant::now() + timeout;
     loop {
         if let Ok(list) = backend.displays() {
-            if let Some(found) = list
-                .into_iter()
-                .find(|d| d.device_name == device_name && (d.width, d.height) == size)
-            {
+            if let Some(found) = list.into_iter().find(|d| {
+                d.device_name == device_name
+                    && (d.width, d.height) == size
+                    && d.refresh_rate_hz == Some(refresh_rate_hz)
+            }) {
                 return Some(found);
             }
         }
@@ -501,7 +638,7 @@ mod tests {
         assert_eq!(vd.size(), (1080, 1900));
         assert_eq!(
             vd.backend.switch_calls,
-            vec![(r"\\.\DISPLAY_VD".to_string(), 1080, 1900)]
+            vec![(r"\\.\DISPLAY_VD".to_string(), 1080, 1900, 144)]
         );
         // 屏身份没变（编号不变 = 窗口不归位的语义基础）
         assert_eq!(vd.device_name(), Some(r"\\.\DISPLAY_VD"));
@@ -537,7 +674,7 @@ mod tests {
             &Mode {
                 width: 540,
                 height: 1080,
-                refresh_rates: vec![60]
+                refresh_rates: vec![144]
             }
         );
         assert_eq!(vd.size(), (540, 1080));
@@ -564,5 +701,147 @@ mod tests {
         let mut vd = VDisplay::with_backend(FakeBackend::new(), standard_fit()).unwrap();
         vd.close().unwrap();
         assert!(matches!(vd.set_width(540), Err(Error::Detached)));
+    }
+
+    #[test]
+    fn desktop_profile_and_explicit_low_refresh_are_verified() {
+        for hz in [60, 144, 240] {
+            let fit = ScreenFit::fixed_size(3840, 2160)
+                .unwrap()
+                .with_refresh_rate(hz)
+                .unwrap();
+            let mut vd = VDisplay::with_backend(FakeBackend::default(), fit).unwrap();
+            assert_eq!(vd.info().refresh_rate_hz, Some(hz));
+            assert_eq!(vd.size(), (3840, 2160));
+            assert_eq!(
+                vd.backend.driver_state().unwrap()[0].modes[0].refresh_rates,
+                vec![hz]
+            );
+            assert_eq!(vd.fit().width_for_windows(&[(5000, 5000)]), 3840);
+        }
+    }
+
+    #[test]
+    fn unknown_or_wrong_actual_rate_fails_and_rolls_back() {
+        for observed in [None, Some(60)] {
+            let mut fake = FakeBackend::new();
+            fake.reported_refresh_override = Some(observed);
+            let audit = fake.audit_state.clone();
+            let error =
+                VDisplay::with_backend_and_timeouts(fake, standard_fit(), fast()).unwrap_err();
+            assert!(matches!(error, Error::SwitchFailed { .. }), "{error}");
+            assert!(
+                audit.lock().unwrap().is_empty(),
+                "Failed mode must not leave its registration"
+            );
+        }
+    }
+
+    #[test]
+    fn appearance_failure_removes_only_its_new_registration() {
+        let other = Monitor {
+            id: 8,
+            name: Some("someone-else".into()),
+            enabled: true,
+            modes: vec![],
+        };
+        let mut fake = FakeBackend::new();
+        fake.appear_fail = true;
+        fake.monitors.push(other.clone());
+        let audit = fake.audit_state.clone();
+        assert!(VDisplay::with_backend_and_timeouts(fake, standard_fit(), fast()).is_err());
+        assert_eq!(*audit.lock().unwrap(), vec![other]);
+    }
+
+    #[test]
+    fn unique_owner_does_not_reclaim_an_existing_rd_registration() {
+        let existing = Monitor {
+            id: 4,
+            name: Some(MONITOR_NAME.into()),
+            enabled: true,
+            modes: vec![],
+        };
+        let mut fake = FakeBackend::new();
+        fake.owned_monitor_name = "rd-qa-owned".into();
+        fake.monitors.push(existing.clone());
+        let mut vd = VDisplay::with_backend_options(
+            fake,
+            standard_fit(),
+            DisplayOptions {
+                monitor_name: "rd-qa-owned".into(),
+                reclaim_stale: false,
+            },
+            fast(),
+        )
+        .unwrap();
+        vd.close().unwrap();
+        assert_eq!(vd.backend.driver_state().unwrap(), vec![existing]);
+    }
+
+    #[test]
+    fn lost_ownership_cannot_change_or_remove_the_foreign_registration() {
+        let mut vd = VDisplay::with_backend(FakeBackend::new(), standard_fit()).unwrap();
+        vd.backend.monitors[0].name = Some("new-owner".into());
+        assert!(matches!(vd.set_width(1080), Err(Error::OwnershipLost(_))));
+        assert!(matches!(vd.close(), Err(Error::OwnershipLost(_))));
+        assert_eq!(vd.backend.monitors.len(), 1);
+        assert_eq!(vd.backend.monitors[0].name.as_deref(), Some("new-owner"));
+    }
+
+    #[test]
+    fn invalid_profile_is_rejected_before_any_driver_mutation() {
+        assert!(ScreenFit::fixed_size(0, 2160).is_err());
+        assert!(ScreenFit::standard().with_refresh_rate(0).is_err());
+        assert!(ScreenFit::standard().with_refresh_rate(361).is_err());
+        let mut fit = standard_fit();
+        fit.refresh_rate_hz = 1;
+        let fake = FakeBackend::new();
+        let audit = fake.audit_state.clone();
+        assert!(matches!(
+            VDisplay::with_backend(fake, fit),
+            Err(Error::InvalidOptions(_))
+        ));
+        assert!(audit.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn failed_close_remains_retryable() {
+        let mut vd = VDisplay::with_backend(FakeBackend::new(), standard_fit()).unwrap();
+        vd.backend.remove_failures_remaining = 1;
+        assert!(vd.close().is_err());
+        assert!(!vd.closed);
+        assert!(vd.device_name().is_some());
+        vd.close().unwrap();
+        assert!(vd.closed);
+        assert!(vd.backend.monitors.is_empty());
+    }
+
+    #[test]
+    fn partially_applied_notify_is_rolled_back() {
+        let mut fake = FakeBackend::new();
+        fake.notify_error_after_apply = true;
+        let audit = fake.audit_state.clone();
+        assert!(matches!(
+            VDisplay::with_backend(fake, standard_fit()),
+            Err(Error::Io(_))
+        ));
+        assert!(audit.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn adapter_detection_does_not_claim_other_remote_display_drivers() {
+        let mut info = FakeBackend::new().base_displays[0].clone();
+        for name in ["Virtual Display", "Virtual Display Driver (fake)"] {
+            info.adapter = name.into();
+            assert!(info.is_virtual_display());
+        }
+        for name in [
+            "GameViewer Virtual Display Adapter",
+            "OrayIddDriver Device",
+            "NVIDIA GeForce GTX 1060",
+        ] {
+            info.adapter = name.into();
+            assert!(!info.is_virtual_display());
+        }
     }
 }

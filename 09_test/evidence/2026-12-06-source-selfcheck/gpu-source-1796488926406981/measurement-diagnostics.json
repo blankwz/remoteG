@@ -1,0 +1,17 @@
+{
+  "captureCounters": {
+    "backend": "wgc",
+    "callbacks": 300,
+    "delivered": 300,
+    "framesDrained": 300,
+    "gpuPoolBusy": 0,
+    "processingFailed": 0,
+    "scope": "relaxed boundary snapshots; in-flight callbacks may cross the boundary",
+    "throttled": 0
+  },
+  "crcValidCodes": 300,
+  "durationSeconds": 5.0001625,
+  "invalidCornerFrames": 0,
+  "invalidCrcCodes": 0,
+  "uniqueCrcCodes": 300
+}

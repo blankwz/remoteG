@@ -1,0 +1,84 @@
+{
+  "captureMode": "duplication",
+  "closeError": null,
+  "driverStateRestored": true,
+  "integrityPassed": true,
+  "measurement": {
+    "actualHeight": 2160,
+    "actualWidth": 3840,
+    "captureCounters": {
+      "accumulatedUpdates": 300,
+      "acquired": 297,
+      "backend": "desktop_duplication",
+      "delivered": 297,
+      "gpuPoolBusy": 0,
+      "pointerOnly": 0,
+      "polls": 297,
+      "scope": "synchronous poller counter deltas",
+      "timeouts": 0
+    },
+    "captureMode": "duplication",
+    "captureStartupErrors": [],
+    "cornerRgb": [
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ]
+    ],
+    "durationSeconds": 5.0082488,
+    "invalidCornerFrames": 0,
+    "invalidCrcCodes": 0,
+    "observer": "160x60 marker plus four 1px corners in a 160x64 GPU staging atlas per captured frame",
+    "roiReadP95Us": 2725,
+    "sourceCpuPaintP95Us": 1140,
+    "sourceMode": "gpu",
+    "sourcePaintTrace": true,
+    "sourcePlacement": [
+      1920,
+      0,
+      5760,
+      2160
+    ],
+    "sourcePlacementAtEnd": [
+      1920,
+      0,
+      5760,
+      2160
+    ],
+    "sourcePlacementUnchanged": true,
+    "sourcePresentApiP95Us": 131,
+    "sourceSubmissionsInMeasurementWindow": 719,
+    "sourceSubmissionsPerSecond": 143.6,
+    "targetSourceFps": 144,
+    "uniqueCodes": 297,
+    "uniqueCodesPerMeasuredSecond": 59.302165659182116,
+    "uniqueCodesPerSourceSecond": 59.35432123521155,
+    "validCapturedCodes": 297,
+    "validSourceCodesSpanSeconds": 4.987,
+    "warmupDurationMs": 513.3402,
+    "warmupObservedFrames": 31
+  },
+  "observedModeHz": 144,
+  "operationError": null,
+  "ratePassed": false,
+  "rateThresholdFraction": 0.95,
+  "requestedModeHz": 144,
+  "scope": "GPU source and real capture CRC only; no encode/network/controller/physical scan-out",
+  "topologyRestored": true
+}

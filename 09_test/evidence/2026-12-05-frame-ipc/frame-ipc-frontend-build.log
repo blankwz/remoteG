@@ -1,0 +1,50 @@
+
+> rd-controller@0.4.7 build G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller
+> tsc && vite build
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "./package.json" without import attributes (vite.config.ts:5:17). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 147 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                              0.59 kB │ gzip:   0.34 kB
+dist/assets/App-DsQBclN0.css               172.38 kB │ gzip:  28.68 kB
+dist/assets/dist-js-LclKyfXY.js              0.04 kB │ gzip:   0.06 kB
+dist/assets/TermView-BVbmvOkc.js             0.04 kB │ gzip:   0.06 kB
+dist/assets/files-CBt4R-mF.js                0.04 kB │ gzip:   0.06 kB
+dist/assets/devices-Bszkmu3o.js              0.07 kB │ gzip:   0.08 kB
+dist/assets/windows-Bb6iS6u9.js              0.07 kB │ gzip:   0.08 kB
+dist/assets/session-TXpl46QV.js              0.10 kB │ gzip:   0.11 kB
+dist/assets/input-dGKO4XvE.js                0.14 kB │ gzip:   0.13 kB
+dist/assets/CursorCache-CJLLQFrb.js          1.08 kB │ gzip:   0.57 kB
+dist/assets/dist-js-CHCPGeVM.js              1.12 kB │ gzip:   0.52 kB
+dist/assets/event--UBEoFXL.js                1.41 kB │ gzip:   0.67 kB
+dist/assets/RemoteAudioPlayer-U_NSgoR-.js    2.22 kB │ gzip:   1.18 kB
+dist/assets/webviewWindow-BrUnnlQo.js        4.73 kB │ gzip:   1.39 kB
+dist/assets/window-CCYjUuy7.js              13.25 kB │ gzip:   3.18 kB
+dist/assets/index-CBJrD4ZA.js              246.15 kB │ gzip:  79.79 kB
+dist/assets/App-Xwlignpw.js                926.38 kB │ gzip: 255.70 kB
+
+[INEFFECTIVE_DYNAMIC_IMPORT] node_modules/.pnpm/@tauri-apps+plugin-dialog@2.8.4/node_modules/@tauri-apps/plugin-dialog/dist-js/index.js is dynamically imported by src/pages/QuickLauncher.tsx but also statically imported by src/pages/lab/EasyTierInstallModal.tsx, dynamic import will not move module into another chunk.
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INEFFECTIVE_DYNAMIC_IMPORT] src/api/devices.ts is dynamically imported by src/pages/Session.tsx but also statically imported by src/App.tsx, src/pages/DeviceTool.tsx, src/pages/Devices.tsx, src/pages/Lab.tsx, src/pages/QuickLauncher.tsx, ..., dynamic import will not move module into another chunk.
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/api/input.ts is dynamically imported by src/pages/Session.tsx but also statically imported by src/mobile/MobileTouchOverlay.tsx, src/mobile/MobileTrackpadDeck.tsx, src/session/WindowGroupView.tsx, dynamic import will not move module into another chunk.
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/api/session.ts is dynamically imported by src/pages/Session.tsx but also statically imported by src/pages/Session.tsx, src/session/WindowGroupView.tsx, dynamic import will not move module into another chunk.
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/api/windows.ts is dynamically imported by src/pages/Session.tsx but also statically imported by src/pages/Windows.tsx, src/session/WindowSidebar.tsx, dynamic import will not move module into another chunk.
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/term/TermView.tsx is dynamically imported by src/pages/DeviceTool.tsx but also statically imported by src/pages/Session.tsx, src/pages/Settings.tsx, dynamic import will not move module into another chunk.
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/api/files.ts is dynamically imported by src/pages/Session.tsx but also statically imported by src/files/FileTransferWorkspace.tsx, src/files/transferQueue.ts, src/pages/QuickLauncher.tsx, src/pages/Session.tsx, dynamic import will not move module into another chunk.
+
+✓ built in 1.10s

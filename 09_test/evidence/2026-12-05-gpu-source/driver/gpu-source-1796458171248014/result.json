@@ -1,0 +1,71 @@
+{
+  "closeError": null,
+  "driverStateRestored": true,
+  "integrityPassed": true,
+  "measurement": {
+    "actualHeight": 2160,
+    "actualWidth": 3840,
+    "captureMode": "window",
+    "captureStartupErrors": [
+      "CreateForWindow 失败: 参数错误。 (0x80070057)"
+    ],
+    "cornerRgb": [
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        255
+      ]
+    ],
+    "durationSeconds": 5.0059924,
+    "invalidCrcCodes": 0,
+    "observer": "160x60 GPU ROI staging Map per captured frame",
+    "roiReadP95Us": 1074,
+    "sourceCpuPaintP95Us": 356,
+    "sourceMode": "gpu",
+    "sourcePaintTrace": true,
+    "sourcePlacement": [
+      1920,
+      0,
+      5760,
+      2160
+    ],
+    "sourcePlacementAtEnd": [
+      1920,
+      0,
+      5760,
+      2160
+    ],
+    "sourcePlacementUnchanged": true,
+    "sourcePresentApiP95Us": 136,
+    "sourceSubmissionsInMeasurementWindow": 721,
+    "sourceSubmissionsPerSecond": 144.0,
+    "targetSourceFps": 144,
+    "uniqueCodes": 301,
+    "uniqueCodesPerMeasuredSecond": 60.12793786902273,
+    "uniqueCodesPerSourceSecond": 59.91611743559018,
+    "validCapturedCodes": 301,
+    "validSourceCodesSpanSeconds": 5.007
+  },
+  "observedModeHz": 144,
+  "operationError": null,
+  "ratePassed": false,
+  "rateThresholdFraction": 0.95,
+  "requestedModeHz": 144,
+  "scope": "GPU source and WGC CRC only; no encode/network/controller/physical scan-out",
+  "topologyRestored": true
+}

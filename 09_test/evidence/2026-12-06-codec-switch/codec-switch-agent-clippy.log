@@ -1,0 +1,121 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+   Compiling rd-proto v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-proto)
+    Checking switchboard-core v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-core)
+    Checking rd-relay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-relay)
+    Checking rd-tunnel v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-tunnel)
+    Checking rd-window-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-window-win)
+    Checking rd-term v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-term)
+    Checking rd-update-pack v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-update-pack)
+    Checking rd-capture-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-capture-win)
+    Checking rd-launcher v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-launcher)
+    Checking rd-input-win v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-input-win)
+    Checking rd-vdisplay v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-vdisplay)
+    Checking rd-crash v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-crash)
+    Checking switchboard-mod-easytier v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-mod-easytier)
+    Checking switchboard-mod-fec-rs v0.1.0 (G:\AICODE\202610_control_new\REQ-20261013-001\switchboard\sdk\rust\switchboard-mod-fec-rs)
+    Checking rd-transport v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-transport)
+    Checking rd-encode v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-encode)
+    Checking rd-security v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-security)
+    Checking rd-switch v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-switch)
+    Checking rd-agent v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-agent)
+error: the loop variable `c` is only used to index `frame`
+   --> apps\rd-agent\src\audio_loopback.rs:237:38
+    |
+237 | ...                   for c in 0..channels {
+    |                                ^^^^^^^^^^^
+    |
+note: for this index operation
+   --> apps\rd-agent\src\audio_loopback.rs:238:42
+    |
+238 | ...                   let v = (frame[c].clamp(-1.0, 1.0) * 32767.0) as i16;
+    |                                ^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop
+    = note: `-D clippy::needless-range-loop` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_range_loop)]`
+help: consider using an iterator
+    |
+237 -                             for c in 0..channels {
+237 +                             for <item> in frame.iter().take(channels) {
+    |
+
+error: the loop variable `c` is only used to index `frame`
+   --> apps\rd-agent\src\audio_loopback.rs:248:38
+    |
+248 | ...                   for c in 0..channels {
+    |                                ^^^^^^^^^^^
+    |
+note: for this index operation
+   --> apps\rd-agent\src\audio_loopback.rs:249:48
+    |
+249 | ...                   pcm_accum.push(frame[c]);
+    |                                      ^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+248 -                             for c in 0..channels {
+248 +                             for <item> in frame.iter().take(channels) {
+    |
+
+error: this `if` statement can be collapsed
+  --> apps\rd-agent\src\clipboard.rs:59:17
+   |
+59 | /                 if !text.is_empty() && text.len() <= 256 * 1024 {
+60 | |                     if ctx
+61 | |                         .send(
+62 | |                             rd_proto::v0::envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
+...  |
+73 | |                 }
+   | |_________________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_if
+   = note: `-D clippy::collapsible-if` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::collapsible_if)]`
+help: collapse nested if block
+   |
+59 ~                 if !text.is_empty() && text.len() <= 256 * 1024
+60 ~                     && ctx
+61 |                         .send(
+...
+71 |                         break;
+72 ~                     }
+   |
+
+error: using `chunks_exact_mut` with a constant chunk size
+   --> apps\rd-agent\src\cursor_watch.rs:181:28
+    |
+181 |             for px in rgba.chunks_exact_mut(4) {
+    |                            ^^^^^^^^^^^^^^^^^^^ help: consider using `as_chunks_mut` instead: `as_chunks_mut::<4>().0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+    = note: `-D clippy::chunks-exact-to-as-chunks` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::chunks_exact_to_as_chunks)]`
+
+error: using `chunks_exact_mut` with a constant chunk size
+   --> apps\rd-agent\src\cursor_watch.rs:188:32
+    |
+188 |                 for px in rgba.chunks_exact_mut(4) {
+    |                                ^^^^^^^^^^^^^^^^^^^ help: consider using `as_chunks_mut` instead: `as_chunks_mut::<4>().0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+error: struct update has no effect, all the fields in the struct have already been specified
+   --> apps\rd-agent\src\frame_trace.rs:196:15
+    |
+196 |             ..Default::default()
+    |               ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_update
+    = note: `-D clippy::needless-update` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_update)]`
+
+error: struct update has no effect, all the fields in the struct have already been specified
+  --> apps\rd-agent\src\launcher_handler.rs:29:19
+   |
+29 |                 ..Default::default()
+   |                   ^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_update
+
+error: could not compile `rd-agent` (lib) due to 7 previous errors

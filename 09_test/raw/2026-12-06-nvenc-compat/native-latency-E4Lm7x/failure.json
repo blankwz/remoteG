@@ -1,0 +1,25 @@
+{
+  "sourceConfiguration": {
+    "allowTearing": false,
+    "gpuSourceVerificationEnabled": false,
+    "height": 2160,
+    "presentStatisticsEnabled": false,
+    "presentSyncInterval": 0,
+    "sourceMode": "gpu",
+    "targetFps": 144,
+    "timerKind": "high-resolution-waitable",
+    "width": 3840
+  },
+  "failure": {
+    "canvasWidth": 1280,
+    "canvasHeight": 720,
+    "sourceWindowId": "4919104",
+    "source": {
+      "id": "4919104",
+      "pid": 23608,
+      "w": 3840,
+      "h": 2160,
+      "minimized": false
+    }
+  }
+}
