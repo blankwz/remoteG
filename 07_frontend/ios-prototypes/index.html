@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>remoteG iOS 移动端 UI 三方案对比选择台</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #080b10; color: #edf2f9;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 24px 20px 40px;
+  }
+  header { max-width: 1360px; margin: 0 auto 24px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0 0 6px; font-size: 24px; }
+  header p { margin: 0; color: #94a3b8; font-size: 14px; }
+  .cards {
+    max-width: 1360px; margin: 0 auto; display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(410px, 1fr)); gap: 22px;
+  }
+  .col {
+    background: #10151f; border: 1px solid #222c3c; border-radius: 20px; padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .col-head h2 { margin: 0; font-size: 17px; }
+  .open-link {
+    text-decoration: none; font-size: 12px; font-weight: 600; color: #93c5fd;
+    background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.3);
+    padding: 6px 12px; border-radius: 999px;
+  }
+  .desc { margin: 0; font-size: 13px; color: #94a3b8; line-height: 1.55; }
+  iframe {
+    width: 100%; height: 890px; border: none; border-radius: 14px; background: #05070c;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>remoteG · iOS 移动端专属 UI 三方案对比</h1>
+      <p>以下 3 套原型均完全按手机单手操控重新设计，且支持直接点击体验「设备页 → 进入远程桌面 → 触控板/悬浮球/键盘/终端」交互。</p>
+    </div>
+  </header>
+
+  <main class="cards">
+    <section class="col">
+      <div class="col-head">
+        <h2>方案 A · Apple iOS 原生极简风</h2>
+        <a class="open-link" href="./scheme-a-apple-hig.html" target="_blank">单独全屏打开 ↗</a>
+      </div>
+      <p class="desc"><b>对标 GitHub `burakgon/OpenScreens` + iOS 18 HIG</b>：大标题原生分组列表、底部弹出 Sheet 速连、会话内采用「上半屏 100% 无遮挡桌面 + 下半屏 MacBook 风格独立触控底座」设计，适合习惯原生苹果手感的日常办公与竖屏精准操控。</p>
+      <iframe src="./scheme-a-apple-hig.html" title="方案 A"></iframe>
+    </section>
+
+    <section class="col">
+      <div class="col-head">
+        <h2>方案 B · 单手极速直连风</h2>
+        <a class="open-link" href="./scheme-b-rustdesk-pro.html" target="_blank">单独全屏打开 ↗</a>
+      </div>
+      <p class="desc"><b>对标 GitHub `rustdesk/rustdesk` Mobile</b>：顶部大号 9 位码/IP 一键直连卡、设备卡直接提供「控制桌面 / 终端 / 文件」三键直达、会话内采用全屏画布 + 可拖动贴边悬浮球 + 底部快捷 8 宫格抽屉与中文直输键盘条，小白零学习成本。</p>
+      <iframe src="./scheme-b-rustdesk-pro.html" title="方案 B"></iframe>
+    </section>
+
+    <section class="col">
+      <div class="col-head">
+        <h2>方案 C · 高刷极客暗黑风</h2>
+        <a class="open-link" href="./scheme-c-voidlink-studio.html" target="_blank">单独全屏打开 ↗</a>
+      </div>
+      <p class="desc"><b>对标 GitHub `VoidLink / Moonlight-iOS` + Vibe Coding</b>：纯黑 OLED 桌面缩略图网格卡片、4K/144Hz 实时遥测胶囊、会话底部 4 槽极客操控台（一键切快捷编程宏 / 内嵌原生 PTY 终端 / 触控板），适合高刷串流与手机端 Vibe Coding。</p>
+      <iframe src="./scheme-c-voidlink-studio.html" title="方案 C"></iframe>
+    </section>
+  </main>
+</body>
+</html>

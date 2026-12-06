@@ -32,3 +32,8 @@ switchboard/studio/.claude/
 
 # T-041 发码台账（敏感业务数据，任何位置都不入库）
 licenses.csv
+
+# iOS / Android 本地构建与生成工程产物
+apps/rd-controller/src-tauri/gen/apple/
+apps/rd-controller/src-tauri/gen/android/
+mobile-out/

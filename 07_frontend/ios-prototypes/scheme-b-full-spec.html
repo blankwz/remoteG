@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>方案 B 完整交互原型 · 控制界面全能力演练</title>
+<style>
+  :root {
+    --bg: #0c1017;
+    --panel: #151b26;
+    --panel2: #1d2534;
+    --border: rgba(255,255,255,0.1);
+    --text: #eef3fb;
+    --sub: #8b99b0;
+    --blue: #3b82f6;
+    --blue2: #2563eb;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; background: radial-gradient(circle at 30% 10%, #172542 0%, #070a10 68%);
+    color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 26px; padding: 24px 16px 44px;
+  }
+
+  /* Left Guide & Live Event Log Panel */
+  .side-guide {
+    width: 360px; max-width: 100%; background: rgba(16,21,31,0.9); border: 1px solid var(--border);
+    border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .side-guide h1 { margin: 0; font-size: 18px; }
+  .side-guide p { margin: 4px 0 0; font-size: 12px; color: var(--sub); line-height: 1.55; }
+  .guide-sec { background: #121824; border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 12px; }
+  .guide-sec h3 { margin: 0 0 8px; font-size: 13px; color: #93c5fd; }
+  .guide-sec ul { margin: 0; padding-left: 16px; font-size: 12px; color: #cbd5e1; line-height: 1.7; }
+  .sim-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sim-btn {
+    border: 1px solid var(--border); background: var(--panel2); color: #e2e8f0; border-radius: 9px;
+    padding: 6px 10px; font-size: 11px; font-weight: 500; cursor: pointer;
+  }
+  .sim-btn:hover { border-color: var(--blue); color: #fff; }
+  .sim-btn.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .log-box {
+    background: #080b11; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
+    padding: 10px; height: 150px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 11px; color: #94a3b8; line-height: 1.55;
+  }
+  .log-box div b { color: #60a5fa; }
+
+  /* Realistic iPhone Shell (supports Portrait & Landscape toggle!) */
+  .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .phone {
+    width: 393px; height: 812px; background: #000; border-radius: 50px; border: 7px solid #2b2d33;
+    box-shadow: 0 32px 84px rgba(0,0,0,0.8), inset 0 0 0 1px rgba(255,255,255,0.12);
+    position: relative; overflow: hidden; display: flex; flex-direction: column;
+    transition: width 0.25s ease, height 0.25s ease, border-radius 0.25s ease;
+  }
+  .phone.landscape {
+    width: 780px; height: 390px; border-radius: 44px;
+  }
+  .status-bar {
+    height: 48px; padding: 12px 26px 0; display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 600; position: relative; z-index: 40; flex: none;
+    background: rgba(10,13,20,0.65);
+  }
+  .phone.landscape .status-bar { display: none; }
+  .island {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    width: 118px; height: 32px; background: #000; border-radius: 18px;
+  }
+  .home-bar {
+    position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
+    width: 130px; height: 4px; border-radius: 3px; background: rgba(255,255,255,0.75); z-index: 95; pointer-events: none;
+  }
+
+  /* Main Stage */
+  .stage-wrap {
+    flex: 1; position: relative; overflow: hidden; background: #06090f;
+    display: flex; flex-direction: column;
+  }
+  .canvas-viewport {
+    flex: 1; position: relative; overflow: hidden; touch-action: none; user-select: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .canvas-inner {
+    width: 100%; height: 100%; transform-origin: 0 0; position: relative;
+    transition: transform 0.08s linear; display: flex; align-items: center; justify-content: center;
+    padding: 8px;
+  }
+
+  /* Mock Remote Content: Full Desktop / Single Window / Terminal PTY */
+  .remote-desktop {
+    width: 100%; height: 100%; border-radius: 10px; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #10203a 0%, #1b1836 52%, #0c1423 100%);
+    border: 1px solid rgba(255,255,255,0.14);
+  }
+  .remote-desktop.fit-mobile-win {
+    background: #141824; border-color: rgba(59,130,246,0.45);
+  }
+  .win-box {
+    position: absolute; background: #1a1f2e; border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+  }
+  .win-hdr {
+    height: 24px; background: #232a3d; padding: 0 8px; display: flex; align-items: center;
+    justify-content: space-between; font-size: 10px; color: #cbd5e1; font-weight: 600;
+  }
+  .win-dots { display: flex; gap: 4px; }
+  .win-dots span { width: 7px; height: 7px; border-radius: 50%; background: #475569; }
+  .win-body {
+    padding: 8px; font-family: ui-monospace, monospace; font-size: 10px; color: #94a3b8; line-height: 1.55;
+  }
+  .win-body .kw { color: #c084fc; } .win-body .fn { color: #60a5fa; } .win-body .str { color: #4ade80; }
+  .win-btn-demo {
+    margin-top: 6px; display: inline-block; padding: 3px 8px; border-radius: 5px;
+    background: rgba(59,130,246,0.22); border: 1px solid rgba(59,130,246,0.45); color: #93c5fd; font-size: 10px;
+  }
+  .taskbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 22px; background: rgba(11,15,24,0.92);
+    border-top: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center;
+    gap: 10px; font-size: 10px; color: #cbd5e1;
+  }
+  .pty-view {
+    width: 100%; height: 100%; background: #070a0f; padding: 12px; font-family: ui-monospace, monospace;
+    font-size: 12px; color: #34d399; line-height: 1.65; overflow-y: auto; display: none;
+  }
+
+  /* Virtual Cursor + Drag Lock Ring + Click Ripple */
+  .vcursor {
+    position: absolute; left: 50%; top: 45%; width: 22px; height: 22px; pointer-events: none; z-index: 30;
+    transform: translate(-3px, -2px);
+  }
+  .drag-ring {
+    position: absolute; left: -8px; top: -8px; width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid var(--blue); background: rgba(59,130,246,0.22); display: none;
+    animation: pulse 1s infinite;
+  }
+  .vcursor.dragging .drag-ring { display: block; }
+  @keyframes pulse { 0%,100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.25); opacity: 0.4; } }
+  .click-ripple {
+    position: absolute; width: 28px; height: 28px; border-radius: 50%; pointer-events: none; z-index: 35;
+    border: 2px solid #60a5fa; transform: translate(-50%, -50%) scale(0.3); opacity: 0;
+  }
+  .click-ripple.right { border-color: var(--amber); }
+  .click-ripple.go { animation: rip 0.42s ease-out; }
+  @keyframes rip { 0% { transform: translate(-50%,-50%) scale(0.3); opacity: 1; } 100% { transform: translate(-50%,-50%) scale(1.7); opacity: 0; } }
+
+  /* Zoom Minimap (shows when scale > 1.05x) */
+  .minimap {
+    position: absolute; top: 10px; right: 10px; width: 92px; height: 58px; z-index: 42;
+    background: rgba(12,16,24,0.82); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;
+    display: none; overflow: hidden; backdrop-filter: blur(8px);
+  }
+  .minimap.show { display: block; }
+  .minimap-box {
+    position: absolute; border: 1.5px solid var(--blue); background: rgba(59,130,246,0.24);
+  }
+  .minimap-lbl {
+    position: absolute; right: 4px; bottom: 2px; font-size: 9px; font-family: ui-monospace, monospace; color: #93c5fd;
+  }
+
+  /* Compact Status Chip (Optional / Auto-fade) */
+  .top-chip {
+    position: absolute; top: 8px; left: 10px; z-index: 42;
+    background: rgba(14,18,28,0.72); backdrop-filter: blur(12px); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 10px; font-size: 11px; display: flex; align-items: center; gap: 6px;
+    cursor: pointer; transition: opacity 0.25s;
+  }
+  .top-chip.dimmed { opacity: 0.38; }
+  .top-chip.hidden { display: none; }
+  .dot-g { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+
+  /* Floating Ball (3 States: Normal / Edge-Docked Dimmed / Hidden Edge Handle) */
+  .fball {
+    position: absolute; right: 10px; top: 52%; width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(37,99,235,0.92); border: 2px solid rgba(255,255,255,0.28); color: #fff;
+    font-size: 18px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(37,99,235,0.48); cursor: pointer; z-index: 60;
+    transition: transform 0.25s ease, opacity 0.25s ease, right 0.25s ease;
+  }
+  .fball.docked { right: -16px; opacity: 0.42; transform: scale(0.92); }
+  .fball.hidden { display: none; }
+  .edge-handle {
+    position: absolute; right: 0; top: 44%; width: 12px; height: 72px; z-index: 60;
+    display: none; align-items: center; justify-content: flex-end; cursor: pointer;
+  }
+  .edge-handle.show { display: flex; }
+  .edge-handle span {
+    width: 4px; height: 52px; border-radius: 4px 0 0 4px; background: rgba(96,165,250,0.75);
+    box-shadow: 0 0 10px rgba(59,130,246,0.6);
+  }
+
+  /* Quick Drag-Lock Pill (Floats subtly at bottom-left when in trackpad/direct mode) */
+  .drag-pill {
+    position: absolute; left: 10px; bottom: 18px; z-index: 50;
+    border: 1px solid var(--border); background: rgba(16,21,31,0.78); backdrop-filter: blur(10px);
+    color: #cbd5e1; border-radius: 999px; padding: 6px 11px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .drag-pill.on { background: var(--blue); border-color: #93c5fd; color: #fff; }
+  .drag-pill.hidden { display: none; }
+
+  /* Expanded Bottom Control Drawer (Scheme B Pro) */
+  .drawer-mask {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.45); z-index: 70;
+    display: none; align-items: flex-end;
+  }
+  .drawer-mask.open { display: flex; }
+  .drawer {
+    width: 100%; background: rgba(18,23,34,0.97); backdrop-filter: blur(22px);
+    border-top: 1px solid rgba(255,255,255,0.14); border-radius: 24px 24px 0 0;
+    padding: 10px 14px 26px; display: flex; flex-direction: column; gap: 12px;
+    max-height: 82%; overflow-y: auto; animation: up 0.2s ease-out;
+  }
+  @keyframes up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .grab { width: 38px; height: 4px; border-radius: 3px; background: #475569; margin: 0 auto; }
+
+  /* Window / Tab Switcher inside Drawer */
+  .win-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .win-tabs::-webkit-scrollbar { display: none; }
+  .wtab {
+    flex: none; padding: 7px 11px; border-radius: 11px; border: 1px solid var(--border);
+    background: #1c2434; color: #cbd5e1; font-size: 12px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .wtab.active { background: rgba(59,130,246,0.22); border-color: var(--blue); color: #fff; }
+  .wtab-add { border-style: dashed; color: #93c5fd; }
+
+  /* Zoom Slider Row */
+  .zoom-row {
+    display: flex; align-items: center; gap: 8px; background: #121824; border: 1px solid var(--border);
+    border-radius: 12px; padding: 8px 10px; font-size: 12px;
+  }
+  .zoom-row input[type=range] { flex: 1; accent-color: var(--blue); }
+  .zbtn {
+    border: 1px solid var(--border); background: #1d2638; color: #e2e8f0; border-radius: 8px;
+    padding: 4px 8px; font-size: 11px; cursor: pointer;
+  }
+  .zbtn.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* 8-Grid Actions */
+  .grid8 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .gbtn {
+    border: 1px solid rgba(255,255,255,0.07); background: #1c2434; color: #e2e8f0;
+    border-radius: 14px; padding: 11px 4px; display: flex; flex-direction: column;
+    align-items: center; gap: 5px; font-size: 11px; cursor: pointer;
+  }
+  .gbtn.on { background: rgba(59,130,246,0.24); border-color: var(--blue); color: #fff; }
+  .gbtn.danger { background: rgba(239,68,68,0.16); color: #fca5a5; }
+  .gbtn span { font-size: 17px; }
+
+  /* Window Picker Sub-panel */
+  .win-picker {
+    background: #121824; border: 1px solid rgba(59,130,246,0.3); border-radius: 14px;
+    padding: 10px; display: none; flex-direction: column; gap: 6px;
+  }
+  .win-picker.open { display: flex; }
+  .wp-item {
+    display: flex; align-items: center; justify-content: space-between; padding: 8px 10px;
+    border-radius: 10px; background: #1b2333; cursor: pointer; font-size: 12px;
+  }
+  .wp-item:hover { background: #243046; }
+
+  /* Portrait Split Trackpad Deck */
+  .deck {
+    background: #131823; border-top: 1px solid var(--border); padding: 8px 10px 22px;
+    display: none; flex-direction: column; gap: 7px; z-index: 45;
+  }
+  .deck.open { display: flex; }
+  .deck-pad {
+    height: 150px; border-radius: 14px; background: linear-gradient(180deg, #1b2232, #141925);
+    border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: #7e8da6; font-size: 12px; touch-action: none;
+  }
+  .deck-clicks { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .dc-btn {
+    padding: 10px 6px; border-radius: 10px; border: 1px solid var(--border); background: #1e2636;
+    color: #e2e8f0; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .dc-btn.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* Extra Key Bar */
+  .keybar {
+    background: #121722; border-top: 1px solid var(--border); padding: 8px 10px 22px;
+    display: none; flex-direction: column; gap: 7px; z-index: 46;
+  }
+  .keybar.open { display: flex; }
+  .ime-row { display: flex; gap: 6px; }
+  .ime-row input {
+    flex: 1; background: #090d14; border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 10px; color: #fff; font-size: 13px;
+  }
+  .ime-row button {
+    border: none; background: var(--blue); color: #fff; border-radius: 10px; padding: 0 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .kstrip { display: flex; gap: 5px; overflow-x: auto; }
+  .kstrip::-webkit-scrollbar { display: none; }
+  .kb {
+    flex: none; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: #1d2536; color: #e2e8f0; font-size: 11px; cursor: pointer;
+  }
+  .kb.armed { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  .toast {
+    position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 90;
+    background: rgba(12,17,28,0.94); border: 1px solid rgba(59,130,246,0.45); color: #fff;
+    padding: 6px 14px; border-radius: 999px; font-size: 12px; display: none; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+  <!-- Left: Interactive Test Controls & Live Event Inspector -->
+  <aside class="side-guide">
+    <div>
+      <h1>方案 B 完整版 · 控制界面交互演练台</h1>
+      <p>右侧手机画布可直接实操：滑动移光标、单击/双击、右键、开「拖拽锁」拖窗口、缩放看小地图、切窗口/单窗口适配手机比例、测悬浮球三态显隐。</p>
+    </div>
+
+    <div class="guide-sec">
+      <h3>快速模拟手机环境</h3>
+      <div class="sim-bar">
+        <button class="sim-btn" id="btnOrient" onclick="toggleOrient()">🔄 切换横屏 / 竖屏</button>
+        <button class="sim-btn" onclick="setBallState('docked')">🌘 悬浮球贴边半隐</button>
+        <button class="sim-btn" onclick="setBallState('hidden')">🫥 全隐藏(3px细条)</button>
+        <button class="sim-btn" onclick="setBallState('normal')">🔵 恢复悬浮球</button>
+      </div>
+    </div>
+
+    <div class="guide-sec">
+      <h3>你可以在右侧手机里直接试这些动作</h3>
+      <ul>
+        <li><b>单击 / 双击 / 右键</b>：在画布上点 1 下=左键单击，快点 2 下=双击，右键(或长按)=右键菜单</li>
+        <li><b>拖拽窗口</b>：点左下角「拖拽锁」或底座「按住拖」，拖动画面里的 VS Code 窗口</li>
+        <li><b>放大 / 缩放 / 锁画布</b>：点悬浮球 ☰ → 拖动缩放条看右上角 <b>Minimap 小地图</b> 与「锁画布」</li>
+        <li><b>窗口切换 &amp; 1:1 适配</b>：点悬浮球 ☰ → 在「完整桌面 / VS Code 单窗口 / 原生终端」间秒切，点「适配手机」看单窗口自动重排</li>
+      </ul>
+    </div>
+
+    <div class="guide-sec">
+      <h3>实时发往远端的控制指令日志</h3>
+      <div class="log-box" id="logBox"><div><b>[就绪]</b> 已连接 主力台式机 RTX 4090 (LAN 1.2ms · 4K 120Hz)</div></div>
+    </div>
+  </aside>
+
+  <!-- Right: Interactive iPhone Session Prototype -->
+  <div class="phone-wrap">
+    <div class="phone" id="phone">
+      <div class="status-bar"><span>15:05</span><div class="island"></div><span>5G  100%</span></div>
+
+      <div class="stage-wrap">
+        <div class="canvas-viewport" id="viewport">
+          <!-- Top compact status chip -->
+          <div class="top-chip" id="topChip" onclick="openDrawer()" title="点击打开控制抽屉">
+            <span class="dot-g"></span>
+            <span id="chipText">完整桌面 · 120fps · 1.2ms</span>
+          </div>
+
+          <!-- Zoom Minimap -->
+          <div class="minimap" id="minimap" onclick="resetZoom()" title="点击重置 1.0×">
+            <div class="minimap-box" id="minimapBox"></div>
+            <span class="minimap-lbl" id="minimapLbl">1.0×</span>
+          </div>
+
+          <!-- Scalable Canvas Content -->
+          <div class="canvas-inner" id="canvasInner">
+            <!-- Desktop / Single-Window View -->
+            <div class="remote-desktop" id="desktopView">
+              <!-- Draggable Window 1: VS Code -->
+              <div class="win-box" id="winCode" style="left:8%;top:12%;width:84%;height:56%">
+                <div class="win-hdr">
+                  <span>VS Code — remoteG / ios.ts</span>
+                  <div class="win-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="win-body">
+                  <div><span class="kw">export function</span> <span class="fn">onGesture</span>(e: Touch) {</div>
+                  <div>&nbsp;&nbsp;<span class="kw">if</span> (e.isDragLocked) <span class="fn">dragWindow</span>(e.dx, e.dy);</div>
+                  <div>&nbsp;&nbsp;<span class="kw">return</span> <span class="str">"4K@144Hz + QOI 无损文字"</span>;</div>
+                  <div>}</div>
+                  <span class="win-btn-demo">可点我测试单击 / 双击 / 拖动窗口</span>
+                </div>
+              </div>
+              <!-- Window 2: Chrome (hidden in single-window mode) -->
+              <div class="win-box" id="winBrowser" style="left:16%;top:54%;width:76%;height:34%">
+                <div class="win-hdr"><span>Chrome — GitHub / remoteG</span><div class="win-dots"><span></span><span></span></div></div>
+                <div class="win-body">
+                  <div>★ <b>remoteG</b> · 局域网 4K@144Hz 窗口级远控</div>
+                  <div style="color:#64748b">切到「单窗口专注」时，此窗口自动后台暂停省流</div>
+                </div>
+              </div>
+              <div class="taskbar" id="taskbar"><span>⊞ 开始</span><span>VS Code</span><span>Chrome</span><span>PowerShell</span></div>
+            </div>
+
+            <!-- Native Terminal PTY View -->
+            <div class="pty-view" id="ptyView">
+              <div><span style="color:#60a5fa">jxcq@RTX4090</span>:<span style="color:#c084fc">~/remoteG</span>$ cargo test --workspace</div>
+              <div style="color:#94a3b8">running 42 tests ... ok. 42 passed; 0 failed</div>
+              <div><span style="color:#60a5fa">jxcq@RTX4090</span>:<span style="color:#c084fc">~/remoteG</span>$ ./scripts/ios-build.sh --ipa</div>
+              <div style="color:#4ade80">✓ BUILD SUCCEEDED (7.7 MB)</div>
+              <div><span style="color:#60a5fa">jxcq@RTX4090</span>:<span style="color:#c084fc">~/remoteG</span>$ <span style="background:#34d399;color:#000">&nbsp;</span></div>
+            </div>
+
+            <!-- Virtual Cursor -->
+            <div class="vcursor" id="vcursor">
+              <div class="drag-ring"></div>
+              <svg width="20" height="20" viewBox="0 0 24 24">
+                <path d="M4 2 L4 19 L9 14.5 L12.5 21 L15 19.7 L11.5 13.5 L18 13.5 Z" fill="#fff" stroke="#000" stroke-width="1.6"/>
+              </svg>
+            </div>
+            <div class="click-ripple" id="ripple"></div>
+          </div>
+
+          <!-- Quick Drag-Lock Pill -->
+          <button class="drag-pill" id="dragPill" onclick="toggleDragLock()">✋ 拖拽锁: 关</button>
+
+          <!-- Floating Ball (3-State) -->
+          <button class="fball" id="fball" onclick="openDrawer()" title="打开控制抽屉">☰</button>
+          <div class="edge-handle" id="edgeHandle" onclick="setBallState('normal')" title="轻扫唤回悬浮球"><span></span></div>
+        </div>
+
+        <!-- Optional Portrait Split Trackpad Deck -->
+        <div class="deck" id="deck">
+          <div class="deck-pad" id="deckPad">
+            <b style="color:#cbd5e1;font-size:13px">分屏触控底座（画面零遮挡）</b>
+            <span style="margin-top:4px;font-size:11px">单指滑移光标 · 轻点左键 · 配合「按住拖」移动窗口</span>
+          </div>
+          <div class="deck-clicks">
+            <button class="dc-btn" onclick="fireClick('left')">左键</button>
+            <button class="dc-btn" id="deckDragBtn" onclick="toggleDragLock()">按住拖</button>
+            <button class="dc-btn" onclick="fireClick('right')">右键</button>
+          </div>
+        </div>
+
+        <!-- Optional Extra Key Bar -->
+        <div class="keybar" id="keybar">
+          <div class="ime-row">
+            <input id="imeInput" placeholder="拉起 iOS 中文/英文输入法直发远端…" />
+            <button onclick="sendIme()">发送</button>
+          </div>
+          <div class="kstrip">
+            <button class="kb" onclick="armMod(this,'Ctrl')">Ctrl</button>
+            <button class="kb" onclick="armMod(this,'Alt')">Alt</button>
+            <button class="kb" onclick="armMod(this,'Win')">Win</button>
+            <button class="kb" onclick="armMod(this,'Shift')">Shift</button>
+            <button class="kb" onclick="sendKey('Esc')">Esc</button>
+            <button class="kb" onclick="sendKey('Tab')">Tab</button>
+            <button class="kb" onclick="sendKey('Ctrl+C')">Ctrl+C</button>
+            <button class="kb" onclick="sendKey('Ctrl+V')">Ctrl+V</button>
+            <button class="kb" onclick="sendKey('Alt+Tab')">Alt+Tab</button>
+            <button class="kb" onclick="toggleKeybar()">收起</button>
+          </div>
+        </div>
+
+        <!-- Expanded Bottom Control Drawer -->
+        <div class="drawer-mask" id="drawerMask" onclick="if(event.target===this)closeDrawer()">
+          <div class="drawer">
+            <div class="grab"></div>
+
+            <!-- Window & Multi-Tab Switcher -->
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#94a3b8">
+              <b>窗口与会话切换（非活跃自动省流）</b>
+              <span id="fitStateLbl" style="color:#60a5fa">完整桌面</span>
+            </div>
+            <div class="win-tabs">
+              <button class="wtab active" id="tab-desktop" onclick="switchView('desktop')">🖥 完整桌面</button>
+              <button class="wtab" id="tab-vscode" onclick="switchView('vscode')">🧩 VS Code</button>
+              <button class="wtab" id="tab-pty" onclick="switchView('pty')">💻 原生终端</button>
+              <button class="wtab wtab-add" onclick="toggleWinPicker()">＋ 添窗口</button>
+            </div>
+            <div class="win-picker" id="winPicker">
+              <div class="wp-item" onclick="switchView('vscode');toggleWinPicker()"><span>🧩 VS Code — remoteG</span><span style="color:#60a5fa">专注打开 ›</span></div>
+              <div class="wp-item" onclick="switchView('desktop');toggleWinPicker()"><span>🌐 Chrome — GitHub</span><span style="color:#60a5fa">专注打开 ›</span></div>
+              <div class="wp-item" onclick="switchView('pty');toggleWinPicker()"><span>💻 PowerShell / zsh (PTY)</span><span style="color:#4ade80">新建终端 ›</span></div>
+            </div>
+
+            <!-- Zoom & Canvas Lock Controls -->
+            <div class="zoom-row">
+              <span>🔍 缩放</span>
+              <input type="range" id="zoomSlider" min="100" max="350" value="100" oninput="setZoom(this.value/100)" />
+              <span id="zoomVal" style="width:34px;text-align:right;font-family:monospace">1.0×</span>
+              <button class="zbtn" onclick="resetZoom()">1.0×</button>
+              <button class="zbtn" id="btnLockCanvas" onclick="toggleLockCanvas()">🔓 锁画布</button>
+            </div>
+
+            <!-- 8-Grid Core Controls -->
+            <div class="grid8">
+              <button class="gbtn on" id="gMode" onclick="toggleInputMode()"><span>🖱</span><b id="gModeLbl">触控板</b></button>
+              <button class="gbtn" id="gDeck" onclick="toggleDeck();closeDrawer()"><span>📱</span>分屏底座</button>
+              <button class="gbtn" id="gKey" onclick="toggleKeybar();closeDrawer()"><span>⌨</span>快捷键盘</button>
+              <button class="gbtn" id="gFit" onclick="toggleMobileFit()"><span>📐</span>适配手机</button>
+              <button class="gbtn" onclick="toggleOrient();closeDrawer()"><span>🔄</span>横竖屏</button>
+              <button class="gbtn" onclick="setBallState('hidden');closeDrawer()"><span>🫥</span>全隐藏UI</button>
+              <button class="gbtn" onclick="cycleQuality()"><span>⚡</span><b id="qLbl">4K原画</b></button>
+              <button class="gbtn danger" onclick="showToast('已断开并返回设备页');closeDrawer()"><span>✕</span>断开</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+      </div>
+      <div class="home-bar"></div>
+    </div>
+  </div>
+
+<script>
+  const state = {
+    view: 'desktop', // desktop | vscode | pty
+    inputMode: 'trackpad', // trackpad | direct
+    dragLocked: false,
+    canvasLocked: false,
+    mobileFit: false,
+    scale: 1, tx: 0, ty: 0,
+    cx: 50, cy: 45,
+    winX: 8, winY: 12,
+    qualityIdx: 0,
+    armedMods: [],
+  };
+  const qualities = ['4K原画', '自动画质', '均衡', '流畅省流'];
+
+  function log(tag, msg) {
+    const box = document.getElementById('logBox');
+    const div = document.createElement('div');
+    div.innerHTML = `<b>[${tag}]</b> ${msg}`;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+  let tt;
+  function showToast(m) {
+    const el = document.getElementById('toast'); el.textContent = m; el.style.display = 'block';
+    clearTimeout(tt); tt = setTimeout(() => el.style.display = 'none', 1600);
+  }
+
+  // 3-State Floating Ball (normal | docked | hidden)
+  function setBallState(mode) {
+    const ball = document.getElementById('fball');
+    const handle = document.getElementById('edgeHandle');
+    const chip = document.getElementById('topChip');
+    const dp = document.getElementById('dragPill');
+    ball.className = 'fball' + (mode === 'docked' ? ' docked' : mode === 'hidden' ? ' hidden' : '');
+    handle.className = 'edge-handle' + (mode === 'hidden' ? ' show' : '');
+    chip.className = 'top-chip' + (mode === 'docked' ? ' dimmed' : mode === 'hidden' ? ' hidden' : '');
+    dp.className = 'drag-pill' + (state.dragLocked ? ' on' : '') + (mode === 'hidden' ? ' hidden' : '');
+    log('UI三态', mode === 'normal' ? '悬浮球正常显示' : mode === 'docked' ? '3秒无操作自动贴边半隐 (42%透明)' : '进入全隐藏专注态（仅留侧边3px呼吸细条）');
+  }
+
+  function openDrawer() { setBallState('normal'); document.getElementById('drawerMask').classList.add('open'); }
+  function closeDrawer() { document.getElementById('drawerMask').classList.remove('open'); }
+  function toggleWinPicker() { document.getElementById('winPicker').classList.toggle('open'); }
+
+  // Window & View Switcher
+  function switchView(v) {
+    state.view = v;
+    ['desktop','vscode','pty'].forEach(id => document.getElementById('tab-'+id).classList.toggle('active', id===v));
+    const desk = document.getElementById('desktopView');
+    const pty = document.getElementById('ptyView');
+    const wCode = document.getElementById('winCode');
+    const wBro = document.getElementById('winBrowser');
+    const tb = document.getElementById('taskbar');
+    if (v === 'pty') {
+      desk.style.display = 'none'; pty.style.display = 'block';
+      document.getElementById('chipText').textContent = '原生终端 PTY · 1.2ms';
+      document.getElementById('fitStateLbl').textContent = '原生终端 (零视频流量)';
+    } else if (v === 'vscode') {
+      desk.style.display = 'block'; pty.style.display = 'none';
+      wBro.style.display = 'none'; tb.style.display = 'none';
+      wCode.style.left = '2%'; wCode.style.top = '2%'; wCode.style.width = '96%'; wCode.style.height = '96%';
+      desk.classList.add('fit-mobile-win');
+      document.getElementById('chipText').textContent = '单窗口: VS Code · 1:1适配';
+      document.getElementById('fitStateLbl').textContent = '单窗口专注（已适配手机宽）';
+    } else {
+      desk.style.display = 'block'; pty.style.display = 'none';
+      wBro.style.display = 'block'; tb.style.display = 'flex';
+      wCode.style.left = state.winX + '%'; wCode.style.top = state.winY + '%'; wCode.style.width = '84%'; wCode.style.height = '56%';
+      desk.classList.remove('fit-mobile-win');
+      document.getElementById('chipText').textContent = '完整桌面 · 120fps · 1.2ms';
+      document.getElementById('fitStateLbl').textContent = '完整桌面 (4K@144Hz)';
+    }
+    log('窗口切换', `切换至 ${v === 'desktop' ? '完整桌面' : v === 'vscode' ? '单窗口专注 (VS Code) + 后台窗口自动暂停' : '原生终端 PTY'}`);
+    closeDrawer();
+  }
+
+  function toggleMobileFit() {
+    state.mobileFit = !state.mobileFit;
+    document.getElementById('gFit').classList.toggle('on', state.mobileFit);
+    if (state.mobileFit) {
+      switchView('vscode');
+      showToast('已通知远端窗口 1:1 反向适配手机竖屏宽度');
+    } else {
+      switchView('desktop');
+      showToast('已恢复远端原始分辨率');
+    }
+  }
+
+  // Zoom + Minimap + Lock Canvas
+  function setZoom(s) {
+    if (state.canvasLocked) { showToast('画布已锁定，请先解锁再缩放'); return; }
+    state.scale = Math.max(1, Math.min(3.5, s));
+    document.getElementById('zoomSlider').value = Math.round(state.scale * 100);
+    document.getElementById('zoomVal').textContent = state.scale.toFixed(1) + '×';
+    const inner = document.getElementById('canvasInner');
+    if (state.scale <= 1.01) { state.tx = 0; state.ty = 0; }
+    else { state.tx = -(state.scale - 1) * 120; state.ty = -(state.scale - 1) * 90; }
+    inner.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
+    const mm = document.getElementById('minimap');
+    const box = document.getElementById('minimapBox');
+    mm.classList.toggle('show', state.scale > 1.05);
+    box.style.width = (100 / state.scale) + '%';
+    box.style.height = (100 / state.scale) + '%';
+    box.style.left = (Math.abs(state.tx) / (380 * state.scale) * 100) + '%';
+    box.style.top = (Math.abs(state.ty) / (600 * state.scale) * 100) + '%';
+    document.getElementById('minimapLbl').textContent = state.scale.toFixed(1) + '×';
+    log('画面缩放', `倍率 ${state.scale.toFixed(1)}×（小地图同步更新）`);
+  }
+  function resetZoom() { state.canvasLocked = false; document.getElementById('btnLockCanvas').classList.remove('on'); setZoom(1); showToast('已复位 1.0× 视口'); }
+  function toggleLockCanvas() {
+    state.canvasLocked = !state.canvasLocked;
+    const b = document.getElementById('btnLockCanvas');
+    b.classList.toggle('on', state.canvasLocked);
+    b.textContent = state.canvasLocked ? '🔒 已锁定' : '🔓 锁画布';
+    log('画布锁', state.canvasLocked ? '已锁定缩放与平移（防止误触）' : '已解锁画布');
+  }
+
+  // Input Mode / Drag Lock / Deck / Keybar / Orientation
+  function toggleInputMode() {
+    state.inputMode = state.inputMode === 'trackpad' ? 'direct' : 'trackpad';
+    document.getElementById('gModeLbl').textContent = state.inputMode === 'trackpad' ? '触控板' : '直触模式';
+    document.getElementById('vcursor').style.display = state.inputMode === 'trackpad' ? 'block' : 'none';
+    showToast(state.inputMode === 'trackpad' ? '触控板模式：全屏相对滑动移光标' : '直触模式：指哪打哪，长按右键');
+    log('输入模式', state.inputMode === 'trackpad' ? '切换为虚拟触控板模式' : '切换为屏幕直触模式');
+  }
+  function toggleDragLock() {
+    state.dragLocked = !state.dragLocked;
+    document.getElementById('vcursor').classList.toggle('dragging', state.dragLocked);
+    const p = document.getElementById('dragPill');
+    p.classList.toggle('on', state.dragLocked);
+    p.textContent = state.dragLocked ? '✋ 拖拽锁: 开(滑动即拖)' : '✋ 拖拽锁: 关';
+    document.getElementById('deckDragBtn').classList.toggle('on', state.dragLocked);
+    log('拖拽锁', state.dragLocked ? '左键按下锁定 —— 现在单指滑动将直接拖动远端窗口/选区' : '左键释放，退出拖拽');
+  }
+  function toggleDeck() {
+    const d = document.getElementById('deck');
+    const on = !d.classList.contains('open');
+    d.classList.toggle('open', on);
+    document.getElementById('gDeck').classList.toggle('on', on);
+    if (on) { document.getElementById('keybar').classList.remove('open'); document.getElementById('gKey').classList.remove('on'); }
+    log('分屏底座', on ? '展开下半屏独立触控板（上半屏 100% 不遮挡）' : '收起分屏底座');
+  }
+  function toggleKeybar() {
+    const k = document.getElementById('keybar');
+    const on = !k.classList.contains('open');
+    k.classList.toggle('open', on);
+    document.getElementById('gKey').classList.toggle('on', on);
+    if (on) { document.getElementById('deck').classList.remove('open'); document.getElementById('gDeck').classList.remove('on'); }
+    log('快捷键盘', on ? '展开粘滞修饰键 + 中文 IME 直输条' : '收起快捷键盘条');
+  }
+  function toggleOrient() {
+    const ph = document.getElementById('phone');
+    const ls = ph.classList.toggle('landscape');
+    document.getElementById('btnOrient').classList.toggle('on', ls);
+    if (ls) { document.getElementById('deck').classList.remove('open'); document.getElementById('gDeck').classList.remove('on'); }
+    log('横竖屏', ls ? '切换横屏沉浸模式（自动隐藏底座）' : '切回竖屏模式');
+  }
+  function cycleQuality() {
+    state.qualityIdx = (state.qualityIdx + 1) % qualities.length;
+    document.getElementById('qLbl').textContent = qualities[state.qualityIdx];
+    log('画质切换', `已切换至 ${qualities[state.qualityIdx]}`);
+  }
+  function armMod(btn, m) {
+    btn.classList.toggle('armed');
+    if (state.armedMods.includes(m)) state.armedMods = state.armedMods.filter(x => x !== m);
+    else state.armedMods.push(m);
+  }
+  function sendKey(k) {
+    const combo = [...state.armedMods, k].join('+');
+    state.armedMods = [];
+    document.querySelectorAll('.kb.armed').forEach(b => b.classList.remove('armed'));
+    log('按键发送', combo); showToast('已发送 ' + combo);
+  }
+  function sendIme() {
+    const inp = document.getElementById('imeInput');
+    if (!inp.value) return;
+    log('文本直输', `"${inp.value}"`); showToast('已发送文本: ' + inp.value); inp.value = '';
+  }
+
+  // Interactive Pointer Simulation on Canvas & Deck (Click / Double-Click / Right-Click / Drag Window)
+  function showRipple(isRight) {
+    const r = document.getElementById('ripple');
+    r.style.left = state.cx + '%'; r.style.top = state.cy + '%';
+    r.className = 'click-ripple' + (isRight ? ' right' : '');
+    void r.offsetWidth;
+    r.classList.add('go');
+  }
+  function fireClick(btn, isDbl) {
+    showRipple(btn === 'right');
+    log('鼠标模拟', `${btn === 'right' ? '右键单击' : isDbl ? '左键双击' : '左键单击'} @ (${Math.round(state.cx*19.2)}, ${Math.round(state.cy*10.8)})`);
+    showToast(btn === 'right' ? '右键菜单' : isDbl ? '左键双击' : '左键单击');
+  }
+
+  function bindTouchArea(el, isDeck) {
+    let down = false, moved = false, lx = 0, ly = 0, lastTap = 0;
+    el.addEventListener('pointerdown', e => {
+      if (!isDeck && (e.target.closest('button') || e.target.closest('.top-chip') || e.target.closest('.minimap'))) return;
+      down = true; moved = false; lx = e.clientX; ly = e.clientY;
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      if (Math.hypot(dx, dy) > 3) moved = true;
+      lx = e.clientX; ly = e.clientY;
+      if (state.inputMode === 'trackpad' || isDeck || state.dragLocked) {
+        state.cx = Math.max(4, Math.min(94, state.cx + dx * 0.35));
+        state.cy = Math.max(4, Math.min(92, state.cy + dy * 0.25));
+        const cur = document.getElementById('vcursor');
+        cur.style.left = state.cx + '%'; cur.style.top = state.cy + '%';
+        if (state.dragLocked && state.view === 'desktop') {
+          state.winX = Math.max(0, Math.min(30, state.winX + dx * 0.25));
+          state.winY = Math.max(2, Math.min(38, state.winY + dy * 0.18));
+          const wc = document.getElementById('winCode');
+          wc.style.left = state.winX + '%'; wc.style.top = state.winY + '%';
+        }
+      }
+    });
+    el.addEventListener('pointerup', e => {
+      if (!down) return; down = false;
+      if (!moved) {
+        if (!isDeck && state.inputMode === 'direct') {
+          const rect = document.getElementById('canvasInner').getBoundingClientRect();
+          state.cx = ((e.clientX - rect.left) / rect.width) * 100;
+          state.cy = ((e.clientY - rect.top) / rect.height) * 100;
+        }
+        const now = Date.now();
+        const dbl = now - lastTap < 280;
+        lastTap = now;
+        fireClick(e.button === 2 ? 'right' : 'left', dbl);
+      } else if (state.dragLocked) {
+        log('拖拽完成', `窗口已移至 (${Math.round(state.winX)}%, ${Math.round(state.winY)}%)`);
+      }
+    });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); fireClick('right'); });
+  }
+  bindTouchArea(document.getElementById('viewport'), false);
+  bindTouchArea(document.getElementById('deckPad'), true);
+</script>
+</body>
+</html>

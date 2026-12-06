@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>方案 B · 单手极速直连风（对标 RustDesk Mobile / ToDesk）</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --card: #161b24;
+    --card2: #1d2430;
+    --border: #252e3d;
+    --text: #f0f4fa;
+    --sub: #8b97ab;
+    --accent: #3b82f6;
+    --accent2: #2563eb;
+    --green: #22c55e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at top, #172542 0%, #090c12 72%);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    color: var(--text); padding: 20px 12px;
+  }
+  .banner { max-width: 430px; width: 100%; margin-bottom: 14px; text-align: center; }
+  .banner h1 { font-size: 16px; margin: 0 0 4px; font-weight: 600; }
+  .banner p { font-size: 12px; color: #9aa7bd; margin: 0; }
+  .phone {
+    width: 393px; height: 812px; max-width: 100%; background: var(--bg);
+    border-radius: 50px; border: 7px solid #2b2c30;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.75); position: relative; overflow: hidden; display: flex; flex-direction: column;
+  }
+  .status-bar {
+    height: 54px; padding: 14px 26px 0; display: flex; align-items: center; justify-content: space-between;
+    font-size: 14px; font-weight: 600; position: relative; z-index: 50; flex: none;
+  }
+  .island { position: absolute; left: 50%; top: 11px; transform: translateX(-50%); width: 122px; height: 34px; background: #000; border-radius: 20px; }
+  .screen { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .scroll { flex: 1; overflow-y: auto; padding: 6px 16px 96px; }
+  .scroll::-webkit-scrollbar { display: none; }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, #60a5fa, #2563eb); }
+  .scan-btn {
+    border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px;
+    padding: 6px 12px; font-size: 12px; cursor: pointer;
+  }
+
+  /* Hero Quick Connect Card */
+  .hero-card {
+    background: linear-gradient(145deg, #1b2844, #141b29); border: 1px solid rgba(59,130,246,0.35);
+    border-radius: 20px; padding: 16px; margin-bottom: 16px; box-shadow: 0 12px 28px rgba(0,0,0,0.35);
+  }
+  .hero-label { font-size: 12px; color: #93c5fd; font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .hero-input-row { display: flex; gap: 8px; }
+  .hero-input {
+    flex: 1; background: rgba(10,14,22,0.75); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 13px; padding: 13px 14px; color: #fff; font-size: 16px; font-family: ui-monospace, monospace; outline: none;
+  }
+  .hero-input:focus { border-color: var(--accent); }
+  .hero-go {
+    width: 52px; border-radius: 13px; border: none; background: linear-gradient(135deg, #3b82f6, #2563eb);
+    color: #fff; font-size: 20px; font-weight: 700; cursor: pointer;
+  }
+  .hero-hints { display: flex; gap: 8px; margin-top: 10px; }
+  .chip {
+    font-size: 11px; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.06);
+    color: #cbd5e1; border: none; cursor: pointer;
+  }
+
+  /* Filter Pills */
+  .filters { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
+  .filters::-webkit-scrollbar { display: none; }
+  .f-pill {
+    flex: none; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--card); color: var(--sub); font-size: 13px; font-weight: 500; cursor: pointer;
+  }
+  .f-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Rich Device Card with One-Tap Actions */
+  .dev-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .dev-head { display: flex; align-items: center; gap: 12px; }
+  .dev-ava {
+    width: 44px; height: 44px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; background: #222d40; position: relative;
+  }
+  .dev-dot {
+    position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--green); border: 2px solid var(--card);
+  }
+  .dev-info { flex: 1; min-width: 0; }
+  .dev-name { font-size: 16px; font-weight: 600; }
+  .dev-meta { font-size: 12px; color: var(--sub); margin-top: 2px; }
+  .rtt-badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 8px; background: rgba(34,197,94,0.14); color: #4ade80; font-weight: 600;
+  }
+  .dev-actions { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .act-main {
+    padding: 10px; border-radius: 11px; border: none; background: var(--accent); color: #fff;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .act-sub {
+    padding: 10px; border-radius: 11px; border: 1px solid var(--border); background: var(--card2);
+    color: #dbe4f2; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+
+  /* Bottom Bar */
+  .tabbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 80px; padding: 8px 14px 24px;
+    background: rgba(16,20,28,0.92); backdrop-filter: blur(20px); border-top: 1px solid var(--border);
+    display: flex; justify-content: space-around; z-index: 30;
+  }
+  .tab {
+    flex: 1; border: none; background: transparent; color: var(--sub); display: flex; flex-direction: column;
+    align-items: center; gap: 3px; font-size: 11px; font-weight: 500; cursor: pointer;
+  }
+  .tab.active { color: var(--accent); }
+
+  /* Fullscreen Session with RustDesk Floating Ball + Action Drawer + Extra Key Bar */
+  .session {
+    position: absolute; inset: 0; background: #070a0f; z-index: 70; display: none; flex-direction: column;
+  }
+  .session.open { display: flex; }
+  .canvas-full {
+    flex: 1; position: relative; background: linear-gradient(160deg, #0f1c35 0%, #16182c 55%, #0c1220 100%);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .mock-desktop {
+    width: 94%; height: 68%; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
+    background: #141926; padding: 14px; position: relative; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .mock-title { font-size: 12px; color: #93c5fd; font-weight: 600; margin-bottom: 8px; }
+  .mock-code { font-family: ui-monospace, monospace; font-size: 11px; color: #94a3b8; line-height: 1.7; }
+  /* Floating Ball */
+  .fball {
+    position: absolute; right: 14px; top: 56%; width: 50px; height: 50px; border-radius: 50%;
+    background: rgba(37,99,235,0.92); border: 2px solid rgba(255,255,255,0.3); color: #fff;
+    font-size: 20px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(37,99,235,0.55); cursor: pointer; z-index: 80;
+  }
+  /* RustDesk Bottom Action Sheet */
+  .drawer {
+    position: absolute; left: 10px; right: 10px; bottom: 26px; background: rgba(20,25,35,0.96);
+    backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.12); border-radius: 22px;
+    padding: 14px; z-index: 85; display: none;
+  }
+  .drawer.open { display: block; }
+  .drawer-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .d-item {
+    background: #1e2636; border: none; border-radius: 14px; padding: 12px 6px; color: #e2e8f0;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;
+  }
+  .d-item.danger { background: rgba(239,68,68,0.18); color: #fca5a5; }
+  /* Extra Key Bar */
+  .keybar {
+    background: #131822; border-top: 1px solid var(--border); padding: 8px 10px 26px; display: none; flex-direction: column; gap: 8px; z-index: 82;
+  }
+  .keybar.open { display: flex; }
+  .ime-row { display: flex; gap: 6px; }
+  .ime-row input {
+    flex: 1; background: #0a0e16; border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 10px; color: #fff; font-size: 13px;
+  }
+  .ime-send { border: none; background: var(--accent); color: #fff; border-radius: 10px; padding: 0 14px; font-size: 13px; font-weight: 600; }
+  .krow { display: flex; gap: 6px; overflow-x: auto; }
+  .krow::-webkit-scrollbar { display: none; }
+  .kb { flex: none; padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border); background: #1c2432; color: #fff; font-size: 12px; cursor: pointer; }
+  .kb.on { background: var(--accent); border-color: var(--accent); }
+  .home-bar { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.85); z-index: 95; pointer-events: none; }
+  .toast { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); background: rgba(15,23,42,0.92); color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 12px; z-index: 99; display: none; }
+</style>
+</head>
+<body>
+  <div class="banner">
+    <h1>方案 B · 单手极速直连风（对标 RustDesk Mobile / ToDesk）</h1>
+    <p>顶部大号一键直连卡 + 设备卡直达桌面/终端/文件 + 贴边悬浮球与底部快捷抽屉</p>
+  </div>
+
+  <div class="phone">
+    <div class="status-bar"><span>14:45</span><div class="island"></div><span>5G  100%</span></div>
+    <div class="screen">
+      <div class="scroll">
+        <div class="topbar">
+          <div class="brand"><span class="brand-dot"></span>remoteG</div>
+          <button class="scan-btn" onclick="showToast('已扫描局域网：发现 2 台在线设备')">📡 扫局域网</button>
+        </div>
+
+        <div class="hero-card">
+          <div class="hero-label"><span>远程控制</span><span>支持 9 位码 / 局域网 IP</span></div>
+          <div class="hero-input-row">
+            <input class="hero-input" id="heroAddr" placeholder="输入 9 位短码或 IP" value="842 910 335" />
+            <button class="hero-go" onclick="openSession(document.getElementById('heroAddr').value)">→</button>
+          </div>
+          <div class="hero-hints">
+            <button class="chip" onclick="document.getElementById('heroAddr').value='192.168.1.18'">最近: 192.168.1.18</button>
+            <button class="chip" onclick="showToast('打开摄像头扫描配对二维码')">📷 扫码配对</button>
+          </div>
+        </div>
+
+        <div class="filters">
+          <button class="f-pill active">全部 (3)</button>
+          <button class="f-pill">局域网</button>
+          <button class="f-pill">收藏</button>
+          <button class="f-pill">中间站</button>
+        </div>
+
+        <div class="dev-card">
+          <div class="dev-head">
+            <div class="dev-ava">⊞<span class="dev-dot"></span></div>
+            <div class="dev-info">
+              <div class="dev-name">主力台式机 RTX 4090</div>
+              <div class="dev-meta">192.168.1.25 · 4K 144Hz</div>
+            </div>
+            <span class="rtt-badge">1.4ms LAN</span>
+          </div>
+          <div class="dev-actions">
+            <button class="act-main" onclick="openSession('主力台式机 RTX 4090')">控制桌面</button>
+            <button class="act-sub" onclick="showToast('直连原生终端 (PTY)')">终端</button>
+            <button class="act-sub" onclick="showToast('打开文件传输队列')">文件</button>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <div class="dev-head">
+            <div class="dev-ava"><span class="dev-dot"></span></div>
+            <div class="dev-info">
+              <div class="dev-name">MacBook Pro · M4</div>
+              <div class="dev-meta">中间站 842-910-335 · Apple Silicon</div>
+            </div>
+            <span class="rtt-badge" style="background:rgba(59,130,246,0.16);color:#60a5fa">11ms P2P</span>
+          </div>
+          <div class="dev-actions">
+            <button class="act-main" onclick="openSession('MacBook Pro · M4')">控制桌面</button>
+            <button class="act-sub" onclick="showToast('直连原生终端 (PTY)')">终端</button>
+            <button class="act-sub" onclick="showToast('打开文件传输队列')">文件</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabbar">
+        <button class="tab active"><span>⚡</span><span>连接</span></button>
+        <button class="tab" onclick="showToast('切换到中间站房间')"><span>🔗</span><span>中间站</span></button>
+        <button class="tab" onclick="showToast('切换到设置页')"><span>⚙</span><span>我的</span></button>
+      </div>
+
+      <!-- Session -->
+      <div class="session" id="sess">
+        <div class="canvas-full" onclick="closeDrawer()">
+          <div class="mock-desktop">
+            <div class="mock-title" id="sessTitle">主力台式机 RTX 4090 · 4K@144Hz</div>
+            <div class="mock-code">
+              > 全屏沉浸式远程桌面<br/>
+              > 轻点右侧蓝色悬浮球打开快捷控制抽屉<br/>
+              > 支持双指捏合缩放 1×~4× 与触控板/直触切换<br/>
+              > 底部一键呼出 RustDesk 风格粘滞修饰键 + 中文直输条
+            </div>
+          </div>
+          <button class="fball" onclick="event.stopPropagation();toggleDrawer()">☰</button>
+        </div>
+
+        <div class="drawer" id="drawer">
+          <div class="drawer-grid">
+            <button class="d-item" onclick="showToast('已切换：触控板 ↔ 直触');closeDrawer()"><span>🖱</span>触控模式</button>
+            <button class="d-item" onclick="toggleKeybar();closeDrawer()"><span>⌨</span>快捷键盘</button>
+            <button class="d-item" onclick="showToast('已适配手机虚拟屏分辨率');closeDrawer()"><span>📱</span>适配屏幕</button>
+            <button class="d-item" onclick="showToast('画质已切至 4K 原画');closeDrawer()"><span>⚡</span>原画质</button>
+            <button class="d-item" onclick="showToast('已打开原生终端标签');closeDrawer()"><span>💻</span>终端 PTY</button>
+            <button class="d-item" onclick="showToast('已打开文件传输');closeDrawer()"><span>📁</span>传文件</button>
+            <button class="d-item" onclick="showToast('已锁定画布缩放');closeDrawer()"><span>🔒</span>锁缩放</button>
+            <button class="d-item danger" onclick="closeSession()"><span>✕</span>断开返回</button>
+          </div>
+        </div>
+
+        <div class="keybar" id="keybar">
+          <div class="ime-row">
+            <input placeholder="点此用 iOS 中文/英文输入法直发远端…" />
+            <button class="ime-send" onclick="showToast('已发送文本到远端')">发送</button>
+          </div>
+          <div class="krow">
+            <button class="kb" onclick="this.classList.toggle('on')">Ctrl</button>
+            <button class="kb" onclick="this.classList.toggle('on')">Alt</button>
+            <button class="kb" onclick="this.classList.toggle('on')">Win</button>
+            <button class="kb" onclick="this.classList.toggle('on')">Shift</button>
+            <button class="kb" onclick="showToast('Esc')">Esc</button>
+            <button class="kb" onclick="showToast('Ctrl+C')">Ctrl+C</button>
+            <button class="kb" onclick="showToast('Ctrl+V')">Ctrl+V</button>
+            <button class="kb" onclick="showToast('Alt+Tab')">Alt+Tab</button>
+            <button class="kb" onclick="toggleKeybar()">收起</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+    <div class="home-bar"></div>
+  </div>
+
+<script>
+  function openSession(title) {
+    document.getElementById('sessTitle').textContent = title + ' · 4K@144Hz';
+    document.getElementById('sess').classList.add('open');
+  }
+  function closeSession() {
+    closeDrawer();
+    document.getElementById('keybar').classList.remove('open');
+    document.getElementById('sess').classList.remove('open');
+  }
+  function toggleDrawer() { document.getElementById('drawer').classList.toggle('open'); }
+  function closeDrawer() { document.getElementById('drawer').classList.remove('open'); }
+  function toggleKeybar() { document.getElementById('keybar').classList.toggle('open'); }
+  let tt;
+  function showToast(m) {
+    const el = document.getElementById('toast'); el.textContent = m; el.style.display = 'block';
+    clearTimeout(tt); tt = setTimeout(() => el.style.display = 'none', 1600);
+  }
+</script>
+</body>
+</html>

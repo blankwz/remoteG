@@ -82,13 +82,11 @@ import {
 import {
   loadMobileInputMode,
   saveMobileInputMode,
-  type MobileInputMode,
 } from "../mobile/trackpad";
 import { acquireScreenWakeLock } from "../mobile/ios";
-import { IosSessionBar } from "../mobile/IosSessionBar";
-import { MobileFloatingBall } from "../mobile/MobileFloatingBall";
+import { UuControlCenter } from "../mobile/uu/UuControlCenter";
 import { MobileKeyboardBar } from "../mobile/MobileKeyboardBar";
-import { MobileTouchOverlay } from "../mobile/MobileTouchOverlay";
+import { MobileTouchOverlay, type UuControlMode } from "../mobile/MobileTouchOverlay";
 import { MobileTrackpadDeck } from "../mobile/MobileTrackpadDeck";
 import styles from "../session/Session.module.css";
 
@@ -378,7 +376,10 @@ export function Session({ deviceId }: { deviceId: string }) {
     }, 1200);
   }, [capsulePinned, capsulePanelOpen]);
   const [mobileInputMode, setMobileInputMode] =
-    useState<MobileInputMode>(loadMobileInputMode);
+    useState<UuControlMode>(loadMobileInputMode);
+  const [mobileVirtualMouse, setMobileVirtualMouse] = useState(false);
+  const [mobileSensitivity, setMobileSensitivity] = useState(1.6);
+  const [mobileCanvasLocked, setMobileCanvasLocked] = useState(false);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false);
   const [mobileDeckOpen, setMobileDeckOpen] = useState(false);
   const [mobileViewport, setMobileViewport] =
@@ -1452,7 +1453,7 @@ function readInitialSidebarOpen(): boolean {
 
   return (
     <main className={styles.page}>
-      {!immersiveFs && (
+      {!immersiveFs && !isMobile && (
         <header
           data-tauri-drag-region
           style={{
@@ -2774,6 +2775,9 @@ function readInitialSidebarOpen(): boolean {
                   viewport={mobileViewport}
                   onViewportChange={setMobileViewport}
                   onThreeFingerTap={() => setMobileKeyboardOpen((v) => !v)}
+                  sensitivity={mobileSensitivity}
+                  canvasLocked={mobileCanvasLocked}
+                  showVirtualMouse={mobileVirtualMouse}
                 />
               )}
             </div>
@@ -2781,61 +2785,59 @@ function readInitialSidebarOpen(): boolean {
         </div>
       </div>
 
-      {/* 移动端顶部极简状态胶囊 + 低侵入悬浮球 + 极客快捷键盘条（借鉴 Moonlight-iOS + Scrcpy + RustDesk Mobile） */}
+      {/* 网易 UU 远程 iOS 风格：三态悬浮球 + 5 大一级菜单控制中心 + 分屏底座 + 虚拟键盘条 */}
       {isMobile && (
         <>
-          <IosSessionBar
+          <UuControlCenter
             deviceName={deviceName}
             routeTag={routeTag}
-            inputMode={mobileInputMode}
-            deckOpen={mobileDeckOpen}
-            keyboardOpen={mobileKeyboardOpen}
-            zoomScale={mobileViewport.scale}
-            onToggleInputMode={() => {
-              const next: MobileInputMode =
-                mobileInputMode === "trackpad" ? "direct" : "trackpad";
-              setMobileInputMode(next);
-              saveMobileInputMode(next);
+            tabs={tabs.map((t) => ({
+              id: t.id,
+              title:
+                t.kind === "term"
+                  ? t.title || "原生终端"
+                  : t.id === DESKTOP_PRIMARY_ID
+                    ? "完整桌面"
+                    : titleCacheRef.current.get(t.id) || `窗口 ${t.id.slice(-4)}`,
+              kind:
+                t.kind === "term"
+                  ? "term"
+                  : t.id === DESKTOP_PRIMARY_ID
+                    ? "desktop"
+                    : "window",
+            }))}
+            activeTabId={activeId}
+            remoteWindows={winDropList}
+            onSelectTab={setActiveId}
+            onOpenRemoteWindow={(w) => {
+              titleCacheRef.current.set(w.id, w.title || w.process || w.id);
+              openTab(w.id);
+            }}
+            onRefreshWindows={() => {
+              void import("../api/windows")
+                .then(({ listWindows }) => listWindows(deviceId))
+                .then(setWinDropList)
+                .catch(() => undefined);
+            }}
+            controlMode={mobileInputMode}
+            onChangeControlMode={(mode) => {
+              setMobileInputMode(mode);
+              if (mode === "trackpad" || mode === "direct") {
+                saveMobileInputMode(mode);
+              }
               showToast(
-                next === "trackpad"
-                  ? "已切换为「触控板模式」：单指移动指针、轻点左键、双指右键/滚轮"
-                  : "已切换为「直触模式」：点哪控哪，单指拖动惯性滚动",
+                mode === "trackpad"
+                  ? "指针模式：单指移光标、轻点左键、长按0.35s拖窗口、双指右键/滚轮"
+                  : mode === "direct"
+                    ? "触控模式：指哪点哪，双指捏合缩放"
+                    : "观看模式：已屏蔽远端键鼠操作，防误触",
                 false,
               );
             }}
-            onToggleDeck={() => {
-              setMobileDeckOpen((v) => {
-                const next = !v;
-                if (next) setMobileKeyboardOpen(false);
-                return next;
-              });
-            }}
-            onToggleKeyboard={() => {
-              setMobileKeyboardOpen((v) => {
-                const next = !v;
-                if (next) setMobileDeckOpen(false);
-                return next;
-              });
-            }}
-            onResetZoom={() => setMobileViewport(IDENTITY_VIEWPORT)}
-            onBackDevices={() => {
-              window.location.hash = "#/devices";
-            }}
-          />
-          <MobileFloatingBall
-            inputMode={mobileInputMode}
-            onToggleInputMode={() => {
-              const next: MobileInputMode =
-                mobileInputMode === "trackpad" ? "direct" : "trackpad";
-              setMobileInputMode(next);
-              saveMobileInputMode(next);
-              showToast(
-                next === "trackpad"
-                  ? "已切换为「触控板模式」：单指移动指针、轻点左键、双指右键/滚轮"
-                  : "已切换为「直触模式」：点哪控哪，单指拖动惯性滚动",
-                false,
-              );
-            }}
+            showVirtualMouse={mobileVirtualMouse}
+            onToggleVirtualMouse={() => setMobileVirtualMouse((v) => !v)}
+            sensitivity={mobileSensitivity}
+            onChangeSensitivity={setMobileSensitivity}
             deckOpen={mobileDeckOpen}
             onToggleDeck={() => {
               setMobileDeckOpen((v) => {
@@ -2852,16 +2854,21 @@ function readInitialSidebarOpen(): boolean {
                 return next;
               });
             }}
-            zoomScale={mobileViewport.scale}
-            onResetZoom={() => setMobileViewport(IDENTITY_VIEWPORT)}
+            onSendCombo={(keys) => void doSendCombo(keys)}
             quality={quality}
-            onCycleQuality={() => {
-              const order: Quality[] = ["auto", "high", "medium", "low"];
-              const next = order[(order.indexOf(quality) + 1) % order.length] ?? "auto";
-              void doQuality(next);
+            onSelectQuality={(q) => void doQuality(q)}
+            zoomScale={mobileViewport.scale}
+            onSetZoomScale={(scale) => {
+              if (mobileCanvasLocked) return;
+              setMobileViewport((prev) =>
+                scale <= 1.01 ? IDENTITY_VIEWPORT : { ...prev, scale },
+              );
             }}
-            onOpenTerm={() => openTermTab(DEFAULT_TERM_SHELL)}
-            onOpenFiles={() => setShowFiles(true)}
+            onResetZoom={() => setMobileViewport(IDENTITY_VIEWPORT)}
+            canvasLocked={mobileCanvasLocked}
+            onToggleCanvasLocked={() => setMobileCanvasLocked((v) => !v)}
+            privacyOn={privacyOn}
+            onTogglePrivacy={() => void doPrivacy(!privacyOn)}
             onFitMobileDisplay={
               vdisplay !== null && vdisplay.kind !== 3
                 ? () => {
@@ -2871,6 +2878,37 @@ function readInitialSidebarOpen(): boolean {
                   }
                 : undefined
             }
+            audioOn={audioOn}
+            onToggleAudio={() => {
+              const next = !audioOn;
+              setAudioOn(next);
+              void import("../api/devices")
+                .then(({ setRemoteAudio }) => setRemoteAudio(deviceId, next))
+                .catch((e: unknown) => {
+                  setAudioOn(!next);
+                  showToast(`声音切换失败：${errText(e)}`, true);
+                });
+            }}
+            onOpenTerm={() => openTermTab(DEFAULT_TERM_SHELL)}
+            onOpenFiles={() => setShowFiles(true)}
+            onSendClipboard={() => {
+              void navigator.clipboard
+                ?.readText()
+                .then((t) =>
+                  import("../api/bridge").then(({ call }) =>
+                    call("send_clipboard", { deviceId, text: t }),
+                  ),
+                )
+                .then(() => showToast("已发送手机剪贴板到远端", false))
+                .catch((e: unknown) => showToast(`发送剪贴板失败：${errText(e)}`, true));
+            }}
+            onPullClipboard={() => {
+              void import("../api/bridge")
+                .then(({ call }) => call<string>("request_clipboard", { deviceId }))
+                .then((t) => navigator.clipboard?.writeText(t))
+                .then(() => showToast("已取回远端剪贴板", false))
+                .catch((e: unknown) => showToast(`取回剪贴板失败：${errText(e)}`, true));
+            }}
             onBackDevices={() => {
               window.location.hash = "#/devices";
             }}

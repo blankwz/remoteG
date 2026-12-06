@@ -1,0 +1,314 @@
+/* 网易 UU 远程 iOS 风格 — 三态悬浮球 + 5 大一级菜单控制中心样式 */
+
+.statusPill {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  z-index: 64;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(13, 17, 26, 0.74);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #e6eefb;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex: none;
+}
+
+/* UU 标志性可拖拽三态悬浮球 */
+.ballWrap {
+  position: fixed;
+  z-index: 84;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.ballRight {
+  right: calc(10px + env(safe-area-inset-right, 0px));
+}
+
+.ballLeft {
+  left: calc(10px + env(safe-area-inset-left, 0px));
+}
+
+.ballDockedRight {
+  right: -14px;
+  opacity: 0.42;
+}
+
+.ballDockedLeft {
+  left: -14px;
+  opacity: 0.42;
+}
+
+.ball {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  background: linear-gradient(135deg, rgba(22, 119, 255, 0.94), rgba(0, 166, 255, 0.9));
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(22, 119, 255, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* 全屏隐藏悬浮球时退化为侧边 3px 呼吸细条 */
+.edgeHandle {
+  position: fixed;
+  right: 0;
+  top: 44%;
+  width: 14px;
+  height: 74px;
+  z-index: 84;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: pointer;
+}
+
+.edgeBar {
+  width: 4px;
+  height: 52px;
+  border-radius: 4px 0 0 4px;
+  background: rgba(22, 119, 255, 0.78);
+  box-shadow: 0 0 10px rgba(22, 119, 255, 0.6);
+}
+
+/* UU 控制中心底部抽屉 */
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.52);
+  display: flex;
+  align-items: flex-end;
+}
+
+.drawer {
+  width: 100%;
+  max-height: 82vh;
+  overflow-y: auto;
+  background: rgba(16, 21, 31, 0.97);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px 24px 0 0;
+  padding: 10px 14px calc(20px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #eef3fb;
+}
+
+.grabber {
+  width: 38px;
+  height: 4px;
+  border-radius: 3px;
+  background: #475569;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.headerMeta b {
+  font-size: 15px;
+  display: block;
+}
+
+.headerMeta span {
+  font-size: 11px;
+  color: #8fa0ba;
+}
+
+.exitBtn {
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 一级屏幕/窗口多标签切换条（UU 重构核心亮点 + remoteG 单窗口特色） */
+.winStrip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.winStrip::-webkit-scrollbar {
+  display: none;
+}
+
+.winTab {
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #1a2232;
+  color: #cbd5e1;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.winTabActive {
+  background: rgba(22, 119, 255, 0.24);
+  border-color: #1677ff;
+  color: #fff;
+  font-weight: 600;
+}
+
+.winTabAdd {
+  border-style: dashed;
+  color: #69b1ff;
+}
+
+.winPicker {
+  background: #101622;
+  border: 1px solid rgba(22, 119, 255, 0.35);
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.winPickRow {
+  border: none;
+  background: #192233;
+  color: #e2eaf6;
+  border-radius: 9px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* 5 大一级分类 Tab（操作 / 画面 / 工具 / 外设 / 更多） */
+.catTabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  background: #101520;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.catBtn {
+  border: none;
+  background: transparent;
+  color: #8b9ab2;
+  border-radius: 9px;
+  padding: 7px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.catBtnActive {
+  background: #1677ff;
+  color: #fff;
+}
+
+.seg3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.seg4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+
+.tileBtn {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #1a2232;
+  color: #dbe6f6;
+  border-radius: 13px;
+  padding: 11px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.tileBtnOn {
+  background: rgba(22, 119, 255, 0.24);
+  border-color: #1677ff;
+  color: #fff;
+  font-weight: 600;
+}
+
+.rowBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #131926;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.rowBox input[type="range"] {
+  flex: 1;
+  accent-color: #1677ff;
+}
+
+.miniBtn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1f293d;
+  color: #e2eaf6;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.miniBtnOn {
+  background: #1677ff;
+  border-color: #1677ff;
+  color: #fff;
+}

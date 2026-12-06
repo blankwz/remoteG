@@ -30,9 +30,9 @@
 	</array>
 	<key>UIRequiresFullScreen</key>
 	<false/>
-	<!-- 深色主题匹配浅色状态栏文字 -->
+	<!-- 浅灰白主题匹配深色状态栏文字 -->
 	<key>UIStatusBarStyle</key>
-	<string>UIStatusBarStyleLightContent</string>
+	<string>UIStatusBarStyleDarkContent</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<!-- iOS 14+ 局域网发现与直连必需，缺失会导致 LAN 连接被系统静默拦截 -->

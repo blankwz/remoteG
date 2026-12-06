@@ -28,6 +28,9 @@ import { loadWaystationEnabled, subscribeWaystationEnabled } from "./api/waystat
 import { call, isTauriRuntime } from "./api/bridge";
 import { loadMainCloseAction, saveMainCloseAction } from "./ui/sessionPrefs";
 import { useIsMobile } from "./mobile/viewport";
+import { UuDevicesHome } from "./mobile/uu/UuDevicesHome";
+import { IconDesktop, IconLinkAssist, IconSettings } from "./mobile/uu/UuIcons";
+import uuStyles from "./mobile/uu/UuMobile.module.css";
 import styles from "./App.module.css";
 
 type Route =
@@ -236,9 +239,98 @@ export default function App() {
   const isMobile = useIsMobile();
   const hideNav = route.page === "session" || route.page === "windows";
 
+  if (isMobile) {
+    return (
+      <div className={uuStyles.shell}>
+        {route.page === "spike" && <SpikePage />}
+        {route.page === "devices" && (
+          <UuDevicesHome
+            mode="devices"
+            onGoWaystation={() => {
+              window.location.hash = "#/waystation";
+            }}
+            onGoLab={() => {
+              window.location.hash = "#/lab";
+            }}
+          />
+        )}
+        {route.page === "waystation" && (
+          <UuDevicesHome
+            mode="assist"
+            onGoWaystation={() => {
+              window.location.hash = "#/lab";
+            }}
+            onGoLab={() => {
+              window.location.hash = "#/lab";
+            }}
+          />
+        )}
+        {route.page === "apple" && <AppleScreen />}
+        {route.page === "lab" && <Lab deviceId={route.deviceId} />}
+        {route.page === "sandbox" && <Sandbox />}
+        {route.page === "windows" && <Windows deviceId={route.deviceId} />}
+        {route.page === "session" && <Session deviceId={route.deviceId} />}
+        {route.page === "settings" && <Settings />}
+
+        {!hideNav && (
+          <nav className={uuStyles.tabBar} aria-label="移动端底部导航">
+            <button
+              type="button"
+              className={
+                route.page === "devices"
+                  ? `${uuStyles.tabBtn} ${uuStyles.tabBtnActive}`
+                  : uuStyles.tabBtn
+              }
+              onClick={() => {
+                window.location.hash = "#/devices";
+              }}
+            >
+              <span className={uuStyles.tabIco} aria-hidden="true">
+                <IconDesktop size={21} />
+              </span>
+              <span>设备</span>
+            </button>
+            <button
+              type="button"
+              className={
+                route.page === "waystation"
+                  ? `${uuStyles.tabBtn} ${uuStyles.tabBtnActive}`
+                  : uuStyles.tabBtn
+              }
+              onClick={() => {
+                window.location.hash = "#/waystation";
+              }}
+            >
+              <span className={uuStyles.tabIco} aria-hidden="true">
+                <IconLinkAssist size={21} />
+              </span>
+              <span>远程协助</span>
+            </button>
+            <button
+              type="button"
+              className={
+                route.page === "settings"
+                  ? `${uuStyles.tabBtn} ${uuStyles.tabBtnActive}`
+                  : uuStyles.tabBtn
+              }
+              onClick={() => {
+                window.location.hash = "#/settings";
+              }}
+            >
+              <span className={uuStyles.tabIco} aria-hidden="true">
+                <IconSettings size={21} />
+              </span>
+              <span>我的</span>
+            </button>
+          </nav>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className={isMobile ? `${styles.app} ${styles.appMobile}` : styles.app}>
-      {!hideNav && <Nav active={route.page} isMobile={isMobile} />}
+    <div className={styles.app}>
+      {!hideNav && <Nav active={route.page} isMobile={false} />}
       <MacPermissionBanner />
       <UpdateBanner />
       {route.page === "spike" && <SpikePage />}

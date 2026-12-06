@@ -141,7 +141,7 @@ export function MobileTrackpadDeck({
           onClick={onToggleKeyboard}
           aria-label="呼出键盘"
         >
-          ⌨️
+          键盘
         </button>
         <button
           type="button"
