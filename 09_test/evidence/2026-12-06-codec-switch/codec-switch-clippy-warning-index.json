@@ -1,0 +1,58 @@
+[
+  {
+    "warning": "manual implementation of `.is_multiple_of()`",
+    "location": "crates\\rd-transport\\src\\relay.rs:798:47"
+  },
+  {
+    "warning": "manual implementation of `.is_multiple_of()`",
+    "location": "crates\\rd-transport\\src\\relay.rs:802:70"
+  },
+  {
+    "warning": "using `chunks_exact` with a constant chunk size",
+    "location": "crates\\rd-transport\\src\\turn.rs:691:22"
+  },
+  {
+    "warning": "using `chunks_exact` with a constant chunk size",
+    "location": "crates\\rd-transport\\src\\turn.rs:746:22"
+  },
+  {
+    "warning": "using `chunks_exact` with a constant chunk size",
+    "location": "crates\\rd-encode\\src\\tiles.rs:389:29"
+  },
+  {
+    "warning": "the loop variable `c` is only used to index `frame`",
+    "location": "apps\\rd-agent\\src\\audio_loopback.rs:237:38"
+  },
+  {
+    "warning": "the loop variable `c` is only used to index `frame`",
+    "location": "apps\\rd-agent\\src\\audio_loopback.rs:248:38"
+  },
+  {
+    "warning": "this `if` statement can be collapsed",
+    "location": "apps\\rd-agent\\src\\clipboard.rs:59:17"
+  },
+  {
+    "warning": "using `chunks_exact_mut` with a constant chunk size",
+    "location": "apps\\rd-agent\\src\\cursor_watch.rs:181:28"
+  },
+  {
+    "warning": "using `chunks_exact_mut` with a constant chunk size",
+    "location": "apps\\rd-agent\\src\\cursor_watch.rs:188:32"
+  },
+  {
+    "warning": "struct update has no effect, all the fields in the struct have already been specified",
+    "location": "apps\\rd-agent\\src\\frame_trace.rs:196:15"
+  },
+  {
+    "warning": "struct update has no effect, all the fields in the struct have already been specified",
+    "location": "apps\\rd-agent\\src\\launcher_handler.rs:29:19"
+  },
+  {
+    "warning": "manual implementation of `.is_multiple_of()`",
+    "location": "apps\\rd-agent\\tests\\local_e2e_latency_gate.rs:53:20"
+  },
+  {
+    "warning": "manual implementation of `.is_multiple_of()`",
+    "location": "apps\\rd-agent\\tests\\local_e2e_latency_gate.rs:54:20"
+  }
+]

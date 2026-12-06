@@ -130,6 +130,7 @@ pub fn hello_msg_with_fec(caps: DecodeCaps, device_name: &str, media_fec: bool) 
         decode_caps,
         supports_444,
         media_fec,
+        supports_codec_switch: true,
     })
 }
 
@@ -2017,6 +2018,7 @@ mod tests {
     #[test]
     fn frame_prefixes_and_headers() {
         let vh = rd_transport::VideoHeader {
+            codec: Some(rd_proto::v0::Codec::Hevc444),
             window_id: 9,
             seq: 1,
             pts_us: 2,
@@ -2027,6 +2029,7 @@ mod tests {
         let (decoded, len) =
             rd_transport::framing::decode_video_header(&v[1..1 + VIDEO_HEADER_LEN]).expect("头");
         assert_eq!(decoded.window_id, 9);
+        assert_eq!(decoded.codec, Some(rd_proto::v0::Codec::Hevc444));
         assert!(decoded.keyframe);
         assert_eq!(len, 2);
         assert_eq!(&v[1 + VIDEO_HEADER_LEN..], &[0xAA, 0xBB]);

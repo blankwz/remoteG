@@ -67,11 +67,21 @@ describe("parseVideoHeader", () => {
     expect(header.keyframe).toBe(false);
   });
 
-  it("ignores reserved flag bits beyond bit0", () => {
-    // 帧头只定义 bit0=key，保留位不得影响 keyframe 判定
-    const header = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0xfe }));
+  it("parses actual codecs without changing keyframe or payload fields", () => {
+    for (const [id, codec] of ["H264_420","H264_444","HEVC_444","AV1"].entries()) {
+      const h=parseVideoHeader(buildHeader({...SAMPLE,flags:0x81|(id<<1)}));
+      expect(h.codec).toBe(codec);
+      expect(h.keyframe).toBe(true);
+      expect(h.payloadLen).toBe(SAMPLE.payloadLen);
+    }
+    expect(parseVideoHeader(buildHeader(SAMPLE)).codec).toBeUndefined();
+    expect(()=>parseVideoHeader(buildHeader({...SAMPLE,flags:0x88}))).toThrow("unknown video codec");
+  });
+
+  it("ignores reserved flag bits when codec metadata is absent", () => {
+    const header = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0x7e }));
     expect(header.keyframe).toBe(false);
-    const header2 = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0xff }));
+    const header2 = parseVideoHeader(buildHeader({ ...SAMPLE, flags: 0x7f }));
     expect(header2.keyframe).toBe(true);
   });
 
@@ -233,6 +243,78 @@ function incoming(seq: number, ptsUs: bigint, key = false): ArrayBuffer {
 function decodedFrame(timestamp: number) {
   return { timestamp, displayWidth: 800, displayHeight: 600, colorSpace: null, close: vi.fn() };
 }
+
+describe("codec changes carried by keyframes",()=>{
+  const frame=(seq:number,id:number,key=true)=>buildFrame({...SAMPLE,seq,ptsUs:BigInt(seq),
+    flags:0x80|(id<<1)|(key?1:0),payloadLen:4},new Uint8Array(4));
+  it("reports the actually drawn codec immediately even inside the stats throttle interval",async()=>{
+    let now=1000;vi.spyOn(performance,"now").mockImplementation(()=>now);
+    const {decoder,stub,stats}=drawingDecoder();
+    decoder.push(frame(1,0));stub.cfg.output(decodedFrame(1));await Promise.resolve();
+    expect(stats.mock.lastCall?.[0].codec).toBe("H264_420");
+    now+=10;decoder.push(frame(2,3));
+    expect(stats.mock.lastCall?.[0].codec).toBe("H264_420");
+    StubVideoDecoder.all[StubVideoDecoder.all.length-1]!.cfg.output(decodedFrame(2));await Promise.resolve();
+    expect(stats.mock.lastCall?.[0].codec).toBe("AV1");
+    expect(stats).toHaveBeenCalledTimes(2);decoder.close();
+  });
+  it("accepts a new codec keyframe after initial configure failed, but never after dispose",()=>{
+    vi.spyOn(console,"error").mockImplementation(()=>undefined);
+    vi.spyOn(StubVideoDecoder.prototype,"configure").mockImplementation((config)=>{
+      if(config.codec===HEVC_CODEC) throw new Error("HEVC unavailable");
+    });
+    const decoder=new H264Decoder({} as HTMLCanvasElement,()=>undefined,HEVC_CODEC);
+    decoder.push(frame(1,0));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length-1]!;
+    expect(current.decoded).toEqual(["key"]);
+    decoder.close();
+    decoder.push(frame(2,3));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length-1]).toBe(current);
+  });
+  it("recreates the decoder for a H264 fallback, discards old callbacks and old codec packets",()=>{
+    const configure=vi.spyOn(StubVideoDecoder.prototype,"configure");
+    const decoder=new H264Decoder({} as HTMLCanvasElement,()=>undefined,HEVC_CODEC);
+    const old=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    decoder.push(frame(10,2));
+    decoder.push(frame(11,0));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    expect(current).not.toBe(old);
+    expect(configure.mock.lastCall?.[0].codec).toBe(H264_CODEC_420);
+    expect(current.decoded).toEqual(["key"]);
+    const stale=decodedFrame(10); old.cfg.output(stale);
+    expect(stale.close).toHaveBeenCalledOnce();
+    decoder.push(frame(10,2));
+    decoder.push(frame(12,0,false));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length - 1]).toBe(current);
+    expect(current.decoded).toEqual(["key","delta"]);
+    decoder.close();
+  });
+  it("does not switch on deltas or accept missing metadata after a switch",()=>{
+    const decoder=new H264Decoder({} as HTMLCanvasElement,()=>undefined,AV1_CODEC);
+    const old=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    decoder.push(frame(20,3));
+    decoder.push(frame(21,0,false));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length - 1]).toBe(old);
+    expect(old.decoded).toEqual(["key"]);
+    decoder.push(frame(22,0));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    decoder.push(incoming(23,23n));
+    decoder.push(frame(24,0,false));
+    expect(current.decoded).toEqual(["key","delta"]);
+    decoder.close();
+  });
+  it("handles uint32 sequence wrap while rejecting a delayed pre-switch keyframe",()=>{
+    const {decoder,stub}=makeDecoder();
+    decoder.push(frame(0xfffffffe,0));
+    decoder.push(frame(1,3));
+    const current=StubVideoDecoder.all[StubVideoDecoder.all.length - 1]!;
+    expect(current).not.toBe(stub);
+    decoder.push(frame(0xffffffff,0));
+    expect(StubVideoDecoder.all[StubVideoDecoder.all.length - 1]).toBe(current);
+    expect(current.decoded).toEqual(["key"]);
+    decoder.close();
+  });
+});
 function drawingDecoder(context: { drawImage: ReturnType<typeof vi.fn> } | null = { drawImage: vi.fn() }, drawn = vi.fn()) {
   const ack = vi.fn(); const stats = vi.fn();
   const canvas = { width: 800, height: 600, getContext: vi.fn(() => context) };

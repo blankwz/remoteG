@@ -98,6 +98,7 @@ fn hello_envelope() -> Envelope {
     Envelope {
         req_id: 1,
         msg: Some(envelope::Msg::Hello(Hello {
+            supports_codec_switch: false,
             proto_ver: 0,
             device_name: "e2e-test-client".to_string(),
             decode_caps: Vec::new(),

@@ -57,6 +57,7 @@ pub async fn spike_connect(
     let hello = Envelope {
         req_id: next_req_id(),
         msg: Some(envelope::Msg::Hello(Hello {
+            supports_codec_switch: false,
             proto_ver: PROTO_VER,
             device_name: "rd-controller".into(),
             decode_caps: vec![Codec::H264420 as i32],

@@ -1645,12 +1645,13 @@ export function WindowGroupView({
       : "-";
   const fitLabel =
     snapshot.fit === "FIT" ? "适应" : snapshot.fit === "SCALE" ? "等比" : "原始";
+  const actualCodec = rootStats?.codec ?? snapshot.ack?.codec;
   const codecLabel =
-    snapshot.ack?.codec === "H264_444"
+    actualCodec === "H264_444"
       ? "H.264 4:4:4"
-      : snapshot.ack?.codec === "HEVC_444"
+      : actualCodec === "HEVC_444"
         ? "HEVC"
-        : snapshot.ack?.codec === "AV1"
+        : actualCodec === "AV1"
           ? "AV1"
           : "H.264";
   const colorLabel = rootStats?.colorSpace ?? "BT.709";

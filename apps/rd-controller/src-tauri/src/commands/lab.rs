@@ -709,6 +709,7 @@ pub async fn lab_start_sandbox(on_frame: Channel<InvokeResponseBody>) -> Result<
                         rt.sandbox_idrs.fetch_add(1, Ordering::Relaxed);
                     }
                     let vh = VideoHeader {
+                        codec: None,
                         window_id: SANDBOX_WIN_ID,
                         seq: tick,
                         pts_us: au.pts_us,
@@ -1005,7 +1006,10 @@ async fn run_single_ab_pass(
     _prof: &LabProfile,
     _netem: NetemConfig,
 ) -> Result<LabAbMetricsDto, String> {
-    Err("此移动端尚未实现本机 A/B 编码压测，未产生实测结果；请在桌面端运行，远端会话调优仍可使用".into())
+    Err(
+        "此移动端尚未实现本机 A/B 编码压测，未产生实测结果；请在桌面端运行，远端会话调优仍可使用"
+            .into(),
+    )
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

@@ -92,6 +92,7 @@ fn hello_env(req_id: u32) -> Envelope {
     Envelope {
         req_id,
         msg: Some(envelope::Msg::Hello(Hello {
+            supports_codec_switch: false,
             proto_ver: 0,
             device_name: "phase1-reliability".into(),
             decode_caps: vec![0],

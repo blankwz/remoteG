@@ -1,0 +1,16 @@
+
+> rd-controller@0.4.7 test
+> vitest run src/video/decoder.test.ts
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "./package.json" without import attributes (vite.config.ts:5:17). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.4 G:/AICODE/202610_control_new/REQ-20261013-001/apps/rd-controller
+
+
+ Test Files  1 passed (1)
+      Tests  30 passed (30)
+   Start at  01:05:39
+   Duration  426ms (transform 56%, tests 22%, import 17%, worker 5%)
+

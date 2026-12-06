@@ -46,6 +46,8 @@ export interface VideoFrameHeader {
   seq: number;
   ptsUs: bigint;
   keyframe: boolean;
+  /** Actual AU codec; absent on legacy peers, which keep OpenWindowAck.codec. */
+  codec?: string;
   payloadLen: number;
   /** Optional native IPC diagnostic trailer; controller clock, not sender clock. */
   nativeReceivedUnixUs?: bigint;
@@ -63,11 +65,18 @@ export function parseVideoHeader(
     );
   }
   const view = new DataView(buf, byteOffset, VIDEO_HEADER_LEN);
+  const flags = view.getUint8(20);
+  const codecId = (flags >> 1) & 7;
+  const codecs = ["H264_420", "H264_444", "HEVC_444", "AV1"];
+  if ((flags & 0x80) !== 0 && codecId >= codecs.length) {
+    throw new Error(`unknown video codec ${codecId}`);
+  }
   const header: VideoFrameHeader = {
     windowId: view.getBigUint64(0, true),
     seq: view.getUint32(8, true),
     ptsUs: view.getBigUint64(12, true),
-    keyframe: (view.getUint8(20) & 0x01) !== 0,
+    keyframe: (flags & 0x01) !== 0,
+    ...((flags & 0x80) !== 0 ? { codec: codecs[codecId] } : {}),
     payloadLen: view.getUint32(21, true),
   };
   const trailer = byteOffset + VIDEO_HEADER_LEN + header.payloadLen;
@@ -89,6 +98,8 @@ export interface DecodeStats {
   height: number;
   /** 解码帧携带的色彩空间摘要（如 `BT.709 Full` / `BT.709`），用于 HUD 排障与核验。 */
   colorSpace?: string;
+  /** Codec metadata from the frame actually drawn, rather than the initial ACK. */
+  codec?: string;
 }
 
 /** 格式化 VideoFrame.colorSpace 为简洁人类可读标签。 */
@@ -139,7 +150,11 @@ export class H264Decoder {
   private readonly onNeedKeyframe?: () => void;
   private readonly onFrameAck?: (ack: FrameAckPayload) => void;
   private readonly onFrameDrawn?: (timing: DrawTiming) => void;
-  private readonly codec: string;
+  private codec: string;
+  private codecBoundarySeq: number | null = null;
+  private newestSubmittedSeq: number | null = null;
+  private codecMetadataSeen = false;
+  private lastStatsCodec: string | undefined;
   private hwAccel: HardwareAcceleration = "prefer-hardware";
   private recoverCount = 0;
   private framesSinceAck = 0;
@@ -292,7 +307,7 @@ export class H264Decoder {
 
   /** 推入一帧完整数据（25B 帧头 + AU），支持 byteOffset 零拷贝视图。 */
   push(buf: ArrayBuffer, byteOffset = 0): void {
-    if (this.closed) return;
+    if (this.disposed) return;
     const receivedAt = performance.now();
     let header: VideoFrameHeader;
     try {
@@ -310,6 +325,42 @@ export class H264Decoder {
       return;
     }
     this.metrics.received += 1;
+    if (this.closed && (!header.keyframe || header.codec === undefined
+      || codecStringFor(header.codec) === this.codec)) return;
+    const newerThan = (seq: number, previous: number) => {
+      const delta = (seq - previous) >>> 0;
+      return delta !== 0 && delta < 0x80000000;
+    };
+    if (this.codecBoundarySeq !== null && header.seq !== this.codecBoundarySeq
+      && !newerThan(header.seq, this.codecBoundarySeq)) return;
+    if (this.codecMetadataSeen && header.codec === undefined) {
+      this.requestKeyframeThrottled(false);
+      return;
+    }
+    if (header.codec !== undefined && codecStringFor(header.codec) !== this.codec) {
+      if (!header.keyframe || (this.newestSubmittedSeq !== null
+        && !newerThan(header.seq, this.newestSubmittedSeq))) {
+        this.requestKeyframeThrottled(false);
+        return;
+      }
+      try { this.decoder.close(); } catch { /* already closed */ }
+      this.codec = codecStringFor(header.codec);
+      this.seenKeyframe = false;
+      this.droppedBeforeKey = 0;
+      this.decodeStarts.clear();
+      this.clearPendingFrame();
+      this.metrics.resets += 1;
+      this.closed = false;
+      try {
+        this.decoder = this.createRawDecoder();
+        this.configureDecoder();
+      } catch (err) {
+        console.error("VideoDecoder codec switch failed", err);
+        this.closed = true;
+      }
+      if (this.closed) return;
+      this.codecBoundarySeq = header.seq;
+    }
     if (!this.seenKeyframe) {
       if (!header.keyframe) {
         this.droppedBeforeKey += 1;
@@ -345,6 +396,10 @@ export class H264Decoder {
       return;
     }
     this.latestHeader = header;
+    if (header.codec !== undefined) this.codecMetadataSeen = true;
+    if (this.newestSubmittedSeq === null || newerThan(header.seq, this.newestSubmittedSeq)) {
+      this.newestSubmittedSeq = header.seq;
+    }
     // 零拷贝 Uint8Array 视图直喂 EncodedVideoChunk（WebCodecs 构造器内部立即拷贝至解码队列）
     const auView = new Uint8Array(buf, auOffset, header.payloadLen);
     const ts = Number(header.ptsUs);
@@ -563,8 +618,10 @@ export class H264Decoder {
 
   private emitStats(force: boolean): void {
     const now = performance.now();
-    if (!force && now - this.lastStatsEmit < STATS_INTERVAL_MS) return;
+    const codec = this.drawnTiming?.header.codec;
+    if (!force && codec === this.lastStatsCodec && now - this.lastStatsEmit < STATS_INTERVAL_MS) return;
     this.lastStatsEmit = now;
+    this.lastStatsCodec = codec;
     this.onStats({
       fps: this.paintTimes.filter(time => now - time <= FPS_WINDOW_MS).length,
       decodedFps: this.outputTimes.filter(time => now - time <= FPS_WINDOW_MS).length,
@@ -573,6 +630,7 @@ export class H264Decoder {
       width: this.canvas.width,
       height: this.canvas.height,
       colorSpace: this.lastColorSpace,
+      codec,
     });
   }
 }

@@ -1,0 +1,197 @@
+{
+  "baseCommit": "017c35d3d12320fc799c2f6ad1a1b70baa1dcfc0",
+  "scope": "Controlled advanced encoder unavailable, real OpenH264 fallback, real browser positive/legacy-negative control. Not HEVC/AV1 hardware or full native/network acceptance.",
+  "browserValidatedModule": {
+    "path": "codec-switch-browser-tested-decoder.ts",
+    "sha256": "99da5595fc73b8a3cd213f1cb1fdbf44489d34a5bde8c6c3c02098ac61982108",
+    "scope": "Codec switch core before the final drawn-codec HUD stats addition; HUD subsequently unit/full-front-end tested."
+  },
+  "finalSources": [
+    {
+      "path": "proto/rd.proto",
+      "sha256": "d72d96d4b68e74a627411aed2ad8c96b227b0c3098a48584fc9a1dfbfdb6e2fb"
+    },
+    {
+      "path": "crates/rd-transport/src/framing.rs",
+      "sha256": "83b6e5f71769685cc3a5b617795e16491a6306753d23a5a61e750ed7180fccac"
+    },
+    {
+      "path": "apps/rd-agent/src/window_session.rs",
+      "sha256": "a4004712693cea671beb219610e0b5837f27b607ea9766e5889a008e81a73a07"
+    },
+    {
+      "path": "apps/rd-controller/src-tauri/src/conn.rs",
+      "sha256": "d01f4e176954bd9ccad3263c1575afe4a4a029ecf3760eeaa27ae197529e8e35"
+    },
+    {
+      "path": "apps/rd-controller/src/video/decoder.ts",
+      "sha256": "f6ecb0a7c8016d74858fc4fafe191895527844b420115aaf01c6e56b9637436b"
+    },
+    {
+      "path": "apps/rd-controller/src/session/WindowGroupView.tsx",
+      "sha256": "023c63d67b1be9e6708e817d63dff24b4cbb33578ef1660c50af3cccff887098"
+    }
+  ],
+  "checks": {
+    "browserFallbackCasesPassed": 3,
+    "legacyAv1SupportedButSameH264PayloadNotDrawn": true,
+    "frontendTestsPassed": 322,
+    "agentTestsPassed": 76,
+    "controllerTestsPassed": 108,
+    "strictClippyPassed": false,
+    "ordinaryClippyCompleted": true
+  },
+  "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 22,
+      "sha256": "114be51ae2a860640592d03ad6569c2a987a74221c689bc9b1497b3321093ee9"
+    },
+    {
+      "path": "codec-switch-agent-clippy.log",
+      "bytes": 6823,
+      "sha256": "21a8478f749e054d674bef70ed449a966a69e712a809ef341124b09e6c4e26bb"
+    },
+    {
+      "path": "codec-switch-agent-tests.log",
+      "bytes": 16092,
+      "sha256": "40287af6c393b6d16558cfb62605dcdb889db613c64cdea147ba90a0852503bc"
+    },
+    {
+      "path": "codec-switch-browser-control.log",
+      "bytes": 528,
+      "sha256": "e4fcd519742e49f4e0efa344c4e1b9699908d25187ea9141c017867aeae54588"
+    },
+    {
+      "path": "codec-switch-browser-legacy-control.json",
+      "bytes": 647,
+      "sha256": "0abbc5f094cee50478ca4955a5f1367e6531b46f61b331bd26ddbcd2dcae9872"
+    },
+    {
+      "path": "codec-switch-browser-result.json",
+      "bytes": 2430,
+      "sha256": "b0e1764601450ee5b0b7ac769f7dd8c8d742b5196f45222222f8bad528fcda1f"
+    },
+    {
+      "path": "codec-switch-browser-run.log",
+      "bytes": 1589,
+      "sha256": "084f7f6bf75b2dccda128abe7ec32d934d3c5ae079e8608073051b4fbdcca02a"
+    },
+    {
+      "path": "codec-switch-browser-start.log",
+      "bytes": 105,
+      "sha256": "4414eb8098813ab5da3443bebd812d131545c80e66c130533f271bf86c8c7fb6"
+    },
+    {
+      "path": "codec-switch-browser-tested-decoder.ts",
+      "bytes": 23802,
+      "sha256": "99da5595fc73b8a3cd213f1cb1fdbf44489d34a5bde8c6c3c02098ac61982108"
+    },
+    {
+      "path": "codec-switch-check.log",
+      "bytes": 897,
+      "sha256": "77f2ce0038bee900b55744f2a6d0098799987a71dcd67968f0678ab51c701d9f"
+    },
+    {
+      "path": "codec-switch-clippy-default.log",
+      "bytes": 10645,
+      "sha256": "e633bc837369f9015b4b0f872361b67730fa94e4bcdfaf868b2aa16419fcb8fa"
+    },
+    {
+      "path": "codec-switch-clippy-filtered.log",
+      "bytes": 3325,
+      "sha256": "f5e623f6a709c4149c3b8cd48d464eec45f501b510b59b29aa87bbbafc5559be"
+    },
+    {
+      "path": "codec-switch-clippy-warning-index.json",
+      "bytes": 2062,
+      "sha256": "7f894e40c58fb60094bc1bdfc3812824770cb8e38b5cbcfda2e30bde346dfecd"
+    },
+    {
+      "path": "codec-switch-clippy.log",
+      "bytes": 4507,
+      "sha256": "52d9f5781b394a7e5d9f60f26f8b70e6f377af2a9b0c52f1e12d6cf4795bdfba"
+    },
+    {
+      "path": "codec-switch-controller-tests.log",
+      "bytes": 9503,
+      "sha256": "3c1f9c39c0648afb8fd71dfbf0cad93cd499cdada8880eea840b55f741efd190"
+    },
+    {
+      "path": "codec-switch-decoder-tests.log",
+      "bytes": 651,
+      "sha256": "74275ac8bb7f62cf7bbaf0f69db277910b796c7270da6ee01996655edcf28f89"
+    },
+    {
+      "path": "codec-switch-ego-finish.mjs",
+      "bytes": 60,
+      "sha256": "a422696ac2197621b4e813d770feeb0384379757264a40593d6535aa387d9fcc"
+    },
+    {
+      "path": "codec-switch-ego-round1.mjs",
+      "bytes": 531,
+      "sha256": "26df8ffcc362b4fd1c60a4bf050188c9f26afadb1a5eea48e336f292e4707cb6"
+    },
+    {
+      "path": "codec-switch-ego-round2.mjs",
+      "bytes": 2141,
+      "sha256": "3ea744197af9e30a678665b563881eb3877213c4f6dedd7be20a92f365ac9039"
+    },
+    {
+      "path": "codec-switch-ego-round3.mjs",
+      "bytes": 1477,
+      "sha256": "b2ef47685a42b0d6e3bab8a0657fd7c044c9e42c36c94146b219c64a3693a992"
+    },
+    {
+      "path": "codec-switch-frontend-build.log",
+      "bytes": 4137,
+      "sha256": "ca822e1da0e27e3f5c2079adcd11d2df37b6283a8d77f1d0e95ce0283df642e4"
+    },
+    {
+      "path": "codec-switch-frontend-tests.log",
+      "bytes": 2152,
+      "sha256": "024d4429aaf0ffa9bfba7adffc717d6bd231027c5b75fc282b1ee960c9228678"
+    },
+    {
+      "path": "codec-switch-presentmon-provenance.json",
+      "bytes": 410,
+      "sha256": "9b7f1b7dabd6eb516fa270851838c3f5f5d8c2964552d65e294ebbfb69df9525"
+    },
+    {
+      "path": "codec-switch-real-fixtures.log",
+      "bytes": 829,
+      "sha256": "ff135483306f18b22f57e0fd4650a5d5ba15b6278b0783d582d01d2e0b2b1f66"
+    },
+    {
+      "path": "codec-switch-transport-tests.log",
+      "bytes": 5461,
+      "sha256": "7bdffef8094a31f5f48b6f13482f493896bd33ce721e0b316e8bb58e6d9eaa07"
+    },
+    {
+      "path": "codec-switch-types.log",
+      "bytes": 48,
+      "sha256": "6492d4b2c7749ebabe9fbb7e3bcf5d80637e7de38d3f01eb6df9c6f363e60a36"
+    },
+    {
+      "path": "fixtures/AV1.json",
+      "bytes": 2866,
+      "sha256": "a6a78c010681199d48b195f1f38378f1d88b3da73c4db82ff0c8a2b862bf7d64"
+    },
+    {
+      "path": "fixtures/H264_444.json",
+      "bytes": 2871,
+      "sha256": "3726fb0ef9ce6f512551e092e4bdac4d7a55b153ff2431e9e97662bc396df6c0"
+    },
+    {
+      "path": "fixtures/HEVC_444.json",
+      "bytes": 2871,
+      "sha256": "8ea048cae199dd6b883ece19d2b947be45f3136a4281199c341f6b8e2a29d096"
+    },
+    {
+      "path": "presentmon-access.log",
+      "bytes": 527,
+      "sha256": "7cbeccf70978be40e70b615ad89ec744f07a104b5f1c7b9925e64fa7b2e5a632"
+    }
+  ],
+  "finalSourcesScope": "Git index blob bytes; source line endings normalized by repository attributes"
+}

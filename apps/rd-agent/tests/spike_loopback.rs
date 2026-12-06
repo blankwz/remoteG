@@ -72,6 +72,7 @@ async fn synthetic_loopback() -> Result<()> {
             let raw = synthetic_frame(320, 240, n);
             if let Some(au) = enc.encode(&raw, n == 0)? {
                 let h = VideoHeader {
+                    codec: None,
                     window_id: 42,
                     seq,
                     pts_us: au.pts_us,

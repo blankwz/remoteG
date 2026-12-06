@@ -19,6 +19,7 @@ fn hello_envelope(req_id: u32, device: &str) -> Envelope {
     Envelope {
         req_id,
         msg: Some(envelope::Msg::Hello(Hello {
+            supports_codec_switch: false,
             proto_ver: 0,
             device_name: device.to_owned(),
             decode_caps: vec![],
@@ -184,6 +185,7 @@ async fn video_1mb_frame_roundtrip() -> anyhow::Result<()> {
         // 1 MB，含内容校验的伪随机图案
         let payload: Vec<u8> = (0..(1024 * 1024)).map(|i| (i % 251) as u8).collect();
         let header = rd_transport::VideoHeader {
+            codec: Some(rd_proto::v0::Codec::Av1),
             window_id: 42,
             seq: 7,
             pts_us: 123_456,

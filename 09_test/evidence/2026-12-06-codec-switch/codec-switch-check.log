@@ -1,0 +1,10 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri\Cargo.toml
+workspace: G:\AICODE\202610_control_new\REQ-20261013-001\Cargo.toml
+    Blocking waiting for file lock on package cache
+    Checking rd-transport v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-transport)
+    Checking rd-switch v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-switch)
+    Checking rd-security v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\crates\rd-security)
+    Checking rd-agent v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-agent)
+    Checking rd-controller v0.4.7 (G:\AICODE\202610_control_new\REQ-20261013-001\apps\rd-controller\src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 13s

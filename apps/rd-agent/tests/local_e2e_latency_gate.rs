@@ -278,6 +278,7 @@ async fn run_300_frames_benchmark(
         while let Some((seq, pts_us, enc_ms, au)) = enc_rx.recv().await {
             enc_samples.push(enc_ms);
             let hdr = VideoHeader {
+                codec: None,
                 window_id: rd_proto::desktop_window_id(0),
                 seq,
                 pts_us,

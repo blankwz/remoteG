@@ -144,7 +144,10 @@ message SetPrivacy { uint64 window_id = 1; bool on = 2; }
 
 message Hello { uint32 proto_ver = 1; string device_name = 2; repeated Codec decode_caps = 3; bool supports_444 = 4;
   // v0.2(T-027):控制端请求 fec-shards 视频路径（默认关，双端协商才生效）
-  bool media_fec = 5; }
+  bool media_fec = 5;
+  // Can select a new decoder from keyframe VideoHeader codec metadata.
+  // Absent/false: Agent must keep the acknowledged codec for this stream.
+  bool supports_codec_switch = 6; }
 // v0.1: host_version(=5)被控端应用版本——控制端显眼处展示,防两端版本不一致排查困难。
 message HelloAck { uint32 proto_ver = 1; string host_name = 2; repeated Codec encode_caps = 3; string host_version = 5;
   // v0.2(T-027):被控端确认 fec-shards 可用
