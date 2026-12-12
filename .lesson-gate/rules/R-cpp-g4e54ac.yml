@@ -1,0 +1,17 @@
+language: rust
+message: 把 wparam 当裸指针还原并 Box::from_raw 回收：wparam 是任意同桌面进程可伪造的 64 位整数，不是可信指针；Box::from_raw
+  对伪造值是任意释放/类型混淆 UB，is_null() 挡不住非零伪造值。请改为进程内 slab/注册表：发送端 stash 得到不可预测 token，接收端用
+  msg_slab::take::<T>(wparam.0) 验证后取回，失败路径 take 回收避免泄漏。
+rule:
+  pattern: let $V = wparam.0 as *mut $T
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 命中「wparam.0 as *mut T 后接 Box::from_raw」的窗口消息裸指针载荷模式；修复后代码改用 msg_slab::take token，无此
+  cast，0 命中。
+id: r-cpp-g4e54ac
+severity: warning

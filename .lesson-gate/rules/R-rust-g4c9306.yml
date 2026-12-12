@@ -1,0 +1,17 @@
+language: rust
+message: jsonwebtoken 升级后 EncodingKey::from_secret 返回 Result，不能再包 Ok(...) 当同步值用。升级依赖的真正工作是迁移所有受签名变化影响的调用点，而不是只改
+  Cargo.toml；生产代码应显式处理失败路径：EncodingKey::from_secret(key_bytes).map_err(|e| Error::Jwt(Box::new(e)))。
+rule:
+  pattern: Ok(EncodingKey::from_secret($$$))
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: '规则刻意收窄到 Ok(EncodingKey::from_secret(...)) 这一错误形态：依赖升级后 from_secret 返回 Result，包一层
+  Ok 是把 Result 包进 Ok 的类型错误，必然被编译器捕获，但用户期望规则在 CI 中提前指出。测试文件里的裸调用（from_secret(secret)
+  直接当值用）属于测试代码，此规则通过 ignores 排除，避免误报；如需覆盖测试中的裸调用，应另写一条限定在 #[cfg(test)] 模块内并要求 .expect(...)
+  的规则。'
+id: r-rust-g4c9306
+severity: warning

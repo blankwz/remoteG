@@ -1,0 +1,18 @@
+language: rust
+message: 解析外部输入得到的整数直接用裸 * 乘倍率：单个值各自合法（<= u64::MAX），组合后可能溢出，且 debug 与 release 行为不一致（panic
+  vs 回绕）。请改用 checked_mul 并用 ? 把溢出当作解析失败处理，例如 let size = quantity.checked_mul(multiplier)?;
+rule:
+  pattern: let size = $A * $B;
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 只命中『解析后的 quantity 裸乘倍率』这一具体写法；修复后文件中的 checked_mul 以及测试代码里的 max_valid * KILO
+  均不会命中。
+id: r-rust-g4c06d1
+severity: warning
+constraints:
+  A:
+    regex: ^quantity$

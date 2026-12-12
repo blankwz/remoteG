@@ -1,0 +1,19 @@
+language: rust
+message: 多候选解析失败时用 map_err(|_| ...) 把内层结构化错误碾平成统一文案，'取值越界'（如 2025-11-31）和'格式完全非法'（如
+  abc）无法区分。应先用 match 逐个尝试并检查 e.is_range() 区分越界与格式错误，把内层错误透传（如 anyhow!("'{s}' is not
+  a valid date\n{e}")），只在最后一个候选才用泛化兜底消息。
+rule:
+  pattern: $X.and_then($F).map_err(|_| anyhow!($$$MSG))
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+note: 只命中『and_then(...).map_err(|_| anyhow!(...))』这一丢弃闭包碾平错误的结构：修复前 parse_timestamp(s).and_then(...).map_err(|_|
+  anyhow!(...)) 命中；修复后 map_err 都在 and_then 的闭包内部（非链式调用）且兜底分支已改为 match + is_range()，因此整份修复后文件
+  0 命中。regex 约束泛化消息（'not a valid'），进一步避免误报其他场景中合理保留原文案的 map_err。
+id: r-rust-g06bb91
+severity: warning
+constraints:
+  MSG:
+    regex: not a valid

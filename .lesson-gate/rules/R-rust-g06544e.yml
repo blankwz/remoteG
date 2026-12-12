@@ -1,0 +1,16 @@
+language: rust
+message: 用字节长度差计算出的偏移直接索引切片（$S[$N..]）不保证落在 UTF-8 字符边界上，输入含多字节字符时会 panic。改用 $S.get($N..)?，非字符边界时返回
+  None，可并入「后缀不存在」的业务分支处理。
+rule:
+  pattern: $S[$N..].eq_ignore_ascii_case($SUF)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 规则刻意收窄到「按字节回退切分后用 eq_ignore_ascii_case 比较后缀」这一具体错误形态（索引开区间范围切片 + 直接索引而非 get），避免在其他仓库里对合法的字面量偏移切片（如
+  &s[1..]）误报。更通用的隐患（任何运行时算术偏移做 s[off..] 切片）建议配合代码评审约定处理：运行时偏移一律走 get(..)/get(..n)
+  并显式处理 None。
+id: r-rust-g06544e
+severity: warning

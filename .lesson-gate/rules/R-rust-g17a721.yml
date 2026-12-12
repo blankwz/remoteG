@@ -1,0 +1,17 @@
+language: rust
+message: 不要用 `if let Err(_) = expr` 吞掉错误模式：绑定名 `_` 会掩盖意图，且语义不直观。关心调用是否失败时请改用 `if expr.is_err()
+  { ... }`，这是类型化、意图明确的惯用法。
+rule:
+  any:
+  - pattern: if let Err(_) = $EXPR { $$$BODY }
+  - pattern: if let Err(_) = $EXPR.$M($$$ARGS) { $$$BODY }
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: 只匹配字面的 `Err(_)` 通配绑定（如 `if let Err(_) = self.client.as_mut().unwrap().connect(...)`），不匹配
+  `if expr.is_err()` 等修复后的写法；多层调用行通过外层 `if let` 模式整体命中。
+severity: warning
+id: r-rust-g17a721

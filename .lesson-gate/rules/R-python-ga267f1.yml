@@ -1,0 +1,16 @@
+language: rust
+message: 只对最后一条 assistant 消息做补签会让测试假绿：多步工具循环里旧步骤的 thought_signature 被漏掉，测试通过但请求仍会
+  400（position 2）。不要用 `.iter_mut().rev().find(...)` 只取最后一个 assistant；应遍历每条 assistant
+  消息并给每个 step 的首个 tool call 补签（缺失时用占位符 MISSING_SIGNATURE）。修复后务必做 mutation check：故意破坏生产代码，测试必须变红。
+rule:
+  pattern: $COLLECTION.iter_mut().rev().find(|$ITEM| $COND)
+files:
+- '**/*.rs'
+note: 命中 '反向遍历 + find 只处理最后一条 assistant 消息' 的结构（修复前 src/gemini/thought.rs 第 209-212
+  行）。修复后版本改为 `for message in messages.iter_mut()` 逐条处理、不含 `.rev()`，因此 0 命中。约束 regex
+  限定条件中出现 "assistant"，避免在其他仓库对普通 rev().find() 用法误报。
+id: r-python-ga267f1
+severity: warning
+constraints:
+  COND:
+    regex: assistant

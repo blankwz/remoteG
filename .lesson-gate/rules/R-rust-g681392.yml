@@ -1,0 +1,19 @@
+language: rust
+message: 同一依赖事实（lmtt_core 的导入项）存在两份不一致的写法：修复前的单行导入顺序 {Config, ThemeMode, ColorScheme,
+  Result, Error} 与项目规范（ColorScheme, Config, Error, Result, ThemeMode）不一致——这正是清单扩散（manifest
+  duplication）问题的体现：同一事实出现在两处却没有机制强制同步，开发机上编译全绿，只有在统一的格式化/校验环节（类似离线 --offline 打包）才会暴露不一致。请改为规范顺序的写法：use
+  lmtt_core::{ColorScheme, Config, Error, Result, ThemeMode};，并让 rustfmt/CI 守卫作为同一变更的一部分，而不是靠人记。
+rule:
+  pattern: use lmtt_core::{Config, ThemeMode, ColorScheme, Result, Error};
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 该规则刻意写窄：只精确命中修复前那一条无序导入的 use 语句（pattern 按 AST 子节点顺序匹配，修复后已排序的同名导入不命中），避免在其它仓库乱报。若要扩大治理范围，应在上游用
+  rustfmt --check 做 CI 守卫，而非放宽此规则。
+id: r-rust-g681392
+severity: warning

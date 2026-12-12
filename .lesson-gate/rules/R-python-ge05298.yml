@@ -1,0 +1,16 @@
+language: bash
+message: 测试 URL 使用 http://localhost/，但被测服务器/forbidden 规则绑定的是字面 127.0.0.1。当系统把 localhost
+  解析为 ::1（IPv6 优先）或其他地址时，请求不会命中 forbidden-ip 规则，--should-fail 断言失效。请让断言 URL 与配置引用同一
+  host：统一改为 --url="http://127.0.0.1/"，或提取 HOST=127.0.0.1 变量在两处同时使用，不要隐含假设 localhost
+  == 127.0.0.1。
+rule:
+  kind: command
+  regex: --url=["']?http://localhost/
+files:
+- '**/*.sh'
+ignores:
+- '**/tests/**'
+note: 'kind: command 覆整条 run_test 命令，regex 只锁定 --url 中硬编码的 localhost；修复后 URL 已改为 127.0.0.1，不再包含
+  localhost，因此 0 命中。'
+id: r-python-ge05298
+severity: warning

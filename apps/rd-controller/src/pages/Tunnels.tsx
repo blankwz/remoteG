@@ -12,10 +12,10 @@ function bytes(value: number): string {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function Tunnels() {
+export function Tunnels({ deviceId }: { deviceId?: string } = {}) {
   const [devices, setDevices] = useState<DeviceDto[]>([]);
   const [rules, setRules] = useState<TunnelView[]>([]);
-  const [form, setForm] = useState<TunnelRule>(() => emptyRule(getLastDeviceId() ?? ""));
+  const [form, setForm] = useState<TunnelRule>(() => emptyRule(deviceId ?? getLastDeviceId() ?? ""));
   const [preset, setPreset] = useState("tcp");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -26,6 +26,12 @@ export function Tunnels() {
   const revision = useRef(0);
   const alive = useRef(true);
   const native = isTauriRuntime();
+
+  useEffect(() => {
+    if (deviceId) {
+      setForm((old) => (old.id ? old : { ...old, deviceId }));
+    }
+  }, [deviceId]);
 
   useEffect(() => {
     alive.current = true;
@@ -76,8 +82,12 @@ export function Tunnels() {
 
   return <main className={styles.page}>
     <div className={styles.container}>
-      <header><p className={styles.eyebrow}>高级工具</p><h1>端口映射与 SSH</h1>
-        <p className={styles.subtitle}>把远端服务带到本机：访问开发站点、数据库，或通过系统 SSH 登录。</p>
+      <header className={styles.header}>
+        <div>
+          <p className={styles.eyebrow}>高级工具</p><h1>端口映射与 SSH</h1>
+          <p className={styles.subtitle}>把远端服务带到本机：访问开发站点、数据库，或通过系统 SSH 登录。</p>
+        </div>
+        <a href="#/devices">返回设备</a>
       </header>
       {!native && <p role="status" className={styles.notice}>请在桌面版使用端口映射；浏览器预览不会创建真实网络监听。</p>}
       {error && <p role="alert" className={styles.error}>{error}</p>}

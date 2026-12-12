@@ -1,0 +1,14 @@
+language: rust
+message: 不要给 getter 投机性加 const：`const fn` 是编译器层面的实现约束承诺而非文档修饰，未来字段引入带 Drop 的类型或 trait
+  方法时会导致整批函数编译失败并被迫回退，形成 API churn。默认写普通 `pub fn`，仅在确有 const 上下文调用方（如 const 数组初始化、编译期常量表）时才加
+  const，并在 PR 中说明理由。
+rule:
+  pattern: pub const fn $F(&self) -> $R { $$$B }
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 只匹配 pub 可见性、接收 &self 的 const fn getter。修复后的代码把 const 移除后结构不再匹配，0 命中；普通 fn、非
+  pub 函数、不带 &self 的 const 函数均不受影响。
+id: r-rust-g10b996
+severity: warning

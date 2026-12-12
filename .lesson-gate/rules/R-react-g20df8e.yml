@@ -1,0 +1,18 @@
+language: rust
+message: 禁止硬编码像素尺寸（魔数 32.0 近似某个设备的字号/物理像素）。canvas 有 CSS 尺寸和 backing buffer 尺寸两层，devicePixelRatio
+  是设备相关的连续值（2、3 甚至分数），硬编码倍率在非目标设备上必然错。应改为按 window.devicePixelRatio（或等价的缩放上下文）计算，例如
+  let font_size = 32.0 * scale;，不要写死数值。
+rule:
+  pattern: let font_size = 32.0
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则故意收窄到 'let font_size = 32.0' 这一具体硬编码写法，确保修复后（改为 48.0）整份文件 0 命中，也不会在其他仓库中对合法的
+  32.0 字号误报。若要推广，可放宽为对 font_size/buffer 尺寸类字面量赋值的检查并配合 code review。
+id: r-react-g20df8e
+severity: warning

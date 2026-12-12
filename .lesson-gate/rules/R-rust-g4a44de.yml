@@ -1,0 +1,20 @@
+language: rust
+message: 路径由 key 拼接后直接返回/使用，未经过统一的符号链接边界守卫：安全边界检查散落在各调用点，且依赖跟随符号链接的谓词（is_file/exists/stat
+  语义），符号链接会绕过沙箱。应把所有“由 key 构造路径再 I/O”的入口收敛到唯一构造函数，在其中用 symlink_metadata 逐级组件检查（path_crosses_symlink）后再返回路径。
+rule:
+  pattern: Ok($BASE.join(format!($$$ARGS)))
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中『Ok(base.join(format!(...)))』这种把拼接结果直接作为路径返回、没有经过 symlink 守卫的写法；修复后的代码先把
+  join 结果绑定到 let path 并调用 path_crosses_symlink，返回的是 Ok(path)，不会命中。测试文件被 ignores 排除。
+id: r-rust-g4a44de
+severity: warning
+constraints:
+  BASE:
+    regex: ^(base|workspace|root|base_path|workspace_path).*

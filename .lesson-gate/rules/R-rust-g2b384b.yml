@@ -1,0 +1,22 @@
+language: rust
+message: 不要用全局单例（static Lazy<Mutex<Option<Connection>>>）作为数据库连接的隐式入口：函数签名不体现 DB 依赖，嵌套调用会重复抢同一把锁，造成锁竞争串行化、同线程重入死锁，且初始化失败后仍会被继续访问而
+  panic。应改为在 init_db 时创建 Arc<Mutex<Connection>>（DbPool），显式沿调用链传递，并配 WAL + busy_timeout
+  缓解竞争。
+rule:
+  pattern: 'pub static $NAME: Lazy<Mutex<Option<Connection>>> = Lazy::new(|| $REST)'
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中'全局 static + Lazy<Mutex<Option<Connection>>> 连接单例'这一具体写法，不命中修复后文件中任何行（那里无
+  static 全局连接，且类型为 Arc<Mutex<Connection>>）。constraints 里的 regex 仅要求名字含 DB/CONN 字样，防止误报其他无关的
+  Lazy 静态量。
+id: r-rust-g2b384b
+severity: warning
+constraints:
+  NAME:
+    regex: DB_|_CONN|CONN_|DATABASE|DB$|.*DB.*

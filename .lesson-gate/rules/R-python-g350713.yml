@@ -1,0 +1,12 @@
+language: bash
+message: 不要把测试过滤/断言与实现的内部哨兵或内部表示硬编码耦合（例如把 `-k` 过滤具体测试名、把 None/NULL 哨兵写死进断言）。应从被测系统动态获取身份字段（如
+  get_site_id(db)）或断言不变量；临时过滤用完即删，不要以注释形式遗留硬编码清单。
+rule:
+  kind: comment
+  regex: '#\s*-k\s+test_'
+files:
+- '**/*.sh'
+note: 该规则只捕获 bash 测试脚本中以注释形式硬编码遗留的 -k test_* 过滤清单（修复前第 7-11 行），修复后的文件不含任何此类注释，0 命中；不会命中普通注释或
+  python 断言代码。
+id: r-python-g350713
+severity: warning

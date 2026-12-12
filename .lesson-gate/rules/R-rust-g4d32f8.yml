@@ -1,0 +1,20 @@
+language: rust
+message: print_long_entry 只传了统一的 max_size：size 列在设备文件场景下语义是 major/minor，单标量宽度会漏掉设备条目的宽度贡献，导致对齐错位。修复：按内容类型分别测量宽度（非设备文件用
+  len，设备文件用 major+2+minor），再取 max 合并为列宽，并给 print_long_entry 增加并传齐 max_major/max_minor
+  参数。
+rule:
+  any:
+  - pattern: print_long_entry($$$A, max_size)
+  - pattern: println!("dsfsf")
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 模式 print_long_entry($$$A, max_size) 要求调用恰以 max_size 结尾：修复后的调用都以 max_size, 0,
+  0 或 max_size, max_major, max_minor 结尾，故不会命中；调试残留 println!("dsfsf") 一并报出。
+id: r-rust-g4d32f8
+severity: warning

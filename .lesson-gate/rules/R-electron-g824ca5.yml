@@ -1,0 +1,23 @@
+language: rust
+message: 只在 WindowEvent::CloseRequested 上做退出守卫，而应用菜单 Quit / Cmd+Q 走的是 RunEvent::ExitRequested（code=None）生命周期事件，会绕过所有窗口级拦截直接退出。必须在
+  .run 回调中拦截 RunEvent::ExitRequested，用 code 是否为 None 区分用户发起（None）与程序化 app.exit(code)（Some），并用原子标志去重防止二次弹窗。
+rule:
+  all:
+  - kind: use_declaration
+    regex: ^use\s+tauri::\{[^}]*\bWindowEvent\b[^}]*\}\s*;
+  - not:
+      kind: use_declaration
+      regex: ^use\s+tauri::[^;{]*\bRunEvent\b|\{[^}]*\bRunEvent\b
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则命中『从 tauri 引入 WindowEvent 却未引入 RunEvent』的 use 声明：这是『只守卫窗口关闭、未在 .run 里处理 ExitRequested』的结构性标志。修复后的文件把
+  RunEvent 加入同一 use 语句（use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};），第二个条件使其
+  0 命中；未使用 tauri 窗口事件的仓库也不会误报。
+id: r-electron-g824ca5
+severity: warning

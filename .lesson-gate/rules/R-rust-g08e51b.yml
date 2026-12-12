@@ -1,0 +1,29 @@
+language: rust
+message: 路径分量校验只查字符白名单，未拒绝语义保留名（`.`/`..`/全点串）；或 split('@') 后未拒绝空 ref 尾缀（'owner/repo@'）。全点串会被
+  OS 解析为当前/父目录，空 ref 会被静默保留为有效值——分隔符存在不等于两侧都有内容。请在字符白名单之外显式加 `!name.chars().all(|c|
+  c == '.')` 排除全点串；条件中加 `!raw.ends_with('@')` 拒绝空 ref 尾缀。
+rule:
+  any:
+  - pattern: fn is_valid_name($$$ARGS) -> bool { $$$BODY }
+    not:
+      has:
+        stopBy: end
+        pattern: $X.chars().all(|c| c == '.')
+  - pattern: if $SUBJ.contains('/') { return Some(($A, $B)); }
+    not:
+      has:
+        stopBy: end
+        pattern: $Y.ends_with('@')
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 第一条分支匹配缺少全点串排除的 is_valid_name 函数体（修复后代码含有 `!name.chars().all(|c| c == '.')`，被
+  not/has 排除）；第二条分支匹配 `if X.contains('/')` 且体内无 `ends_with('@')` 防御的 return，修复后的条件因额外含
+  `&& !raw_owner_repo.ends_with('@')` 而不命中该结构。
+id: r-rust-g08e51b
+severity: warning

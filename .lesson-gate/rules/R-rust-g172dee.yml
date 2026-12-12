@@ -1,0 +1,21 @@
+language: rust
+message: 同一业务操作存在两个入口：GUI command 指向包装了旧副作用（unsync/set_active/fallback deploy）的 legacy
+  包装函数，而 CLI 使用纯组织操作。副本未收敛成共享入口，旧副本会在测试全绿的情况下继续执行破坏性副作用。请删除 create_and_activate_preset_internal
+  这类包装，让所有入口统一调用唯一的共享函数（如 create_preset_internal），入口层只做参数解析和 IO，并用守卫测试固定共享行为。
+rule:
+  any:
+  - pattern: create_and_activate_preset_internal($$$ARGS)
+  - kind: function_item
+    has:
+      field: name
+      regex: ^create_and_activate_preset_internal$
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+note: 规则抓取『legacy 包装入口』本身及其调用点：create_and_activate_preset_internal 在修复后被删除（GUI command
+  直接调用共享的 create_preset_internal），因此修复后的文件 0 命中。若要把该规则推广到其他操作，把名称改为正则形式（如 ^.*_and_activate_.*_internal$）并在
+  codebase 中收敛所有 *_internal 双副本。
+id: r-rust-g172dee
+severity: warning

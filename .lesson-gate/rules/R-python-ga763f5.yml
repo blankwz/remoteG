@@ -1,0 +1,13 @@
+language: rust
+message: RecursionGuard 的失败原因被 let-else 折叠成了单一错误 RecursionLoop，深度超限（合法深数据）与循环引用（自引用数据）无法区分。请改为
+  `let mut guard = RecursionGuard::new(...).map_err(|e| ValError::new(recursion_error_type(e),
+  input))?;`，按 RecursionError::Cyclic / RecursionError::Depth 分支映射到不同 ErrorType。
+rule:
+  pattern: let Ok($GUARD) = RecursionGuard::new($$$ARGS) else { return Err(ValError::new(ErrorTypeDefaults::RecursionLoop,
+    $$$INPUT)); };
+files:
+- '**/*.rs'
+note: 只命中 `let Ok(...) = RecursionGuard::new(...) else { return Err(ValError::new(ErrorTypeDefaults::RecursionLoop,
+  ...)) }` 这一折叠错误码的写法；修复后的 `map_err` + 逐分支映射不会命中。
+id: r-python-ga763f5
+severity: warning

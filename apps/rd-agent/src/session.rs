@@ -237,6 +237,8 @@ pub struct SessionCtx {
     pub privacy_on: AtomicBool,
     /// v0.5：远程音频内录回传开关（控制端 `AudioControl` 切换）。
     pub audio_enabled: Arc<AtomicBool>,
+    /// v0.8：远程音频开启期间自动静音被控端物理扬声器。
+    pub audio_mute_host: Arc<AtomicBool>,
     /// 虚拟屏（一期）：本会话是否已计入虚拟屏引用（断开时据此对称减引用，
     /// 最后一个会话断开才撤屏）。
     pub vdisplay_on: AtomicBool,
@@ -249,6 +251,8 @@ pub struct SessionCtx {
     /// 文件传输状态(T-031):推送接收槽 + 拉取任务取消令牌。
     pub files: crate::file_handler::FileState,
     pub frame_traces: Arc<crate::frame_trace::FrameTraces>,
+    /// v0.8：WebRTC DataChannel 升级信令状态机（严格隔离，不影响既有 QUIC 会话）。
+    pub webrtc_signal: tokio::sync::Mutex<rd_webrtc::signal::WebRtcSignalState>,
 }
 
 impl SessionCtx {
@@ -379,11 +383,13 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
         user_quality: Arc::new(AtomicU32::new(0)),
         privacy_on: AtomicBool::new(false),
         audio_enabled: Arc::new(AtomicBool::new(false)),
+        audio_mute_host: Arc::new(AtomicBool::new(false)),
         vdisplay_on: AtomicBool::new(false),
         windows: WindowSessions,
         terms: TermAttachments,
         files: crate::file_handler::FileState::default(),
         frame_traces: Arc::new(crate::frame_trace::FrameTraces::default()),
+        webrtc_signal: tokio::sync::Mutex::new(rd_webrtc::signal::WebRtcSignalState::new(false)),
     });
 
     {
@@ -417,10 +423,16 @@ pub async fn handle_conn(state: Arc<AgentState>, conn: Conn) -> anyhow::Result<(
             .await;
         });
     }
-    // 启动光标形态同步（0ms 本地原生光标体验）、剪贴板双向自动同步与按需音频内录
+    // 启动光标形态同步（0ms 本地原生光标体验）、剪贴板双向自动同步、按需音频内录与远端未读角标监控
     crate::cursor_watch::spawn(&ctx, cancel.clone());
     crate::clipboard::spawn_auto_sync(Arc::clone(&ctx), cancel.clone());
-    crate::audio_loopback::spawn(&ctx, Arc::clone(&ctx.audio_enabled), cancel.clone());
+    crate::audio_loopback::spawn(
+        &ctx,
+        Arc::clone(&ctx.audio_enabled),
+        Arc::clone(&ctx.audio_mute_host),
+        cancel.clone(),
+    );
+    crate::badge_watch::spawn(&ctx, cancel.clone());
     // 虚拟屏按需建屏（Phase 1 根治黑屏与坐标漂移）：
     // 完整桌面默认主入口连接时不抢插 540×950 手机虚拟副屏（防 WM_DISPLAYCHANGE 导致 CreateForMonitor 0x80070057 黑屏），
     // 仅在显式 RD_VDISPLAY=1、或用户主动发起 SetDisplayWidth / 单窗口移动端适配时按需建屏。
@@ -515,6 +527,7 @@ async fn run_pairing(
     let _guard = PairingGuard;
 
     tracing::info!(peer = peer_fp.short_hex(), "未受信任设备,进入配对流程");
+    let peer_guard_key = peer_fp.short_hex().to_string();
     loop {
         let env = match tokio::time::timeout(PAIRING_IDLE_TIMEOUT, ctl_rx.recv()).await {
             Ok(Ok(Some(env))) => env,
@@ -527,6 +540,24 @@ async fn run_pairing(
         };
         match env.msg {
             Some(envelope::Msg::PairReq(req)) => {
+                if let Err(wait_secs) = crate::pair_guard::global().check_blocked(&peer_guard_key) {
+                    tracing::warn!(
+                        peer = peer_fp.short_hex(),
+                        wait_secs,
+                        "直连配对失败次数过多,已临时锁定"
+                    );
+                    ctl_tx
+                        .send(&Envelope {
+                            req_id: env.req_id,
+                            msg: Some(envelope::Msg::PairRes(PairResult {
+                                ok: false,
+                                spake2_msg: Vec::new(),
+                                reason: "尝试次数过多，请稍后再试".to_string(),
+                            })),
+                        })
+                        .await?;
+                    return Ok(false);
+                }
                 // 配对状态机为同步调用:锁只在临界区内持有,不跨 await。
                 let step = {
                     let mut pairing = state.pairing.lock().expect("pairing 锁中毒");
@@ -558,6 +589,7 @@ async fn run_pairing(
                                     .await?;
                                 return Ok(false);
                             }
+                            crate::pair_guard::global().record_success(&peer_guard_key);
                         }
                         let _ = ctl_tx
                             .send(&Envelope {
@@ -577,22 +609,32 @@ async fn run_pairing(
                     // Agent 侧状态机不产生 Done(仅控制端返回);防御性按成功处理。
                     PairStep::Done => {
                         persist_paired_trust(state, hello, peer_fp)?;
+                        crate::pair_guard::global().record_success(&peer_guard_key);
                         let _ = ctl_tx.send(&hello_ack(0, hello.media_fec)).await;
                         return Ok(true);
                     }
                     PairStep::Failed(err) => {
+                        let locked = crate::pair_guard::global().record_failure(&peer_guard_key);
+                        let reason = if locked.is_some() {
+                            "尝试次数过多，请稍后再试".to_string()
+                        } else {
+                            pair_error_reason(&err)
+                        };
                         // reason 不含配对码与任何密钥材料
-                        tracing::warn!(peer = peer_fp.short_hex(), "配对失败: {err:?}");
+                        tracing::warn!(peer = peer_fp.short_hex(), locked = locked.is_some(), "配对失败: {err:?}");
                         ctl_tx
                             .send(&Envelope {
                                 req_id: env.req_id,
                                 msg: Some(envelope::Msg::PairRes(PairResult {
                                     ok: false,
                                     spake2_msg: Vec::new(),
-                                    reason: pair_error_reason(&err),
+                                    reason,
                                 })),
                             })
                             .await?;
+                        if locked.is_some() {
+                            return Ok(false);
+                        }
                     }
                 }
             }
@@ -779,10 +821,16 @@ async fn dispatch_loop(
             ),
             // 剪贴板同步(v0.1/D-013 包4)
             envelope::Msg::Clipboard(m) => handle_clipboard(ctx, env.req_id, m).await?,
-            // 远程音频回传开关(v0.5)
+            // 远程音频回传开关(v0.5 + v0.8 被控端自动静音)
             envelope::Msg::AudioControl(m) => {
                 ctx.audio_enabled.store(m.enabled, Ordering::Relaxed);
-                tracing::info!(name = %ctx.peer_name, enabled = m.enabled, "远程音频回传状态更新");
+                ctx.audio_mute_host.store(m.mute_host, Ordering::Relaxed);
+                tracing::info!(
+                    name = %ctx.peer_name,
+                    enabled = m.enabled,
+                    mute_host = m.mute_host,
+                    "远程音频回传状态更新"
+                );
                 ctx.send(envelope::Msg::AudioControl(m), env.req_id).await?;
             }
             // 文件传输(v0.2/T-031):列目录走 RPC;分片/取消 req_id=0 顺序处理
@@ -819,6 +867,14 @@ async fn dispatch_loop(
             }
             envelope::Msg::SessionState(m) => {
                 tracing::debug!(name = %ctx.peer_name, kind = m.kind, "忽略反向 SessionState");
+            }
+            envelope::Msg::WebrtcSignal(sig) => {
+                let outcome = ctx.webrtc_signal.lock().await.on_signal(sig);
+                tracing::debug!(phase = ?outcome.phase, "WebRTC P2P 信令处理");
+                if let Some(reply) = outcome.reply {
+                    ctx.send(envelope::Msg::WebrtcSignal(reply), env.req_id)
+                        .await?;
+                }
             }
             envelope::Msg::Hello(_) | envelope::Msg::PairReq(_) => {
                 tracing::debug!(name = %ctx.peer_name, "已鉴权状态下忽略重复 Hello/PairRequest");
@@ -966,10 +1022,32 @@ async fn handle_privacy(ctx: &SessionCtx, req_id: u32, m: SetPrivacy) -> anyhow:
     .await
 }
 
-/// 剪贴板同步(v0.1/D-013 包4):write=写本机剪贴板;read=回发当前文本。
-/// 内容绝不落日志(DoD 同按键纪律),只记操作与字符数。
+/// 剪贴板同步(v0.1 文本 + v0.8 PNG 图片):write=写本机剪贴板;read=回发当前文本或图片。
+/// 内容绝不落日志(DoD 同按键纪律),只记操作与字节数。
 async fn handle_clipboard(ctx: &SessionCtx, req_id: u32, m: ClipboardData) -> anyhow::Result<()> {
     if m.write {
+        if !m.image_png.is_empty() {
+            let bytes = m.image_png.len();
+            let img = m.image_png;
+            let ok = tokio::task::spawn_blocking(move || crate::clipboard::write_image_png(&img))
+                .await
+                .unwrap_or(false);
+            tracing::info!(name = %ctx.peer_name, ok, bytes, "写入本机剪贴板图片");
+            crate::audit::log(
+                "clipboard_write_image",
+                &ctx.peer_name,
+                &ctx.peer_fp,
+                serde_json::json!({ "bytes": bytes, "mime": "image/png", "ok": ok }),
+            );
+            if !ok {
+                ctx.send(
+                    envelope::Msg::Error(error_msg(ERR_CLIPBOARD, "写入被控端剪贴板图片失败")),
+                    req_id,
+                )
+                .await?;
+            }
+            return Ok(());
+        }
         let chars = m.text.chars().count();
         let ok = crate::clipboard::write_text(&m.text);
         tracing::info!(name = %ctx.peer_name, ok, chars, "写入本机剪贴板");
@@ -988,6 +1066,36 @@ async fn handle_clipboard(ctx: &SessionCtx, req_id: u32, m: ClipboardData) -> an
             .await?;
         }
         Ok(())
+    } else if m.mime_type == "image/png" {
+        let image_png = tokio::task::spawn_blocking(crate::clipboard::read_image_png)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let bytes = image_png.len();
+        let content_hash = if image_png.is_empty() {
+            String::new()
+        } else {
+            crate::clipboard::sha256_hex(&image_png)
+        };
+        tracing::info!(name = %ctx.peer_name, bytes, "回读本机剪贴板图片");
+        crate::audit::log(
+            "clipboard_read_image",
+            &ctx.peer_name,
+            &ctx.peer_fp,
+            serde_json::json!({ "bytes": bytes, "mime": "image/png" }),
+        );
+        ctx.send(
+            envelope::Msg::Clipboard(ClipboardData {
+                write: false,
+                text: String::new(),
+                image_png,
+                mime_type: "image/png".to_string(),
+                content_hash,
+            }),
+            req_id,
+        )
+        .await
     } else {
         let text = crate::clipboard::read_text().unwrap_or_default();
         tracing::info!(name = %ctx.peer_name, chars = text.chars().count(), "回读本机剪贴板");
@@ -998,7 +1106,11 @@ async fn handle_clipboard(ctx: &SessionCtx, req_id: u32, m: ClipboardData) -> an
             serde_json::json!({ "chars": text.chars().count() }),
         );
         ctx.send(
-            envelope::Msg::Clipboard(ClipboardData { write: false, text }),
+            envelope::Msg::Clipboard(ClipboardData {
+                write: false,
+                text,
+                ..Default::default()
+            }),
             req_id,
         )
         .await

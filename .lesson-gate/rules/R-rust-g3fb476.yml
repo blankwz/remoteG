@@ -1,0 +1,18 @@
+language: rust
+message: 多源证据被 fallback 互斥合并：match 的 Some 分支命中时，None 分支里的另一条独立证据（hidden 规则）被完全替代，造成漏报。数据可用性分支（Some/None）不等于业务判定分支——多条独立启发式证据应
+  OR 合并：`structured_energy(...).is_some_and(|e| e >= MIN) || hidden(...)`，任一证据成立即触发。
+rule:
+  pattern: "match $COND {\n    Some($X) => $A,\n    None => $B($$$ARGS),\n}"
+constraints:
+  A:
+    regex: .*(>=|>|<=|<|==).*
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_tests.rs'
+- '**/tests.rs'
+note: 规则只命中『Some 分支做阈值比较、None 分支直接调用另一条判定函数』的互斥 fallback 写法；正确写法是 is_some_and + ||
+  的 OR 合并，不含 match 表达式，天然 0 命中。测试目录默认排除，如需检测测试代码可去掉 ignores。
+severity: warning
+id: r-rust-g3fb476

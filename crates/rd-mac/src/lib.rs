@@ -7,9 +7,12 @@
 //! - [`input`]：`CGEventPost` 鼠标/滚轮/连续滚动/PS2 扫描码→macOS Virtual Keycode/Unicode 文本注入；
 //! - [`permissions`]：屏幕录制与辅助功能权限检测。
 
+pub mod audio;
 pub mod capture;
 #[cfg(target_os = "macos")]
 pub(crate) mod ffi;
+pub mod badge_monitor;
 pub mod input;
 pub mod permissions;
+pub mod virtual_display;
 pub mod window;

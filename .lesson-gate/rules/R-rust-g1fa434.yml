@@ -1,0 +1,16 @@
+language: rust
+message: 原生资源（reqwest::Response）被包成只靠 JS 侧引用维活的裸 tuple struct 注册进资源表：资源生命周期只挂在调用正常返回路径上，页面导航/abort/窗口销毁时没人调用释放钩子，且
+  rid 未与资源类型绑定，可被任意取消命令误关。应改为带 cancel 钩子的类型化资源：struct 内置 watch::Sender 做取消，实现 Resource::close
+  调用 self.cancel()，命令内先 resources.get::<R>(rid)? 校验类型再操作，并在 on_event 的页面销毁路径主动 close。
+rule:
+  pattern: struct $S(reqwest::Response);
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+note: 只命中『把 reqwest::Response 直接包成 tuple struct 作为 Resource』的写法；修复后的 ReqwestResponse
+  改为命名字段结构体（含 response + cancel_tx），不会命中。
+id: r-rust-g1fa434
+severity: warning

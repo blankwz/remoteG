@@ -1,0 +1,19 @@
+language: rust
+message: 'rustc lint 修复必须带语义审查：不要机械地把 elision 推导的生命周期改成 `''_`（如 `-> xdp_md<''_>`）。在
+  unsafe/FFI 边界，返回值可能借用的是外部裸指针指向的内存，与 `&self` 无关；补 `''_` 会把生命周期错误钉到 `&self` 上，编译和测试都能静默通过。应改用具名生命周期显式关联真实借用来源（如
+  `convert_ctx<''a>(&self, ctx: *mut ()) -> xdp_md<''a>`），并对触碰 unsafe/fn 签名的 lint
+  自动修复逐条人工 review，不要自动 apply。'
+rule:
+  pattern: use crate::{ffi, Result};
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 本规则锁定本次 bug 的具体特征：use 项中同时引入 ffi 与 Result（即 Result 类型定义依赖 unsafe FFI 返回值生命周期标注，属
+  lint 自动修复高危区）。命中后应人工审查相关 unsafe fn 签名的生命周期标注是否真实反映借用来源，而不是套用 rustc 建议的 `'_`。
+id: r-rust-g138c0b
+severity: warning

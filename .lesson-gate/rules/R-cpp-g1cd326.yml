@@ -1,0 +1,16 @@
+language: rust
+message: 不要把静态数据（如 type_name 字符串）或函数的内存地址当作跨编译单元的全局唯一标识：rustc 会在每个使用该常量的 codegen unit
+  里各生成一份私有副本，地址在多 codegen unit / 无 fat-LTO 的默认构建下不唯一，导致同一类型在不同回调中算出不同的 tag。请改用编译器保证全局唯一且稳定的
+  TypeId 派生确定性哈希（如 FNV-1a over TypeId），并在 CI 用用户默认 profile（CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+  CARGO_PROFILE_RELEASE_LTO=false）验证。
+rule:
+  pattern: $TY.as_ptr() as usize
+files:
+- '**/*.rs'
+note: 精确匹配 type_name::<T>().as_ptr() as usize 这一错误写法：命中 tag_for 里的 salt 计算和测试里用 type_name
+  指针构造 salt 的代码。修复后的代码用 TypeId + FNV-1a（type_hash()）或纯数值参数调用 salt()，均不含 as_ptr，0 命中。
+id: r-cpp-g1cd326
+severity: warning
+constraints:
+  TY:
+    regex: type_name::<.*>

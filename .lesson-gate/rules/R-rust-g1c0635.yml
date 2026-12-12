@@ -1,0 +1,19 @@
+language: rust
+message: 宏调用处在必须产出值的表达式位置（闭包体 / match 臂）时，声明宏展开为带尾分号的语句块，值是 () 而不是表达式的值。请用显式块包裹：`||
+  { console::debug!(...); }`，让分号归属明确，闭包体/臂才能按你的意图求值。
+rule:
+  any:
+  - kind: closure_expression
+    has:
+      kind: macro_invocation
+      regex: '^console::'
+  - kind: match_arm
+    has:
+      kind: macro_invocation
+      regex: '^console::'
+files:
+- '**/*.rs'
+note: 只命中『闭包体 / match 臂直接是 console::* 宏调用表达式（未用块包裹）』的写法；修复后闭包体是 block 且宏为块内语句，不再是
+  closure_expression/match_arm 的直接子表达式，因此 0 命中。可在 constraints 中进一步限定宏名。
+id: r-rust-g1c0635
+severity: warning

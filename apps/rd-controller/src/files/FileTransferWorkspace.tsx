@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { fileList, localFileList, makeDirectory, type FileListResult } from "../api/files";
 import { isTauriRuntime } from "../api/bridge";
+import { t, useLocale } from "../i18n";
 import { IconArrowLeft, IconFolder, IconPlus, IconRefresh } from "../ui/Icon";
 import { cancelTransfer, clearCompleted, enqueueTransfers, joinPath, parentPath, pauseQueue, retryTransfer, useTransferQueue, type Phase } from "./transferQueue";
 import styles from "./FileTransferWorkspace.module.css";
+
+const DRAG_MIME = "application/x-rd-file-items";
+type DragTransferPayload = { side: "local" | "remote"; items: Array<{ name: string; path: string; size: number }> };
 
 const ROOTS = "__DRIVES__";
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -43,13 +47,24 @@ function useBrowser(side: "local" | "remote", deviceId: string) {
 }
 
 type Browser = ReturnType<typeof useBrowser>;
-function FileBrowser({ browser, side, deviceId }: { browser: Browser; side: "local" | "remote"; deviceId: string }) {
+function FileBrowser({
+  browser,
+  side,
+  deviceId,
+  onDropFromOtherSide,
+}: {
+  browser: Browser;
+  side: "local" | "remote";
+  deviceId: string;
+  onDropFromOtherSide?: (payload: DragTransferPayload) => void;
+}) {
   const label = side === "local" ? "本机" : "远端";
   const [address, setAddress] = useState("");
   const [creating, setCreating] = useState(false);
   const [folder, setFolder] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const folderRef = useRef<HTMLInputElement>(null);
   useEffect(() => setAddress(browser.data.path === ROOTS ? "" : browser.data.path), [browser.data.path]);
   useEffect(() => { if (creating) folderRef.current?.focus(); }, [creating]);
@@ -64,7 +79,37 @@ function FileBrowser({ browser, side, deviceId }: { browser: Browser; side: "loc
     catch (e) { setError(errorText(e)); }
     finally { setSaving(false); }
   }
-  return <section className={styles.browser} aria-label={`${label}文件浏览器`}>
+  return <section
+    className={styles.browser}
+    aria-label={`${label}文件浏览器`}
+    style={dropActive ? { outline: "2px dashed rgba(255, 255, 255, 0.72)", outlineOffset: "-4px", background: "rgba(9, 9, 11, 0.35)" } : undefined}
+    onDragOver={(ev) => {
+      if (ev.dataTransfer.types.includes(DRAG_MIME)) {
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "copy";
+        setDropActive(true);
+      }
+    }}
+    onDragLeave={(ev) => {
+      if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) {
+        setDropActive(false);
+      }
+    }}
+    onDrop={(ev) => {
+      setDropActive(false);
+      const raw = ev.dataTransfer.getData(DRAG_MIME);
+      if (!raw) return;
+      try {
+        const payload = JSON.parse(raw) as DragTransferPayload;
+        if (payload.side !== side && Array.isArray(payload.items) && payload.items.length > 0) {
+          ev.preventDefault();
+          onDropFromOtherSide?.(payload);
+        }
+      } catch {
+        // 忽略格式错误的拖拽荷载
+      }
+    }}
+  >
     <div className={styles.navigation}>
       <button type="button" aria-label={`${label}后退`} title="后退" disabled={!browser.hasBack || browser.loading} onClick={browser.back}><IconArrowLeft size={16} /></button>
       <button type="button" aria-label={`${label}上级目录`} title="上级目录" disabled={!browser.data.path || browser.data.path === ROOTS || browser.loading} onClick={() => void browser.navigate(parentPath(browser.data.path))}><span aria-hidden="true">↑</span></button>
@@ -85,7 +130,23 @@ function FileBrowser({ browser, side, deviceId }: { browser: Browser; side: "loc
     <div className={styles.fileScroll} aria-busy={browser.loading}>
       <table className={styles.fileTable}>
         <thead><tr><th className={styles.checkColumn}><input type="checkbox" aria-label={`全选${label}文件`} disabled={files.length === 0 || browser.loading} checked={allSelected} onChange={e => browser.setSelected(e.currentTarget.checked ? new Set(files.map(f => f.name)) : new Set())} /></th><th>名称</th><th className={styles.modified}>修改时间</th><th className={styles.type}>类型</th><th className={styles.size}>大小</th></tr></thead>
-        <tbody>{browser.data.entries.map(entry => <tr key={entry.name} className={browser.selected.has(entry.name) ? styles.selected : undefined}>
+        <tbody>{browser.data.entries.map(entry => <tr
+          key={entry.name}
+          draggable={!entry.dir}
+          onDragStart={(ev) => {
+            if (entry.dir) return;
+            const chosen = browser.selected.has(entry.name)
+              ? browser.data.entries.filter(e => !e.dir && browser.selected.has(e.name))
+              : [entry];
+            const payload: DragTransferPayload = {
+              side,
+              items: chosen.map(e => ({ name: e.name, path: joinPath(browser.data.path, e.name), size: e.size })),
+            };
+            ev.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
+            ev.dataTransfer.effectAllowed = "copy";
+          }}
+          className={browser.selected.has(entry.name) ? styles.selected : undefined}
+        >
           <td>{!entry.dir && <input type="checkbox" aria-label={`选择${label}文件 ${entry.name}`} checked={browser.selected.has(entry.name)} onChange={() => browser.toggle(entry.name)} />}</td>
           <td><button className={styles.fileName} title={entry.name} type="button" onClick={() => { if (!entry.dir) browser.toggle(entry.name); }} onKeyDown={e => { if (entry.dir && e.key === "Enter") { e.preventDefault(); void browser.navigate(browser.data.path === ROOTS ? entry.name : joinPath(browser.data.path, entry.name)); } }} onDoubleClick={() => { if (entry.dir) void browser.navigate(browser.data.path === ROOTS ? entry.name : joinPath(browser.data.path, entry.name)); }}>
             {entry.dir ? <IconFolder size={18} /> : <span className={styles.fileGlyph} aria-hidden="true" />}<span>{entry.name}</span>
@@ -101,6 +162,7 @@ function FileBrowser({ browser, side, deviceId }: { browser: Browser; side: "loc
 }
 
 export function FileTransferWorkspace({ deviceId, remoteName = "远端设备" }: { deviceId: string; remoteName?: string }) {
+  const [locale] = useLocale();
   const local = useBrowser("local", deviceId);
   const remote = useBrowser("remote", deviceId);
   const { jobs, paused } = useTransferQueue(deviceId);
@@ -125,24 +187,40 @@ export function FileTransferWorkspace({ deviceId, remoteName = "远端设备" }:
   }
   const pending = jobs.filter(j => j.phase === "queued" || j.phase === "sending" || j.phase === "receiving");
   const destinationReady = (b: Browser) => Boolean(b.data.path && b.data.path !== ROOTS && !b.loading && !b.error);
+  function handlePaneDrop(targetSide: "local" | "remote", payload: DragTransferPayload) {
+    const target = targetSide === "remote" ? remote : local;
+    const source = targetSide === "remote" ? local : remote;
+    if (!destinationReady(target)) {
+      setError(`${targetSide === "remote" ? "远端" : "本机"}当前目录未就绪，请先进入有效文件夹后再拖放。`);
+      return;
+    }
+    setError(null);
+    try {
+      enqueueTransfers(deviceId, targetSide === "remote" ? "send" : "pull", payload.items, target.data.path);
+      source.setSelected(new Set());
+    } catch (e) { setError(errorText(e)); }
+  }
   return <div className={styles.workspace}>
     {!isTauriRuntime() && <p className={styles.demo} role="status">演示预览 · 目录与传输数据为模拟，真实文件操作请使用桌面客户端。</p>}
     <div className={styles.deviceBar}>
-      <h2>本机 <span className={styles.localBadge}>本地</span></h2>
+      <h2>本机 <span className={styles.localBadge}>{t("files.local_badge", locale)}</span></h2>
       <div className={styles.sendButtons}>
-        <button className={styles.sendButton} disabled={!local.selected.size || !destinationReady(local) || !destinationReady(remote)} onClick={() => transfer("send")} title={`发送到远端当前目录：${remote.data.path}`} aria-label="发送选中文件到远端">发送 <span aria-hidden="true">→</span></button>
-        <button className={styles.sendButton} disabled={!remote.selected.size || !destinationReady(remote) || !destinationReady(local)} onClick={() => transfer("pull")} title={`取回到本机当前目录：${local.data.path}`} aria-label="取回选中文件到本机"><span aria-hidden="true">←</span> 发送</button>
+        <button className={styles.sendButton} disabled={!local.selected.size || !destinationReady(local) || !destinationReady(remote)} onClick={() => transfer("send")} title={`发送到远端当前目录：${remote.data.path}`} aria-label="发送选中文件到远端">{t("files.send_btn", locale)} <span aria-hidden="true">→</span></button>
+        <button className={styles.sendButton} disabled={!remote.selected.size || !destinationReady(remote) || !destinationReady(local)} onClick={() => transfer("pull")} title={`取回到本机当前目录：${local.data.path}`} aria-label="取回选中文件到本机"><span aria-hidden="true">←</span> {t("files.send_btn", locale)}</button>
       </div>
-      <h2 className={styles.remoteTitle}><span className={styles.remoteBadge}>远端</span> {remoteName}</h2>
+      <h2 className={styles.remoteTitle}><span className={styles.remoteBadge}>{t("files.remote_badge", locale)}</span> {remoteName}</h2>
     </div>
-    <div className={styles.panes}><FileBrowser browser={local} side="local" deviceId={deviceId} /><FileBrowser browser={remote} side="remote" deviceId={deviceId} /></div>
-    <p className={styles.destinationHint}>发送 → 远端当前文件夹；← 发送 → 本机当前文件夹。同名文件自动另存，不覆盖已有文件。</p>
+    <div className={styles.panes}>
+      <FileBrowser browser={local} side="local" deviceId={deviceId} onDropFromOtherSide={(payload) => handlePaneDrop("local", payload)} />
+      <FileBrowser browser={remote} side="remote" deviceId={deviceId} onDropFromOtherSide={(payload) => handlePaneDrop("remote", payload)} />
+    </div>
+    <p className={styles.destinationHint}>发送 → 远端当前文件夹；← 发送 → 本机当前文件夹；也可直接将文件跨栏拖拽互传。同名文件自动另存，不覆盖已有文件。</p>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <section className={styles.queue} aria-label="传输列表">
-      <header className={styles.queueHeader}><h2>传输列表 <span>{pending.length ? `${pending.length} 项未完成` : `${jobs.length} 条记录`}</span></h2>
-        <div><button disabled={pending.length === 0} onClick={() => pauseQueue(deviceId, !paused)}>{paused ? "继续队列" : "暂停队列"}</button>
-          <button disabled={pending.length === 0} onClick={() => { void Promise.all(pending.map(j => cancelTransfer(deviceId, j.id))); }}>全部取消</button>
-          <button disabled={completed === 0} onClick={() => clearCompleted(deviceId)}>清除已完成</button>
+      <header className={styles.queueHeader}><h2>{t("files.queue_title", locale)} <span>{pending.length ? `${pending.length} 项未完成` : `${jobs.length} 条记录`}</span></h2>
+        <div><button disabled={pending.length === 0} onClick={() => pauseQueue(deviceId, !paused)}>{paused ? t("files.resume_queue", locale) : t("files.pause_queue", locale)}</button>
+          <button disabled={pending.length === 0} onClick={() => { void Promise.all(pending.map(j => cancelTransfer(deviceId, j.id))); }}>{t("files.cancel_all", locale)}</button>
+          <button disabled={completed === 0} onClick={() => clearCompleted(deviceId)}>{t("files.clear_done", locale)}</button>
         </div>
       </header>
       {paused && <p className={styles.queueHint}>队列已暂停：正在传输的文件会继续完成，后续文件等待点击「继续队列」。</p>}

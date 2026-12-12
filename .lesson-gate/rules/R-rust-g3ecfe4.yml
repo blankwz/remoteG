@@ -1,0 +1,21 @@
+language: rust
+message: 不要把 Option<User> 直接插入 extensions（对所有请求无差别插入 Option，把“是否登录”这一运行时状态固化进了类型接口）。应在中间件里用
+  `if let Some(u) = auth_cx.current_user { req.extensions_mut().insert(u); }` 只在登录成功时插入
+  User 本身；下游用 `get::<User>()`，返回 None 即未登录，无需 expect/unwrap，也避免层缺失时退化成 panic。
+rule:
+  any:
+  - pattern: $REQ.extensions().get::<Option<User>>().expect($$$MSG)
+  - pattern: $REQ.extensions_mut().insert($X.current_user)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 两个命中点：① 以 Option<User> 为类型参数取扩展并 expect（下游被迫 unwrap/panic）；② 中间件无差别插入包了 Option
+  的字段（auth_cx.current_user）。修复后：插入的是 if-let 解包后的裸标识符 current_user（不匹配 $X.current_user
+  的成员访问形式），下游 get::<User>() 不带 Option 类型参数也不调用 expect，均不会命中。
+severity: warning
+id: r-rust-g3ecfe4

@@ -23,3 +23,16 @@ export const TOOL_REGISTRY = [
     ends: "控制端发送广播；被控机网卡接收", timing: "点击发送后立即发包，开机状态需另行确认",
     modules: "commands/devices.rs · magic_packet / wake_device" },
 ] as const;
+
+export type ToolId = (typeof TOOL_REGISTRY)[number]["id"];
+
+const TOOL_BASE_HREF: Record<ToolId, string> = Object.fromEntries(
+  TOOL_REGISTRY.map((tool) => [tool.id, tool.href]),
+) as Record<ToolId, string>;
+
+/** 生成绑定到具体设备的工具路由，避免打开工具后再二次选设备。 */
+export function toolHrefForDevice(id: ToolId, deviceId?: string): string {
+  const base = TOOL_BASE_HREF[id];
+  const trimmed = deviceId?.trim();
+  return trimmed ? `${base}/${encodeURIComponent(trimmed)}` : base;
+}

@@ -2,9 +2,12 @@
 name = "rd-mac"
 version.workspace = true
 edition.workspace = true
-description = "macOS native system backend for rd-agent (CoreGraphics capture, window management, CGEvent input)"
+description = "macOS native system backend for rd-agent (CoreGraphics capture, window management, CGEvent input, ScreenCaptureKit audio)"
 
 [dependencies]
 anyhow.workspace = true
 crossbeam-channel = "0.5"
 tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"

@@ -1,0 +1,26 @@
+language: rust
+message: 类型实现了无参 pub fn new()，但没有实现 Default。Rust 惯例中 new() 是 Default::default() 的语法糖，缺少
+  Default 会让类型无法用于 unwrap_or_default、#[derive(Default)] 嵌套等通用接口。请补充：impl Default for
+  该类型 { fn default() -> Self { Self::new() } }。
+rule:
+  all:
+  - pattern: impl $T { $$$B }
+  - has:
+      pattern: pub fn new() -> Self { $$$ }
+      stopBy: end
+  - not:
+      follows:
+        pattern: impl Default for $D { $$$M }
+  - not:
+      precedes:
+        pattern: impl Default for $D { $$$M }
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 规则只命中『包含 pub fn new() -> Self 的 impl 块，且同文件中不存在针对同一类型的 Default impl』的情况；修复后文件里
+  impl SmartSocket 与 impl Default 相邻共存，因 follows/precedes 排除条件而 0 命中，不会假警。
+id: r-rust-g45951e
+severity: warning

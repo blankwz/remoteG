@@ -1,0 +1,22 @@
+language: rust
+message: '平台专属逻辑（如 Windows-only 的 if 分支）直接用 #[cfg] 标注在函数体内部的语句上，而它依赖的变量/辅助代码声明在 cfg
+  作用域之外。这样在其他平台编译时会产生 unused 警告甚至依赖缺失的编译错误，而单一平台 CI 无法发现。请把变量和相关逻辑一起圈进 #[cfg(...)]
+  标注的块（或提取为 cfg 标注的函数），并在 CI 中对每个目标平台执行 cargo check/clippy。'
+rule:
+  all:
+  - kind: expression_statement
+  - has:
+      kind: if_expression
+  - follows:
+      kind: attribute_item
+      regex: cfg\s*\(\s*target_os\s*=\s*"windows"\s*\)
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中点：#[cfg(target_os = "windows")] 紧跟其后的是 if 语句（expression_statement/if_expression）。修复后的代码中
+  cfg 属性后面跟的是块表达式（{ ... }，变量声明也在块内），因此 0 命中；属性标注在函数/结构体上时 follows 的相邻语句也不满足，不误报。
+id: r-rust-g247035
+severity: warning

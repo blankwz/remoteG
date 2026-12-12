@@ -1,0 +1,25 @@
+language: cpp
+message: Cipher 构造函数把 IV 按值以 std::string 透传，签名上没有任何长度/非空校验（iv.size() != cipherInfo.ivLen），非法
+  IV 会一路穿透到加密原语内部才以异常形式爆出。请在构造边界 fail-fast：校验 iv 长度等于对应 cipherInfo.ivLen，不匹配立即抛 std::invalid_argument。注意
+  nonce 必须来自 CSPRNG，禁止用 fill(0)/全零构造当作‘随机 IV’。
+rule:
+  kind: parameter_declaration
+  regex: ^std\s*::\s*string\s+iv\s*$
+  inside:
+    kind: function_definition
+    stopBy: end
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 修复前代码中 Cipher 构造函数的 IV 形参是按值 std::string iv（无 const 引用、无校验），该写法被 regex 精确命中；修复后改为
+  const std::string &iv 且在函数体内做了长度校验，参数声明文本不再匹配 ^std::string\s+iv\s*$，因此修复后文件 0 命中。故意不匹配
+  randomIv 里的 std::string(cipherInfo.ivLen, '\0')：该行在修复前后完全相同，不是本次 diff 的错误点，命中它会导致修复后文件误报。
+id: r-cpp-g404a69
+severity: warning

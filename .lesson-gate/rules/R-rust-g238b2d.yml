@@ -1,0 +1,21 @@
+language: rust
+message: 用 `for i in 0..len` + `coll[i]` 手动索引遍历集合：长度与实际需要的前缀长度被混在一起，编译器无法保证索引在界内，且索引访问常伴随不必要的
+  clone。改为迭代器写法：需要索引用 `.enumerate()`，取前缀/子集用 `.take()`/`.skip()`，例如 `for (i, c) in
+  coll.iter().take(n).enumerate()`，让编译器静态保证边界。
+rule:
+  pattern: for $I in 0..$N { $$$ }
+  has:
+    pattern: $COL[$I]
+    stopBy: end
+constraints:
+  N:
+    regex: .*as usize$
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 规则刻意收窄：只命中 `for i in 0..X as usize` 循环体内部又出现 `coll[i]` 索引访问的写法；修复后使用的 `iter().take(n).enumerate()`
+  模式不匹配 range 循环，因此 0 命中。
+id: r-rust-g238b2d
+severity: warning

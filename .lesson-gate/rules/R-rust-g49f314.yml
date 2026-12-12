@@ -1,0 +1,22 @@
+language: rust
+message: libc 后端的 fork 后设 ID 函数名与 linux_raw 后端不一致（set_current_thread_id_after_a_fork
+  vs set_current_id_after_a_fork）。多后端公共符号必须同名同签名，以单一权威契约为命名基准，否则 doc(hidden) 的内部契约会在切换
+  feature 时悄悄断裂。请将本函数重命名为与其它后端一致的 set_current_id_after_a_fork，并在 CI 中用 --each-feature
+  保证所有 backend+feature 组合编译。
+rule:
+  all:
+  - kind: function_item
+  - has:
+      kind: identifier
+      regex: ^set_current_thread_id_after_a_fork$
+files:
+- '**/libc.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 通过函数名精确匹配 libc 后端的错误命名版本；修复后文件中名字已改为 set_current_id_after_a_fork，故 0 命中。
+id: r-rust-g49f314
+severity: warning

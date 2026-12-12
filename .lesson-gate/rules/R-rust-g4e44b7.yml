@@ -1,0 +1,31 @@
+language: rust
+message: 解析 CSI u 按键时用启发式去'猜'字符（先 from_codepoint 得到可变 code，再依据 modifiers.contains(SHIFT)
+  用 shifted codepoint 覆盖 code），这是丢弃终端明确给出的 text/shifted 字段、靠修饰位黑名单推断产物的错误写法。From 不可失败只是无损抽象的假象：应改用
+  TryFrom 并显式拒绝语义组合键（HYPER/META 等），优先采用终端协议实际产出的字符（associated text / shifted / basis），而不是在转换处猜。
+rule:
+  any:
+  - kind: let_declaration
+    pattern: let (mut $CODE, $STATE) = KeyCode::from_codepoint($$$ARGS)?;
+    inside:
+      kind: function_item
+      stopBy: end
+      regex: parse_csi_u_key
+  - all:
+    - pattern: $CODE = KeyCode::Char($S)
+    - inside:
+        kind: function_item
+        stopBy: end
+        regex: parse_csi_u_key
+    - inside:
+        kind: if_expression
+        stopBy: end
+        has:
+          pattern: modifiers.contains($$$M)
+          stopBy: end
+files:
+- '**/*.rs'
+note: 两个子规则都锚定在 parse_csi_u_key 内：(1) 绑定为 mut 并来自 KeyCode::from_codepoint 的解构（后续要靠启发式覆盖）；(2)
+  在含 modifiers.contains(...) 条件的 if 里用 KeyCode::Char(shifted) 覆盖 code 的启发式赋值。修复后版本把
+  from_codepoint 改为不可变绑定、shifted/basis 作为独立字段解析、删掉了 contains(SHIFT) 覆盖逻辑，故 0 命中。
+id: r-rust-g4e44b7
+severity: warning

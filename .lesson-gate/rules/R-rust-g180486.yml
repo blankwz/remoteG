@@ -1,0 +1,22 @@
+language: rust
+message: distroless/static 镜像里没有 shell/curl/wget，Docker healthcheck 只能执行容器内的这个二进制。tokio
+  main 缺少内建 healthcheck 子命令分支：应在 main 开头检查 `std::env::args().nth(1) == Some("healthcheck")`，用
+  127.0.0.1（不要用 localhost，避免 ::1 优先解析）探测本服务健康路由，成功 exit(0) 失败 exit(1)，compose 里 test
+  写 ["CMD", "/app", "healthcheck"] 并显式固定 project name。
+rule:
+  pattern: async fn main() -> anyhow::Result<()> { $$$ }
+  not:
+    has:
+      pattern: std::env::args().nth(1).as_deref() == Some("healthcheck")
+      stopBy: end
+files:
+- '**/main.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 命中带有 anyhow::Result 返回的 tokio main 但整个函数体内没有任何内建 healthcheck 子命令处理的服务入口——即 distroless
+  镜像里 Docker 唯一可执行的自检工具缺失。修复后的文件在 main 开头已有 healthcheck 分支，故 0 命中。若你的 main 返回类型不同（如
+  ()），可按需放宽 pattern。
+constraints: {}
+id: r-rust-g180486
+severity: warning

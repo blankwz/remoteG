@@ -1,0 +1,21 @@
+language: rust
+message: 不要仅凭 Unix 环境变量是否存在来推断平台能力（如 TERM/COLORTERM/locale 或 WT_SESSION）：在 Windows
+  上 stdlib 走 WriteConsoleW(UTF-16) 无需 locale，WT_SESSION 还会被 tmux/screen/code 等子进程继承。应先按平台机制判断（cfg!(windows)
+  || locale_is_utf8()），并对身份探针让位于更强信号（TERM_PROGRAM/TMUX/STY 为空才认定 Windows Terminal），用
+  .is_some_and(|v| !v.is_empty()) 而非裸 .is_some()。
+rule:
+  any:
+  - pattern: env::var_os($VAR).is_some()
+  - pattern: ScanResult::Found($E)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 两个分支任一命中：env::var_os(..).is_some() 是没有让位检查/非空校验的 WT_SESSION 式单探针；ScanResult::Found($E)
+  元组变体是本次重构中被结构体变体 Found { event, pack_path } 取代的旧写法。修复后文件两者均不出现，0 命中。
+id: r-rust-g7b10bc
+severity: warning

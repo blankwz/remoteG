@@ -195,4 +195,19 @@ describe("线路测试结果块（P2②）", () => {
     const bad = await screen.findByText(/链路测试没有成功/);
     expect(bad.dataset.failed).toBe("true");
   });
+
+  it("设备卡连接桌面右侧提供「工具」按钮并直接绑定该设备", async () => {
+    render(<Devices />);
+    await screen.findByText("测试机");
+
+    const toolsBtn = screen.getByRole("button", { name: "测试机 的工具" });
+    const cardConnectBtns = screen.getAllByRole("button", { name: "连接桌面" });
+    expect(cardConnectBtns.some((btn) => btn.parentElement === toolsBtn.parentElement)).toBe(true);
+    expect(toolsBtn.textContent).toContain("工具");
+
+    fireEvent.click(toolsBtn);
+    expect(screen.getByRole("dialog", { name: "测试机 工具" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /文件传输/ }).getAttribute("href")).toBe("#/files/dev-a");
+    expect(screen.getByRole("link", { name: /终端/ }).getAttribute("href")).toBe("#/tools/terminal/dev-a");
+  });
 });

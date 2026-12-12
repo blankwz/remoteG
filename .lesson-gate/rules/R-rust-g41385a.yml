@@ -1,0 +1,23 @@
+language: rust
+message: '`repo`（RAII 资源）与后续对同一目录的 `.rename()` 写在同一个作用域：repo 内部仍持有指向 temp_dir 的文件句柄/映射，在其
+  drop（git_repository_free）之前操作系统（尤其 Windows）不允许 rename 该目录，会得到 PermissionDenied。修法：把
+  clone/checkout/submodule_update 包进显式内层块 `{ ... }`，在块尾注释锚点「`repo` must be dropped
+  before renaming the directory」，让 rename 发生在作用域之外；若库提供 close() 则优先显式 close。'
+rule:
+  pattern: let repo = git::clone($$$)?
+  inside:
+    stopBy: neighbor
+    kind: block
+    has:
+      stopBy: neighbor
+      kind: expression_statement
+      regex: \.rename\(
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: '只命中『`let repo = git::clone(...)?` 与 `.rename(...)` 语句同属一个 block 的直接子节点』这一种写法：用
+  inside: neighbor 保证 clone 的 let 的直接父块即为判定作用域，再用 has: neighbor（仅看直接子级）在该块内找含 `.rename(`
+  的语句。修复后的代码里 clone 被包进内层块，其父块（内层块）不含 rename 语句，因此 0 命中。'
+id: r-rust-g41385a
+severity: warning

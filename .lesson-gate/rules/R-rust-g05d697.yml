@@ -1,0 +1,23 @@
+language: rust
+message: 不要用 mem::transmute 把引用硬转成裸指针：类型尺寸不一致时是 UB，且引用语义仍被编译器假定有效，FFI 通过裸指针写入会违反别名规则。改用
+  std::ptr::addr_of_mut!(x) 显式取地址，不创建中间引用。
+rule:
+  any:
+  - kind: call_expression
+    has:
+      kind: scoped_identifier
+      regex: ^mem::transmute$
+  - pattern: transmute($$$ARGS)
+constraints: {}
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 匹配 mem::transmute(...) 调用（含 use std::mem::transmute 后的裸 transmute(...)）。修复后的
+  addr_of_mut! 与字段简写等写法均不含 transmute，不会命中。
+id: r-rust-g05d697
+severity: warning

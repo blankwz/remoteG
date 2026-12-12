@@ -1,0 +1,19 @@
+language: rust
+message: 禁止在对账/聚合阶段用 `.first()` 等默认值猜测归属 vault。归属(vault membership)必须是资产的一等字段：在上传/写入入口显式传入并持久化在权威实体上；对账遇到归属缺失或冲突时必须
+  fail-closed（隔离并等待人工修复），绝不自动取集合第一个元素作为归属并落盘。
+rule:
+  kind: let_declaration
+  pattern: let Some($V) = $S.first().cloned() else { $$$ };
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 窄匹配：只命中形如 `let Some(x) = <…vault…>.first().cloned() else { … }` 的 let-else 兜底写法，即在对账/密封流程中从
+  vault 集合取第一个元素充当归属。修复后的代码改为显式 vault_id 字段与隔离流程，不再包含该写法，因此 0 命中；不命中其他集合的 first()（如
+  blob/album 列表取头元素），避免跨仓库误报。
+id: r-dart-gcebfef
+severity: warning
+constraints:
+  S:
+    regex: vault

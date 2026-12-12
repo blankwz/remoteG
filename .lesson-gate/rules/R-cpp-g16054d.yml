@@ -1,0 +1,21 @@
+language: rust
+message: WM_USER 消息的 wparam 是同桌面任何进程都可 PostMessageW 伪造的不可信整数；把它 cast 成裸指针再 Box::from_raw
+  等于把攻击者控制值交给任意 free / 类型混淆。改为进程内句柄表（slab/token 池）：发送方 stash 得到非 0 token，接收方 slab::take::<T>(wparam.0)，伪造或过期
+  token 只是安全 miss。
+rule:
+  pattern: let $P = $W.0 as *mut $T;
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 匹配『let x = wparam.0 as *mut T;』这一三处错误写法共有的特征行：把不可信消息整数直接当指针。修复后代码全部改用 msg_slab::take(wparam.0)，不含该
+  cast，0 命中。不追 Box::from_raw 的第二行是为了保持结构匹配简单可靠；is_null 检查并不能降低攻击者伪造指针的风险。
+id: r-cpp-g16054d
+severity: warning
+constraints:
+  W:
+    regex: ^wparam$

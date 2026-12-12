@@ -1,0 +1,24 @@
+language: rust
+message: 不要用字符串 trim 剥离 Windows verbatim 路径前缀（\\?\）。这是路径语法的一部分：\\?\UNC\server\share
+  被剥后 UNC 语义丢失（is_absolute() 变 false），\\?\Volume{GUID} 设备路径根本无法无前缀表示；且 to_string_lossy()
+  会把非 UTF-8 字节替换成 U+FFFD，破坏路径数据。请用 std::path::Component/Prefix 解析前缀并按语义重组（VerbatimDisk
+  -> 'C:\'，VerbatimUNC -> '\\server\share'），无法无损表示的路径原样返回，全程不要经过 String。
+rule:
+  pattern: Path::new($A).to_path_buf()
+  has:
+    pattern: $P.trim_start_matches($$$)
+    stopBy: end
+constraints:
+  A:
+    regex: to_string_lossy|trim_start_matches
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 规则抓住结构特征：把某个表达式经字符串处理（trim_start_matches 剥 r"\\?\" 前缀）后包进 Path::new(...).to_path_buf()。修复后的代码改用
+  Component/Prefix 重写并返回 path.to_path_buf() / PathBuf::from(OsString)，不再出现 Path::new(...).to_path_buf()
+  且内部无 trim_start_matches，因此 0 命中；纯字符串 trim（非路径场景）也不会命中，因为外层必须是 Path::new(...).to_path_buf()。
+id: r-rust-g2990d0
+severity: warning

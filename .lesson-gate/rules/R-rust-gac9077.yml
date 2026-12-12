@@ -1,0 +1,33 @@
+language: rust
+message: str.len() 返回字节数，而 chars() 按 Unicode 标量值遍历；对非 ASCII 文本两者长度不相等，用字节长度做 take/zip
+  会与字符迭代器错位。请改用 text.chars().count() 作为与遍历单位一致的长度。
+rule:
+  any:
+  - matches: byte_len_let
+  - matches: byte_len_take
+utils:
+  byte_len_let:
+    all:
+    - pattern: let $LEN = $OBJ.len()
+    - inside:
+        kind: function_item
+        stopBy: end
+        has:
+          pattern: $OBJ.chars()
+          stopBy: end
+  byte_len_take:
+    all:
+    - pattern: $ITER.take($OBJ.len())
+    - inside:
+        kind: function_item
+        stopBy: end
+        has:
+          pattern: $OBJ.chars()
+          stopBy: end
+files:
+- '**/*.rs'
+constraints: {}
+severity: error
+note: 只有当 .len() 取长度与同一函数内对该对象调用 .chars() 遍历同时出现时才命中，确保修复后（.chars().count()）0 命中。覆盖两种形态：let
+  绑定字节长度，以及 .take(<obj>.len()) 内联字节长度；两者都要求同函数内有对同一对象的 .chars() 遍历，避免在无关仓库误报。
+id: r-rust-gac9077

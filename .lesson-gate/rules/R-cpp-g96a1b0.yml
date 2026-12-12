@@ -1,0 +1,17 @@
+language: cpp
+message: toString(Qt::ISODateWithMs) 依赖 Qt >= 5.4 才有的枚举常量，会悄悄抬高最低依赖版本且不体现在任何依赖清单中，在旧版本库的目标机器上才暴露编译失败。请显式写格式字符串，如
+  toString("yyyy-MM-ddTHH:mm:ss.zzz")，或在构建系统中明确声明最低 Qt 版本并注释依据。
+rule:
+  pattern: $OBJ.toString(Qt::ISODateWithMs)
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.h'
+- '**/*.hpp'
+note: 只匹配 QDateTime::currentDateTime().toString(Qt::ISODateWithMs) 这一具体错误写法；修复后使用字符串字面量的调用不会被命中。
+id: r-cpp-g96a1b0
+severity: warning
+constraints:
+  OBJ:
+    pattern: QDateTime::currentDateTime()

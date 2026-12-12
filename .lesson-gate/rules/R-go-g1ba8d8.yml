@@ -1,0 +1,21 @@
+language: rust
+message: 在 IO 循环里用 `let Ok(..) = .. else { continue; }` 处理 Err：错误发生时没有任何退避，立即回到下一次调用。fd
+  耗尽/限流这类持续型错误会导致 100% CPU 忙转，且忙转挤占了本该释放资源的 CPU 时间。改为 `match` 并在 Err 分支 `tokio::time::sleep(BACKOFF).await`
+  后再重试。
+rule:
+  pattern: let Ok($$$A) = $EXPR else { continue; };
+  inside:
+    kind: loop_expression
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中 let-else + continue 的无退避重试写法；正确写法用 match + sleep，不会命中。若循环体内有 sleep/attempt
+  退避可自行放宽 inside 条件。
+id: r-go-g1ba8d8
+severity: warning

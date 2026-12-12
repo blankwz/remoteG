@@ -1,0 +1,20 @@
+language: rust
+message: 解析层不做领域值清洗时，直接把原始 `roof:shape` 喂给消费者会导致黑名单式枚举坏值散落、与消费层的降级路径不一致。应在使用点用白名单谓词（如
+  `.filter(|s| names_a_roof_shape(s))`）确认值有意义后再消费，而不是在别处枚举坏字符串。
+rule:
+  pattern: let (roof_type, generate_roof) = if let Some($SHAPE) = element.tags.get("roof:shape")
+    { $$$BODY }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+note: 规则只命中『if let Some(x) = element.tags.get("roof:shape")』这种未经 filter 谓词直接消费原始标签值的写法。修复后代码先绑定
+  mapped_shape 并调用 .filter(names_a_roof_shape)，if-let 的条件变成 mapped_shape，不再匹配该 pattern；其余被
+  >> 标记的行（PartyRing 结构、top_at/rings_at 等）与本经验无关，天然不命中。
+id: r-rust-g152daf
+severity: warning
+constraints:
+  SHAPE:
+    regex: roof_shape

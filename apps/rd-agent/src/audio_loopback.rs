@@ -14,7 +14,6 @@ use tokio_util::sync::CancellationToken;
 use crate::session::SessionCtx;
 
 /// IMA-ADPCM 标准步长表（89 级）。
-#[cfg(windows)]
 const STEP_TABLE: [i32; 89] = [
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
     73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449,
@@ -23,11 +22,9 @@ const STEP_TABLE: [i32; 89] = [
     10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
 ];
 
-#[cfg(windows)]
 const INDEX_TABLE: [i32; 16] = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
 
 /// 将交错 PCM16 样本块编码为自包含 IMA-ADPCM 块（头部保存每声道初始 predictor+index，丢包不串扰）。
-#[cfg(windows)]
 fn encode_ima_adpcm(pcm: &[i16], channels: usize) -> Vec<u8> {
     if pcm.is_empty() || channels == 0 {
         return Vec::new();
@@ -96,11 +93,42 @@ fn encode_ima_adpcm(pcm: &[i16], channels: usize) -> Vec<u8> {
     out
 }
 
-/// 启动被控端 WASAPI Loopback 音频采集任务（按 `enabled` 原子开关控制推流）。
-pub fn spawn(ctx: &Arc<SessionCtx>, enabled: Arc<AtomicBool>, cancel: CancellationToken) {
-    #[cfg(not(windows))]
+/// 启动被控端音频内录采集任务（Windows WASAPI / macOS ScreenCaptureKit，按 `enabled` 推流，按 `mute_host` 静音本机）。
+pub fn spawn(
+    ctx: &Arc<SessionCtx>,
+    enabled: Arc<AtomicBool>,
+    mute_host: Arc<AtomicBool>,
+    cancel: CancellationToken,
+) {
+    #[cfg(target_os = "macos")]
     {
-        let _ = (ctx, enabled, cancel);
+        let ctx = Arc::clone(ctx);
+        let rt = tokio::runtime::Handle::current();
+        std::thread::Builder::new()
+            .name("rd-mac-audio-loopback".into())
+            .spawn(move || {
+                run_macos_sck_loopback(ctx, enabled, mute_host, cancel, rt);
+            })
+            .ok();
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let _ = ctx;
+        let cancel_host = cancel.clone();
+        tokio::spawn(async move {
+            let mut guard = HostMuteGuard::default();
+            let mut ticker = tokio::time::interval(std::time::Duration::from_millis(250));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    _ = cancel_host.cancelled() => break,
+                    _ = ticker.tick() => {
+                        let want = enabled.load(Ordering::Relaxed) && mute_host.load(Ordering::Relaxed);
+                        guard.sync(want);
+                    }
+                }
+            }
+        });
     }
     #[cfg(windows)]
     {
@@ -109,7 +137,7 @@ pub fn spawn(ctx: &Arc<SessionCtx>, enabled: Arc<AtomicBool>, cancel: Cancellati
         std::thread::Builder::new()
             .name("rd-audio-loopback".into())
             .spawn(move || {
-                if let Err(e) = run_wasapi_loopback(ctx, enabled, cancel, rt) {
+                if let Err(e) = run_wasapi_loopback(ctx, enabled, mute_host, cancel, rt) {
                     tracing::warn!("WASAPI 音频内录退出（不影响画面）: {e:#}");
                 }
             })
@@ -117,10 +145,232 @@ pub fn spawn(ctx: &Arc<SessionCtx>, enabled: Arc<AtomicBool>, cancel: Cancellati
     }
 }
 
+/// 被控端扬声器自动静音 RAII 守卫（会话断开/取消/关闭音频时自动恢复原静音态）。
+#[derive(Default)]
+struct HostMuteGuard {
+    active: bool,
+    prev_muted: Option<bool>,
+}
+
+impl HostMuteGuard {
+    fn sync(&mut self, should_mute: bool) {
+        if should_mute == self.active {
+            return;
+        }
+        if should_mute {
+            let prev = get_host_output_muted().unwrap_or(false);
+            if set_host_output_muted(true) {
+                self.prev_muted = Some(prev);
+                self.active = true;
+                tracing::info!(prev_muted = prev, "远控期间已自动静音被控端扬声器");
+            }
+        } else {
+            let restore_to = self.prev_muted.take().unwrap_or(false);
+            let _ = set_host_output_muted(restore_to);
+            self.active = false;
+            tracing::info!(restored_muted = restore_to, "已恢复被控端扬声器状态");
+        }
+    }
+}
+
+impl Drop for HostMuteGuard {
+    fn drop(&mut self) {
+        if self.active {
+            let restore_to = self.prev_muted.take().unwrap_or(false);
+            let _ = set_host_output_muted(restore_to);
+            self.active = false;
+        }
+    }
+}
+
+#[cfg(windows)]
+fn get_host_output_muted() -> Option<bool> {
+    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+    use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+
+    unsafe {
+        let enumerator: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+        let vol: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None).ok()?;
+        let muted = vol.GetMute().ok()?;
+        Some(muted.as_bool())
+    }
+}
+
+#[cfg(windows)]
+fn set_host_output_muted(muted: bool) -> bool {
+    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+    use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+
+    unsafe {
+        let Ok(enumerator): windows::core::Result<IMMDeviceEnumerator> =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+        else {
+            return false;
+        };
+        let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) else {
+            return false;
+        };
+        let Ok(vol): windows::core::Result<IAudioEndpointVolume> =
+            device.Activate(CLSCTX_ALL, None)
+        else {
+            return false;
+        };
+        vol.SetMute(muted, std::ptr::null()).is_ok()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn get_host_output_muted() -> Option<bool> {
+    let out = std::process::Command::new("osascript")
+        .args(["-e", "output muted of (get volume settings)"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_ascii_lowercase();
+    match text.as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_host_output_muted(muted: bool) -> bool {
+    let script = if muted {
+        "set volume output muted true"
+    } else {
+        "set volume output muted false"
+    };
+    std::process::Command::new("osascript")
+        .args(["-e", script])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn get_host_output_muted() -> Option<bool> {
+    None
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn set_host_output_muted(_muted: bool) -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn run_macos_sck_loopback(
+    ctx: Arc<SessionCtx>,
+    enabled: Arc<AtomicBool>,
+    mute_host: Arc<AtomicBool>,
+    cancel: CancellationToken,
+    rt: tokio::runtime::Handle,
+) {
+    let (audio_tx, mut audio_rx) = tokio::sync::mpsc::channel::<rd_proto::v0::AudioFrame>(4);
+    let ctx_send = Arc::clone(&ctx);
+    let cancel_send = cancel.clone();
+    rt.spawn(async move {
+        loop {
+            tokio::select! {
+                _ = cancel_send.cancelled() => break,
+                maybe = audio_rx.recv() => {
+                    let Some(frame) = maybe else { break; };
+                    let _ = tokio::time::timeout(
+                        std::time::Duration::from_millis(40),
+                        ctx_send.send(rd_proto::v0::envelope::Msg::AudioFrame(frame), 0),
+                    )
+                    .await;
+                }
+            }
+        }
+    });
+
+    let mut mute_guard = HostMuteGuard::default();
+    let mut capture: Option<(
+        rd_mac::audio::SystemAudioCapture,
+        crossbeam_channel::Receiver<rd_mac::audio::AudioPcmChunk>,
+    )> = None;
+    let mut pcm_accum: Vec<i16> = Vec::new();
+    let mut last_sr = 48000u32;
+    let mut last_ch = 2usize;
+    let mut start_failed = false;
+
+    while !cancel.is_cancelled() {
+        let is_on = enabled.load(Ordering::Relaxed);
+        let want_mute = is_on && mute_host.load(Ordering::Relaxed);
+        mute_guard.sync(want_mute);
+
+        if !is_on {
+            if capture.take().is_some() {
+                pcm_accum.clear();
+            }
+            start_failed = false;
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            continue;
+        }
+
+        if capture.is_none() && !start_failed {
+            match rd_mac::audio::SystemAudioCapture::start() {
+                Ok(cap) => {
+                    tracing::info!("macOS ScreenCaptureKit 系统音频内录已就绪");
+                    capture = Some(cap);
+                }
+                Err(err) => {
+                    tracing::warn!("macOS 系统音频内录启动失败（不影响画面）: {err:#}");
+                    start_failed = true;
+                }
+            }
+        }
+
+        let Some((_, ref rx)) = capture else {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            continue;
+        };
+
+        let chunk = match rx.recv_timeout(std::time::Duration::from_millis(30)) {
+            Ok(c) => c,
+            Err(crossbeam_channel::RecvTimeoutError::Timeout) => continue,
+            Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
+                capture = None;
+                continue;
+            }
+        };
+
+        let ch = chunk.channels.clamp(1, 2) as usize;
+        if chunk.sample_rate != last_sr || ch != last_ch {
+            pcm_accum.clear();
+            last_sr = chunk.sample_rate;
+            last_ch = ch;
+        }
+        pcm_accum.extend_from_slice(&chunk.samples);
+        let chunk_samples = (last_sr as usize / 50).max(1) * last_ch;
+        while pcm_accum.len() >= chunk_samples {
+            let block: Vec<i16> = pcm_accum.drain(..chunk_samples).collect();
+            let peak = block.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+            if peak < 18 {
+                continue;
+            }
+            let encoded = encode_ima_adpcm(&block, last_ch);
+            let _ = audio_tx.try_send(rd_proto::v0::AudioFrame {
+                sample_rate: last_sr,
+                channels: last_ch as u32,
+                codec: 1,
+                data: encoded,
+            });
+        }
+    }
+}
+
 #[cfg(windows)]
 fn run_wasapi_loopback(
     ctx: Arc<SessionCtx>,
     enabled: Arc<AtomicBool>,
+    mute_host: Arc<AtomicBool>,
     cancel: CancellationToken,
     rt: tokio::runtime::Handle,
 ) -> anyhow::Result<()> {
@@ -206,9 +456,12 @@ fn run_wasapi_loopback(
             }
         });
 
+        let mut mute_guard = HostMuteGuard::default();
         while !cancel.is_cancelled() {
             std::thread::sleep(std::time::Duration::from_millis(12));
             let is_on = enabled.load(Ordering::Relaxed);
+            let want_mute = is_on && mute_host.load(Ordering::Relaxed);
+            mute_guard.sync(want_mute);
             loop {
                 let pkt_len = match capture.GetNextPacketSize() {
                     Ok(n) => n,
@@ -278,4 +531,18 @@ fn run_wasapi_loopback(
         let _ = client.Stop();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_ima_adpcm;
+
+    #[test]
+    fn encode_ima_adpcm_header_and_payload_roundtrip() {
+        let pcm = vec![4096i16, -4096, 4100, -4090, 4105, -4080];
+        let encoded = encode_ima_adpcm(&pcm, 2);
+        assert_eq!(encoded.len(), 2 * 4 + 2);
+        assert_eq!(i16::from_le_bytes([encoded[0], encoded[1]]), 4096);
+        assert_eq!(i16::from_le_bytes([encoded[4], encoded[5]]), -4096);
+    }
 }

@@ -1,0 +1,21 @@
+language: rust
+message: 向可能提前退出的子进程写 stdin 时，`write_all(...)?` 会把 BrokenPipe 当作致命错误向上传播。子进程不读 stdin
+  就退出是正常协议行为（管道缓冲区默认 64KB，读端关闭后写入触发 EPIPE/SIGPIPE）。应改为 match 处理：Ok(()) => {}、Err(e)
+  if e.kind() == ErrorKind::BrokenPipe => {}、Err(e) => return Err(e)，子进程真实成败由其 exit
+  status / output 判定。
+rule:
+  pattern: $IN.write_all($DATA)?
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 只命中『对从 child.stdin.take() 得到的句柄调用 write_all 后用 ? 直接传播』这一种写法；修复后的 match 写法中没有
+  try_expression（`?`），因此天然 0 命中。receiver 名通过 constraints 收窄，避免误报对普通文件/网络写入的 `?` 传播。
+id: r-rust-g04b253
+severity: warning
+constraints:
+  IN:
+    regex: ^(child_stdin|stdin|child_in)$

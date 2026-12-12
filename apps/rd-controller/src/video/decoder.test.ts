@@ -13,6 +13,7 @@ import {
   VIDEO_HEADER_LEN,
   H264Decoder,
   codecStringFor,
+  extractHevcCodecFromAnnexB,
   parseVideoHeader,
 } from "./decoder";
 
@@ -413,5 +414,46 @@ describe("绘制回执与真实单端耗时", () => {
     expect(frame.close).toHaveBeenCalledOnce(); expect(ack).not.toHaveBeenCalled();
     expect(decoder.diagnostics()).toMatchObject({ unmatchedOutput: 1, painted: 0, samples: 0 });
     decoder.close();
+  });
+
+  it("extracts exact HEVC hvc1 codec string from Annex-B SPS and falls back to H264_420 on repeated errors", () => {
+    // 构造合法 HEVC SPS NAL (type 33 -> (33 << 1) = 0x42, layer=0x01):
+    // rbsp[0]=0x01, rbsp[1]=0x01 (profile_space=0, tier=0 (L), profile_idc=1 (Main)),
+    // compat=0x60000000 (bit1+bit2 -> reversed 0x06 -> hex "6"),
+    // rbsp[6..11]=constraint bytes, rbsp[12]=153 (L153 = Level 5.1)
+    const spsAu = new Uint8Array([
+      0x00, 0x00, 0x00, 0x01,
+      0x42, 0x01,
+      0x01, 0x01, 0x60, 0x00, 0x00, 0x00,
+      0x90, 0x00, 0x00, 0x00, 0x00, 0x00,
+      153,
+    ]);
+    expect(extractHevcCodecFromAnnexB(spsAu)).toBe("hvc1.1.6.L153.B0");
+    expect(extractHevcCodecFromAnnexB(new Uint8Array([0x00, 0x00, 0x01, 0x67, 0x42]))).toBeNull();
+
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const onFallback = vi.fn();
+    const instances: Array<{ cfg: { error: (e: Error) => void }; configure: ReturnType<typeof vi.fn> }> = [];
+    vi.stubGlobal("VideoDecoder", class {
+      cfg: { error: (e: Error) => void };
+      decodeQueueSize = 0;
+      configure = vi.fn();
+      close = vi.fn();
+      reset = vi.fn();
+      decode = vi.fn();
+      constructor(cfg: { error: (e: Error) => void }) {
+        this.cfg = cfg;
+        instances.push(this);
+      }
+    });
+    const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: vi.fn() }) } as unknown as HTMLCanvasElement;
+    const dec = new H264Decoder(canvas, vi.fn(), HEVC_CODEC, undefined, undefined, undefined, onFallback);
+    instances[0].cfg.error(new Error("hevc fail 1"));
+    expect(onFallback).not.toHaveBeenCalled();
+    instances[1].cfg.error(new Error("hevc fail 2"));
+    expect(onFallback).toHaveBeenCalledWith("H264_420");
+    expect(instances[2].configure).toHaveBeenCalledWith(expect.objectContaining({ codec: H264_CODEC_420 }));
+    dec.close();
   });
 });

@@ -1,0 +1,25 @@
+language: rust
+message: 对 WinRT 异步操作使用无超时的阻塞 .get()（尤其是 FindAllAsyncWithKindAqsFilterAndAdditionalProperties
+  全量 AEP 枚举）：IAsyncOperation.get() 依赖蓝牙服务/驱动栈响应，AEP 状态异常时可能永不返回，阻塞线程被无限挂死。改为优先走 Win32
+  BluetoothRemoveDevice（<300ms 且可控），WinRT 枚举仅作为针对单个目标设备的兜底；外层编排（如 tokio::time::timeout
+  包裹 spawn_blocking）必须加超时兜底。
+rule:
+  any:
+  - pattern: DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties($$$ARGS)
+  - kind: call_expression
+    has:
+      field: function
+      regex: FindAllAsyncWithKindAqsFilterAndAdditionalProperties
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.test.rs'
+- '**/*.spec.rs'
+note: 该规则只命中全量 AEP 枚举调用 FindAllAsyncWithKindAqsFilterAndAdditionalProperties。不能放宽为匹配所有
+  .get() 调用：修复后的代码仍保留 op.get()/res_op.get()（单设备 WinRT 兜底路径，由外层 timeout 包裹），按 .get()
+  匹配会误报修复后代码。修复后文件已确认 0 命中。
+id: r-react-g7ef651
+severity: warning

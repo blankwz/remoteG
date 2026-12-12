@@ -1,0 +1,18 @@
+language: rust
+message: UserInfo 开关按令牌类型分支，导致 JWT 路径短路绕过开关：开关语义应是'授权来源包含 UserInfo'，而不是'仅对 opaque
+  token 启用'。把开关判断放到最外层（if !enabled 则直接 verify），类型判断只决定'怎么补充'；JWT 先 verify 签名再取 UserInfo，verified
+  claim 优先、sub 不一致不加、失败不阻塞主流程。
+rule:
+  pattern: if settings.config.oidc_userinfo_enabled && !token.is_jwt() { $$$ }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 精确匹配错误写法的条件结构：开关 && !is_jwt 短路。修复后的正确写法把开关取反放在最外层（!oidc_userinfo_enabled 提前返回，is_jwt
+  单独判断），条件结构不同，不会命中。
+id: r-python-g920776
+severity: warning

@@ -1,0 +1,20 @@
+language: rust
+message: 音频回调中用单个 `if let Ok(msg) = rx.try_recv()` 每次只消费一条消息，两次回调之间塞入的多条消息会静默滞留在 channel
+  中，导致状态不同步且无任何报错。消费有界队列必须 drain 到空：把 `if` 改成 `while let Ok(message) = rx.try_recv()
+  { ... }`，一次回调处理完所有积压消息。若配套 API 用 `todo!()` 占位（如 `send(todo!())`），说明消息协议根本没实现，应先实现带
+  id 的 request/response 协议再暴露 API。
+rule:
+  pattern: if let Ok($MSG) = $RX.try_recv() { $$$BODY }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意只命中 `if let Ok(...) = X.try_recv()`（单次接收）这一错误形态；修复后代码用的是 `while let Ok(...)
+  = X.try_recv()`，在 AST 上是 while_let_expression/let_else 之外的 while 循环结构，不会被该 pattern
+  命中。其他无关节点（如 add_node/connect 中已实现的 request/response 循环）也不匹配。
+id: r-rust-g16d516
+severity: warning

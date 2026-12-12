@@ -1,0 +1,25 @@
+language: rust
+message: 用近似 f32 矩阵 + clamp 处理 Lab→sRGB：f32 的 clamp 对 NaN 直接透传，NaN 不会被饱和到 0.0，且逐通道
+  clip 会破坏色相/亮度。应改为 f64 精确矩阵（lab_to_linear）+ 先做 NaN/is_finite 防御的饱和函数（如 sat01：NaN
+  映射 0.0 再 clamp）。另外字符串去 '#' 前缀不要用 trim_start_matches（会重复删除多个 '#'），应使用 strip_prefix('#').unwrap_or(s)
+  只删一次。
+rule:
+  any:
+  - pattern: linear_to_srgb($X.clamp(0.0, 1.0))
+  - pattern: $S.trim_start_matches('#')
+    inside:
+      kind: function_item
+      has:
+        pattern: 'fn from_str($S: &str) -> $$$'
+        stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 第一个分支命中 from_lab 中把 f32 clamp 当饱和函数用的写法（NaN 透传、低精度近似矩阵）；第二个分支只在解析 hex 颜色的 from_str
+  内命中 trim_start_matches('#')，避免在其他语义（如重复删分隔符）场景误报。修复后代码使用 sat01 / lab_to_linear /
+  strip_prefix，均不会被命中。
+id: r-rust-g2f09b8
+severity: warning

@@ -1,0 +1,17 @@
+language: bash
+message: 读取路径漏掉了一个 client 存放位置：jq 只展开了 .settings.clients[]? 和 .users[]?，没有 .settings.users[]?，导致放在
+  settings.users 下的账号在查询/展示时落入兜底分支或被过滤、显示为空。这是'新增变体只改了一半分支'的典型问题。修复：把所有 client 的平行读取分支补齐（.settings.clients[]?,
+  .settings.users[]?, .users[]?），更好的做法是把支持的存放路径/协议收敛为单一事实来源（数组或枚举），写入和读取路径都遍历它。
+rule:
+  all:
+  - kind: process_substitution
+  - regex: jq.*\.settings\.clients\[\]\?
+  - not:
+      regex: \.settings\.users\[\]\?
+files:
+- '**/*.sh'
+note: 命中 process_substitution 节点文本：包含 jq 且 jq 过滤器里有 .settings.clients[]? 但缺少 .settings.users[]?。修复后的行为展开为
+  (.settings.clients[]?, .settings.users[]?, .users[]?)，因 not regex 条件不再命中，修复后文件 0
+  命中。
+id: r-go-g2e0eaf
+severity: warning

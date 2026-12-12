@@ -1,0 +1,24 @@
+language: rust
+message: 'POSIX 专有 API（CommandExt::pre_exec / libc::setsid / SIGINT）没有被编译期 cfg 属性门控，直接混进全平台代码。cfg!(target_os
+  = ...) 只是运行时 bool，不能阻止 Unix-only 代码在 Windows 上编译失败，也不影响依赖解析。请改用 #[cfg(unix)] / #[cfg(windows)]
+  拆分平台分支（或 [target.''cfg(unix)''.dependencies] 声明 signal-hook/libc），用编译期 cfg 让不兼容代码根本不进入编译单元。'
+rule:
+  all:
+  - pattern: $CMD.pre_exec(|| { $$$BODY })
+  - not:
+      inside:
+        pattern: if cfg!(target_os = $OS) { $$$THEN } else { $$$ELSE }
+        stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中未经编译期 cfg 门控、也未置于 cfg!(windows) 运行时分支内的 pre_exec 调用。修复后的代码中 pre_exec 位于 if
+  cfg!(target_os = "windows") { .. } else { .. } 分支里，被 not/inside 排除，从而 0 命中；修复前的裸
+  pre_exec 直接命中。
+id: r-rust-g4027e0
+severity: warning

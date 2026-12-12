@@ -1,0 +1,24 @@
+language: rust
+message: 非阻塞写把所有错误（含 EAGAIN/WouldBlock）当永久失败：retain_mut 直接删除 mirror，瞬态背压被升级成永久状态变更且丢失未写完的数据。应区分错误类型：WouldBlock/Interrupted
+  属于瞬态信号，需缓冲待写数据并稍后重试 flush；只有真正的永久性写错误才应移除该 mirror。
+rule:
+  any:
+  - pattern: $SELF.retain_mut(|($$$ARGS)| { $$$BODY })
+    has:
+      pattern: if let Err($E) = writeln!($F, $$$ARGS2) { $$$EBODY }
+      stopBy: end
+  - pattern: $SELF.retain_mut(|($$$ARGS)| { $$$BODY })
+    has:
+      pattern: writeln!($F, $$$ARGS2)
+      stopBy: end
+      has:
+        pattern: 'false'
+        stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 命中『对 writer 集合调用 retain_mut 且闭包内在 writeln! 出错时返回 false/移除』的统一移除策略。修复后的代码不再用
+  retain_mut 按 writeln 错误删除 mirror（改为 SerialMirrors 缓冲 + flush 重试），故 0 命中。
+id: r-rust-g11d5fe
+severity: warning

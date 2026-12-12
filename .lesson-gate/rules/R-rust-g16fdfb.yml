@@ -1,0 +1,10 @@
+language: rust
+message: 把可空的平台句柄用 `.is_null().then(|| ...)` 映射成 Option 会保留 None。目标 API 的契约要求 hinstance
+  必须是有效值，None 是非法状态，会把错误推迟到下游深处才 panic。要么无条件转换并用 `.expect("hinstance must be non-null
+  on this platform")` 说明契约，要么显式早退报错，不要静默传 None。另外平台特定分支必须在对应平台上实际运行验证后再合入。
+rule:
+  pattern: $H.hinstance = $F.is_null().then(|| $$$)
+note: 精确匹配 'is_null().then(|| ...)' 赋给句柄字段的写法；修复后的代码是无条件 NonZeroIsize::new 转换，不含 is_null().then
+  链，不会命中。
+id: r-rust-g16fdfb
+severity: warning

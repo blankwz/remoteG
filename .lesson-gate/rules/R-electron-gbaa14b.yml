@@ -1,0 +1,24 @@
+language: rust
+message: 对外部数据（OS 时区注册表）的字符串查表可能 miss，把 miss 写成 `return false` 的 fail-fast 是错误的：这是把查表结果当必填。正确做法是让底层辅助函数返回
+  Option（如 `super::timezone::windows_time_zone_key()`），调用方用 `.is_some_and(...)` /
+  `if let Some(...)` 走缺省/降级路径，而不是在关键路径上直接失败。
+rule:
+  any:
+  - pattern: if $ID == TIME_ZONE_ID_INVALID { return false; }
+  - pattern: GetDynamicTimeZoneInformation(&mut $INFO)
+    inside:
+      kind: function_item
+      has:
+        pattern: if $ID == TIME_ZONE_ID_INVALID { return false; }
+        stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 只命中『调用 GetDynamicTimeZoneInformation 后对 TIME_ZONE_ID_INVALID 直接 return false
+  兜底为布尔值』这一 fail-fast 写法；修复后代码把 OS 查表封装为返回 Option 的 `windows_time_zone_key()` 并用 `is_some_and`
+  消费，不再出现 `TIME_ZONE_ID_INVALID { return false; }` 结构，因此 0 命中。
+id: r-electron-gbaa14b
+severity: warning

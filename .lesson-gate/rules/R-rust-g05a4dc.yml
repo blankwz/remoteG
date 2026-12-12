@@ -1,0 +1,15 @@
+language: rust
+message: 对外部（guest 提供的）Timespec 字段直接 `as u64` 转换并用 `Duration::from_secs + Duration::from_nanos`
+  组合：负的 tv_sec/tv_nsec 会被解释成巨大的无符号数，from_nanos(≥1e9) 或加法溢出会 panic，使不可信 syscall 输入拖垮整个工具。应先按内核契约校验（负值或
+  tv_nsec ≥ 1_000_000_000 返回 EINVAL），再通过带校验的辅助函数（如 ppoll_timeout_duration / Duration::new）转换，且保留内核的校验顺序（EFAULT
+  先于 EINVAL）。
+rule:
+  pattern: Duration::from_secs($S as u64) + Duration::from_nanos($N as u64)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 匹配外源 timespec 字段未经校验直接 cast 后用 from_secs+from_nanos 相加的写法；修复后的代码改用 Duration::new
+  加先行的 EINVAL 校验，故 0 命中。
+id: r-rust-g05a4dc
+severity: warning

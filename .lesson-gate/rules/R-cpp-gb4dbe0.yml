@@ -1,0 +1,19 @@
+language: cpp
+message: delete 裸 owning 指针（d_* 成员）是危险的：如果类同时使用了 `= default` 移动构造，移动只会复制指针地址而不是转移所有权，被移动对象与本对象会共享同一块堆内存，析构时
+  double-free。改用 std::unique_ptr 表达所有权（此时移动构造可以 = default），或手写移动构造逐成员转移指针。
+rule:
+  pattern: delete $P
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则抓取对 d_ 前缀成员指针的裸 delete。这是该 bug 的必要成分（裸指针 + 手写析构 delete + `= default` 移动构造三者组合才
+  double-free）；这里以 delete 点作为锚点，保持窄匹配，修复后文件（析构为空、用 unique_ptr/手写移动转移）不会命中。如需更严，可在项目中约定
+  d_ 前缀专指 owning raw pointer。
+id: r-cpp-gb4dbe0
+severity: warning
+constraints:
+  P:
+    regex: ^d_

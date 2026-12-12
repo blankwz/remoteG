@@ -1,0 +1,24 @@
+language: rust
+message: 在 async 任务里直接调用 std::fs / std::io 的同步 API（File::open、file.read 等）：tokio worker
+  线程是共享的，一次阻塞的文件打开/读取在慢盘上会卡死同线程上所有任务，且本地 SSD 上几乎无法复现。请把文件操作包进 tokio::task::spawn_blocking（循环内的每次
+  IO 单独包裹并把所有权传进去再还回来），或改用 tokio::fs。
+rule:
+  any:
+  - pattern: "match File::open($PATH).and_then(|$F| $F.metadata().map(|$M| ($F, $L)))\
+      \ {\n  Ok(found) => {\n    $$$A\n    break;\n    $$$B\n  }\n  Err(_) => $$$C\n\
+      }"
+  - pattern: "let $N = match $F.read($$$BUF) {\n  Ok($X) => $X,\n  Err(_) => {\n \
+      \   $$$E\n  }\n}"
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只抓这次 bug 的两种具体形态：async 块内用阻塞 match 包 File::open(...).and_then(metadata) 的循环探测（修复后改为
+  spawn_blocking 闭包内 return Ok(found)，不命中），以及 `let n = match file.read(...)` 这种循环内阻塞读（修复后
+  read 已在 spawn_blocking 闭包内是普通 let 绑定，不命中）。
+id: r-rust-g3ff194
+severity: warning

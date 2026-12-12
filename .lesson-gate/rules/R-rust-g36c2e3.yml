@@ -1,0 +1,21 @@
+language: rust
+message: '新增 feature（如 overlay）后，仅被该 feature 下的代码调用的辅助函数（如 register_geom2_to_blob、text_or_int_or_null）必须加相同的
+  #[cfg(feature = "overlay")] 门控，否则 default 构建会出现 dead_code/条件编译不一致。请在该函数定义上方补上 #[cfg(feature
+  = "overlay")]。'
+rule:
+  all:
+  - kind: function_item
+    has:
+      field: name
+      kind: identifier
+      regex: ^(register_geom2_to_blob|text_or_int_or_null)$
+  - not:
+      follows:
+        stopBy: neighbor
+        pattern: '#[cfg(feature = "overlay")]'
+files:
+- '**/rusqlite_ext.rs'
+note: '规则刻意收窄到本次遗漏门控的两个具体函数名，并用 not+follows(紧邻前驱) 检查其上是否已有 #[cfg(feature = "overlay")]：修复后代码函数前已有该属性，因此
+  0 命中；修复前缺失门控则命中。其他仓库的无关函数不会误报。'
+severity: warning
+id: r-rust-g36c2e3

@@ -1,0 +1,16 @@
+language: rust
+message: 在 UI 事件回调中对外部 IO（如 gio::AppInfo::launch_default_for_uri）的 Result 调用 unwrap()/expect()：文件是否存在只能在运行时确定，失败会直接
+  panic 而不是优雅报错。应改用 if let Err(err) = res { log::error!(...); /* 向用户展示错误 */ }，绝不 unwrap
+  用户触发的 IO 结果。
+rule:
+  pattern: gio::AppInfo::launch_default_for_uri($$$ARGS).unwrap()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 规则刻意收窄到 launch_default_for_uri(...).unwrap() 这一具体写法：精确命中修复前第 28-29 行的链式 unwrap，而修复后把调用结果绑定到
+  res 再用 if let Err 处理，结构完全不同，不会命中；也不会误报测试夹具或其他仓库中正常处理的调用。
+id: r-rust-g0954e6
+severity: warning

@@ -1,0 +1,25 @@
+language: rust
+message: Quit/清理决策只依据单一的 dirty 标志：'if !dirty.load() { return true; }' 把从未同步过/同步失败的守卫状态当作干净（fail
+  open），一旦证据来源失真（如渲染端同步失败或外部信号导致的异常退出被分类为正常退出），就会静默丢弃会话或让后台保存覆盖检查点。应引入 fail-closed
+  的守卫视图（Unknown 视为脏，必须确认才继续），例如：if !sync_ok.load(Acquire) { return GuardView::Unknown;
+  }，并且把 dirty 检查与 sync_ok 检查组合成多证据判定。
+rule:
+  any:
+  - pattern: "if !$G.load(Ordering::Acquire) {\n    return true;\n}"
+  - pattern: "if !$G.load($$$) {\n    return true;\n}"
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 结构性匹配 '把 AtomicBool 取反 load 后直接 return true 放行' 的守卫函数。修复后的代码用 CaptureQuitGuardView::Unknown/Dirty/Clean
+  枚举且以 fail-closed 方式返回，不会出现 `return true`，因此 0 命中；metavariable 限定为 capture_session_dirty/dirty
+  避免在其他仓库对无关布尔短路误报。
+id: r-rust-g658d51
+severity: warning
+constraints:
+  G:
+    regex: ^(capture_session_dirty|dirty)$

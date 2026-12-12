@@ -1,0 +1,38 @@
+language: rust
+message: '跨边界 userdata 缓存/复用的上下文身份丢失：把 tab 以裸指针 PtrCell<Tab> 存储并按引用传递（&me.tab），key
+  里没有 tab idx / 窗口 Range 等上下文身份，导致 tab/视图切换时语义上不同的宿主命中同一缓存，复用与失效判定都不成立，引发整帧重建和 UI
+  闪烁。修复：让上下文句柄携带自己的身份（tab: Tab，含 idx），按上下文分桶缓存（TabCache/pane 级窗口缓存），key = (宿主上下文,
+  数据本体)，并在生命周期结束时按 tab 逐个 clear()。'
+rule:
+  matches: ctx_ref
+  all:
+  - any:
+    - pattern: $$$C::make($$$ARGS, &$ME.tab)
+      inside:
+        kind: call_expression
+        stopBy: end
+    - kind: field_declaration
+      pattern: 'tab: PtrCell<$T>'
+      inside:
+        kind: struct_item
+        stopBy: end
+files:
+- '**/lives/**'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+constraints: {}
+note: utils 需定义 ctx_id：{"pattern":"$$$C::make($$$ARGS, &$ME.tab)"} 与字段声明两条子规则二选一命中即可。规则只抓两种错误形态：1)
+  调用 *::make 时最后一个参数传 &me.tab（引用裸指针句柄，修复后传的是值 me.tab）；2) 结构体字段把 tab 声明为 PtrCell<Tab>（修复后为
+  Tab，身份随句柄传播）。修复后文件 0 命中。
+utils:
+  ctx_ref:
+    any:
+    - pattern: $$$C::make($$$ARGS, &$ME.tab)
+    - kind: field_declaration
+      pattern: 'tab: PtrCell<$T>'
+id: r-rust-g2a370a
+severity: warning

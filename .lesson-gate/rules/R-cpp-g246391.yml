@@ -1,0 +1,23 @@
+language: rust
+message: 不要用指针类型（*const u8）承载内存地址、用 isize 承载 bias，再用 unsafe offset 做指针运算。这在 x86-64
+  上只是平台巧合：一旦到 32 位平台或地址布局不同的架构，'地址 < isize::MAX' 这类假设就会崩。把 Svma/Avma/Bias 都建模为 usize，用普通
+  + / - 做地址算术，删掉 unsafe offset 和 as usize 转换。
+rule:
+  any:
+  - pattern: $X.offset($$$Y)
+    inside:
+      pattern: unsafe { $$$B }
+  - pattern: $A.0 as usize
+    inside:
+      pattern: let $V = $$$REST
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/benches/**'
+note: 两条子规则均针对修复前代码的特征：① unsafe 块内的指针 offset（修复后改为 usize + / -，无 unsafe 无 offset）；②
+  对 newtype 字段 .0 再做 as usize 转换（修复后字段本身已是 usize，无需转换）。修复后文件 0 命中。
+id: r-cpp-g246391
+severity: warning

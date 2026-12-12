@@ -1,0 +1,15 @@
+language: rust
+message: 去重键直接用了 de.appid，且 insert 放在多个早退分支之后：同一 appid 在系统目录 / Flatpak / ~/.local
+  覆盖版本间会互相 shadow，NoDisplay 过滤也只在个别分支生效，contains 与 insert 之间的早退导致跳过的项永远不入缓存、覆盖机制失效。正确做法：先用
+  de.flatpak().unwrap_or_else(|| de.appid.as_ref()) 作为带来源命名空间的键，contains 检查后立即 insert，再做其余过滤（name/no_display/OnlyShowIn）。
+rule:
+  pattern: deduplicator.insert(de.appid.to_string())
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 该模式只命中'用原始 appid 做去重键并 insert'的错误写法；修复后代码键改为 flatpak 优先（de.flatpak().unwrap_or_else(...）且
+  insert 紧跟 contains，故 0 命中。若想同时抓'contains 与 insert 间夹早退分支'的通用形态，需多规则组合，此处保持窄匹配避免误报。
+id: r-rust-g0b021c
+severity: warning

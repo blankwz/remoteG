@@ -1,0 +1,16 @@
+language: c
+message: 错误经验：解析器错误恢复遗漏『Accept』动作类型，且用哨兵值 0 同时编码『具体 lookahead』与『任意 lookahead』两种语义，导致
+  EOF 缺失 token 修复失效。机制：process_candidate_recovery_actions 的 switch 中 Accept 落入 default
+  被静默忽略；ts_parser__do_all_potential_reductions 用 `lookahead_symbol != 0` 判断是否有确定 lookahead，但
+  0 是哨兵，掩盖了『EOF 处任何 lookahead 都可被接受』。修复：显式枚举所有动作类型（含 TSParseActionTypeAccept 并计入 has_shift_action），并把两语义拆成独立布尔参数
+  any_lookahead（调用处不再传 0 哨兵）。本规则捕获仍以哨兵 0 作为最后参数调用 ts_parser__do_all_potential_reductions
+  的旧写法；修复后应新增 any_lookahead 参数并改传布尔值。
+rule:
+  pattern: ts_parser__do_all_potential_reductions($$$ARGS, 0)
+files:
+- '**/parser.c'
+note: 窄匹配：只命中以哨兵 0 作为 lookahead 参数的旧调用点（修复前 parser.c 中 ts_parser__do_all_potential_reductions(self,
+  version, 0)）。修复后调用签名变为含 bool any_lookahead、不再以 0 结尾，故 0 命中；switch/default 与 if(lookahead_symbol
+  != 0) 等写法过于通用，不适合用宽规则抓取，避免误报。
+id: r-cpp-g559638
+severity: warning

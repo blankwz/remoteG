@@ -1,0 +1,14 @@
+language: rust
+message: 无上限地 std::fs::read 整个文件进内存：预览数据必须设预算上限。先 std::fs::metadata 检查文件大小（或用 File::take
+  限制读取量），超限返回 too_large/omitted，不要把任意大小的文件全量读入。
+rule:
+  pattern: std::fs::read($PATH).ok()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 命中「读取整个文件且不做大小预算」的写法 std::fs::read(...).ok()。修复后的代码改用 read_diff_side（metadata
+  检查 + take 限量读取），不再出现该模式，因此 0 命中。
+id: r-react-g919e9f
+severity: warning

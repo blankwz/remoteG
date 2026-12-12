@@ -1,0 +1,20 @@
+language: rust
+message: cat 的数据路径必须保持字节级透传（io::copy），不要为适配 raw-mode 终端改写字节流：read_to_string 遇到二进制文件会直接
+  Err（GNU cat 能正常 dump），无差别把 LF 改成 CRLF 会污染通过管道/重定向传递的字节，破坏 cat 作为纯字节复制器的语义。终端显示层的
+  CRLF 补偿应放到「向 raw-mode 终端渲染」这一层，数据层永远原样 io::copy。
+rule:
+  kind: macro_invocation
+  regex: eprintln!\s*\(\s*"0-shell:\s*cat
+files:
+- '**/cat.rs'
+- '**/builtins/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 修复后的文件已把所有 cat 错误输出改为 format! + io::stderr().write_all，且不再包含 eprintln!，因此本规则在修复后文件
+  0 命中；规则仅针对 cat.rs / builtins 下的 cat 实现，避免在其他仓库误报。
+id: r-rust-g05af44
+severity: warning

@@ -1,0 +1,20 @@
+language: rust
+message: 质量判定仍是单维（只看分辨率高度）的旧 API：parse_metadata_resolution 只解析分辨率，导致 '同分辨率=无增益' 的假设硬编码在
+  eligibility filter 与 scheduler 中。修复后应使用 parse_source_metadata（同时解析分辨率与帧率），并把多维（分辨率×帧率）无增益判定收敛为单一谓词
+  rung_reencodes_same_quality，所有调用点共用；帧率上限用基于时间戳的单向 select 表达（只丢帧不补帧），不要把 max_fps
+  直接交给双向重定率的 fps filter。
+rule:
+  any:
+  - kind: identifier
+    regex: ^parse_metadata_resolution$
+  - kind: call_expression
+    has:
+      kind: identifier
+      regex: ^parse_metadata_resolution$
+      stopBy: neighbor
+files:
+- '**/*.rs'
+note: 命中旧的单维元数据解析入口的任何引用（use 导入与调用点）。修复后文件改用 parse_source_metadata，且不再出现 parse_metadata_resolution
+  标识符，因此 0 命中；单维高度过滤（preset.height < source_height 等写法）属于该 API 背后的假设，若在非测试代码中出现应随谓词收敛一起删除。
+id: r-rust-g34f7f4
+severity: warning

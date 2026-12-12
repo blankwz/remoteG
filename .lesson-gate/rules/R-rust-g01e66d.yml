@@ -1,0 +1,22 @@
+language: rust
+message: anyhow::Error 的 Debug 实现会按 context 链逐行展开，用 {:?} 打印会输出多行嵌套内容，撕裂按行采集的日志流。改用
+  {:#}（Display + 单行 context 链）打印单行摘要；确需结构化细节时显式用 alternate Debug {:#?}。
+rule:
+  kind: macro_invocation
+  regex: ^(error|warn)!\(
+  has:
+    kind: token_tree
+    regex: '"\{:\?\}'
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.test.rs'
+- '**/*.spec.rs'
+note: 只命中 error!/warn! 且格式串以 "{:?}."（默认 Debug 打印错误）开头的宏调用；修复后写法 "{:?}. Retry in {:?}"
+  中的 duration 仍用 {:?}，但错误本体已改为 {:#}，首段格式串变为 "\{:#\}"，不会被 "\{:\?\} 的 regex 命中，因此修复后文件
+  0 命中。
+id: r-rust-g01e66d
+severity: warning

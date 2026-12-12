@@ -1,0 +1,24 @@
+language: rust
+message: libc/POSIX 结构体字段（如 statvfs 的 f_blocks/f_frsize）的类型宽度随目标平台是 u32 或 u64，直接相乘会依赖『本机字段恰好是
+  u64』这一平台偶然事实，在 32 位平台上溢出且跨平台 CI 难以发现。请先显式拓宽到固定宽度再运算：let value = u64::from(self.0.f_blocks)
+  * u64::from(self.0.f_frsize);
+rule:
+  pattern: let $VALUE = $OBJ.$F1 * $OBJ.$F2;
+files:
+- '**/src/**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '规则抓住本次 bug 的核心机制：对 libc 结构体字段（statvfs 风格的 f_* 字段）不做显式 u64 拓宽就直接相乘。修复后的 usage.rs
+  中不含此类乘法（修复内容是给 bitflags 常量补 #[cfg(any(doc, not(target_os = "macos")))]），因此整份修复后文件
+  0 命中。platform-specific 的 libc 常量请配合 cfg 标注而不是假定全平台存在。'
+id: r-rust-g08a8d1
+severity: warning
+constraints:
+  F1:
+    regex: ^f_
+  F2:
+    regex: ^f_

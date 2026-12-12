@@ -1,0 +1,13 @@
+language: rust
+message: 版本号被硬编码为字符串字面量，与 Cargo.toml 的权威版本无任何机制关联，发版时极易遗漏同步。请改为编译期读取真实版本：let ver =
+  env!("CARGO_PKG_VERSION"); 再用 format!("rust-tg-bot v{ver} -- webhook mode") 拼接；文档中的版本号应交给
+  CI 脚本校验或模板占位符生成，不要手写。
+rule:
+  kind: string_literal
+  regex: rust-tg-bot v1\.0\.0-beta\.2
+files:
+- '**/*.rs'
+note: 规则故意收窄到本次事故的确切字面量（v1.0.0-beta.2），避免命中任何含其他版本号的字符串；更通用的『字符串里出现 semver 版本号』规则需要结合
+  Cargo.toml 做交叉校验，ast-grep 单规则无法区分合法副本，故不放宽。
+id: r-rust-g20111e
+severity: warning

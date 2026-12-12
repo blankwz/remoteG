@@ -1,0 +1,16 @@
+language: rust
+message: '被测函数内嵌了环境探测（相对路径 "ui/dist" 的 is_dir），导致集成测试非 hermetic：结果取决于工作目录是否恰好存在 ui/dist，"有
+  dist" 分支被 CI 覆盖、"无 dist" 回退分支从未被真正验证，且魔法字符串在多处漂移。改法：把路径收敛为 `pub const UI_DIST: &str
+  = "ui/dist";`，并抽出 `assemble_app_with_dist(..., dist: Option<PathBuf>)` 这类注入式构造函数，生产代码用常量包装，测试传
+  None/Some 显式控制两个分支。'
+rule:
+  pattern: PathBuf::from("ui/dist")
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 规则刻意只匹配字符串字面量 "ui/dist" 直接传给 PathBuf::from 的硬编码写法；修复后代码用常量 UI_DIST 替换字面量，因此整份修复后的文件
+  0 命中。
+id: r-rust-g1fba32
+severity: warning

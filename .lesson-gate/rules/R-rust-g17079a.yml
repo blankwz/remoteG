@@ -1,0 +1,17 @@
+language: rust
+message: PdfExportError::new 不再接收第二个 detail 参数：用户可见的系统原文请用 PdfExportError::system(Reason,
+  error)，仅进日志的应用内部说明请用 PdfExportError::noted(Reason, detail)，无附加信息直接 PdfExportError::new(Reason)。把任意字符串塞进
+  new 会让面向开发者的文案原样展示给用户。
+rule:
+  pattern: PdfExportError::new($REASON, $DETAIL)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 修复后的代码中 new 只接收一个 Reason 参数，两参数形式是旧签名；system/noted 调用不会被此 pattern 命中。
+id: r-rust-g17079a
+severity: warning

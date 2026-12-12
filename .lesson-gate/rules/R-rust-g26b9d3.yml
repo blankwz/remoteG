@@ -1,0 +1,19 @@
+language: bash
+message: 脚本从 GitHub 的 releases/latest/download 浮动地址下载并直接执行二进制（PIE PHAR），且优先复用 PATH
+  上预先安装的 pie：浮动 URL 意味着每次运行执行的代码由上游在运行时决定，不可复现，pin 与校验形同虚设；复用预装 pie 则让两条不同机器执行两个不同的解释器。应改为：pin
+  到精确版本号（如 releases/download/$PIE_VERSION/pie.phar），下载后必须用 sha256sum/shasum 做校验和验证（校验失败或缺少校验工具时硬失败，而不是跳过），并把已验证的
+  PHAR 安装到脚本自有的版本化缓存目录，绝不 consult PATH 来选择解释器。此外本文件由 alef 生成器维护，手工改动的脚本会被生成器覆盖——请改模板并重新
+  `alef generate`。
+rule:
+  kind: command
+  regex: releases/latest/download
+  has:
+    kind: command_name
+    has:
+      kind: word
+      regex: ^curl$
+note: '命中任何 `curl ... https://github.com/<owner>/<repo>/releases/latest/download/<asset>`
+  的浮动发布地址下载。修复后文件改用 pinned 的 releases/download/$PIE_VERSION/pie.phar 并做 sha256 校验，因此
+  0 命中。正则配 kind: command，仅抓住''不可复现的浮动资产下载''这一根因写法，不命中固定版本 URL 或其他 curl 用法。'
+id: r-rust-g26b9d3
+severity: warning

@@ -1,0 +1,10 @@
+language: rust
+message: 冗余闭包：.map(|x| Ok(x)) 只是包了一层本可直接传的枚举变体构造器，改为 .map(Ok)，减少噪音、让审阅者看到真实逻辑。
+rule:
+  pattern: $RX.map(|$ITEM| Ok($ITEM))
+files:
+- '**/*.rs'
+note: 刻意保持窄匹配：只命中单参恒等闭包包装 Ok 构造器的写法（.map(|item| Ok(item))），不会命中修复后的 .map(Ok)，也不会误伤带真实逻辑的闭包。.into_iter()
+  冗余与 match None => return 涉及控制流语义，风险与上下文相关，未纳入本规则以免误报。
+id: r-rust-g0b9b7d
+severity: warning

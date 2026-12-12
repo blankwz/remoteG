@@ -1,0 +1,13 @@
+language: rust
+message: 路由挂载被注释掉用于调试，且没有恢复清单：这种『禁用即注释』的临时状态一旦遗留，页面将没有路由可渲染。路由挂载应永远保留，用 feature flag
+  / 环境判断切换（rsx! { Router::<Route> {} }）。不要用注释禁用业务代码里的路由。
+rule:
+  kind: line_comment
+  regex: ^//\s*Router::<Route>\s*\{\s*\}\s*$
+files:
+- '**/*.rs'
+note: 精确匹配被注释掉的 `// Router::<Route> {}`（tree-sitter rust 中 line_comment 的文本包含 `//`
+  前缀，故 regex 以 ^// 开头）。修复后的代码中 Router::<Route> {} 是真实的 rsx! 表达式而非注释，且带注释的行内容为日文说明，均不会命中；对其他仓库也仅在被注释掉的
+  Router 挂载处报警，不误报。
+id: r-rust-g4c2a68
+severity: warning

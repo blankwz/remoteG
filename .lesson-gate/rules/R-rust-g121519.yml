@@ -1,0 +1,24 @@
+language: rust
+message: 在 async 代码中把 Mutex guard 存入变量后又在同一作用域里 .await：tokio Mutex 在 .await 期间不会自动释放锁，guard
+  活到整个词法作用域结束，长任务（如 wait() 等子进程）会占住锁数分钟，导致取消路径与并发入口全部阻塞死锁。请在同一个表达式里取出数据并立即释放锁（如 `let
+  child = registry.children.lock().await.remove(&id);`），再对无锁数据做 .await。另外不要不区分目标就把统一
+  flags（如 --plain）追加进共享参数列表——argparse 的严格 parse_args 会拒绝未注册的子命令；只在声明了该 flag 的子命令分支里
+  push。
+rule:
+  any:
+  - all:
+    - pattern: let mut $G = $X.lock().await;
+    - has:
+        pattern: $C.wait().await
+        stopBy: end
+  - pattern: let mut args = vec![$$$A, "--plain".to_string()]
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 第一条子规则精确匹配『let mut guard = lock().await』且其后代存在 wait().await 的场景——修复后写法是 `let
+  child = registry.children.lock().await.remove(&id)`，既没有 mut 绑定也没有在锁作用域内 await，因此
+  0 命中。第二条子规则只命中把 "--plain" 硬编码进统一 vec! 初始化的写法，修复后的条件 push（`if action == "up" { args.push("--plain".into())
+  }`）不会被命中。
+id: r-rust-g121519
+severity: warning

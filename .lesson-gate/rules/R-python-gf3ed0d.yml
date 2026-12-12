@@ -1,0 +1,19 @@
+language: rust
+message: 测试用 .find(|x| ... .is_some_and(...)) 从整条消息流里'捞'一条事件，若解析/重放实际为空，find 返回 None，空结果被静默当成'成功'（empty
+  被同时当作 success-with-no-data 和 never-parsed）。应改为记录重放前后的消息切片并断言长度（如 let messages =
+  sender.sent_messages(); let replayed = &messages[before..]; assert_eq!(replayed.len(),
+  ...)），再逐条校验；空集合必须显式告警，而不是用 find 兜底吞掉。
+rule:
+  pattern: $CALLER.find(|$ITEM| $BODY)
+files:
+- '**/*tests.rs'
+- '**/tests/**/*.rs'
+note: 结构化匹配 .find(...) 闭包内嵌 is_some_and 的写法：这正是'空结果静默通过'的形状。修复后的测试改为先切片 sent_messages()、断言
+  replayed.len() 再逐条校验，完全不使用 find，因此 0 命中；该写法在任意仓库中出现都意味着单元素查找失败会被静默吞掉，值得报告。
+id: r-python-gf3ed0d
+severity: warning
+constraints:
+  BODY:
+    has:
+      pattern: $X.is_some_and($$$)
+      stopBy: end

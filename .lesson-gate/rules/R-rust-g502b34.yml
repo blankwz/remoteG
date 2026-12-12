@@ -1,0 +1,24 @@
+language: rust
+message: 逻辑时钟/CRDT 计数器用裸 `+ 1` 递增有界整数（如 u16 的 logical 分量）：release 模式下溢出会静默回绕，使时间戳变小、破坏单调性。请改用
+  `.saturating_add(1)` 显式声明溢出策略；若溢出会破坏序（逻辑时钟），还须有「进位到更高分量（如 physical + 1ms）」的兜底逻辑，而不是任其回绕。
+rule:
+  any:
+  - pattern: cmp::max($A, $B) + 1
+  - kind: assignment_expression
+    has:
+      pattern: $ENTRY += $N
+      stopBy: end
+constraints:
+  ENTRY:
+    regex: .*entry.*|.*counts.*|.*counter.*
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: 第一分支精确命中 receive() 里 `cmp::max(self.last.logical, remote.logical) + 1` 这类裸加法；修复后代码已改为
+  `.saturating_add(1)`，不再命中。第二分支针对计数器 `entry += n` 的回绕写法。刻意不匹配 `self.last.logical
+  + 1` 这类裸加法，因为修复后 now() 的 else 分支在已有 `logical >= u16::MAX - 1` 进位守卫下仍保留了该写法（语义安全），规则过宽会误报正确代码。
+id: r-rust-g502b34
+severity: warning

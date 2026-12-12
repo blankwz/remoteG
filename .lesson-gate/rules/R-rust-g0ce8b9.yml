@@ -1,0 +1,11 @@
+language: rust
+message: 瞬态网络错误（ConnectionReset 等）用固定的小重试次数且无退避：本地低频失败不代表 CI/高负载下的分布，小上限必然在某些环境翻车。改为给足余量（如
+  0..10）并在每次重试前 sleep 退避（如 thread::sleep(Duration::from_millis(50))），panic 信息带上重试次数。
+rule:
+  pattern: for _ in 0..3 { $$$BODY }
+files:
+- '**/*.rs'
+note: 故意写窄：只命中『固定 3 次的紧循环重试』这一具体错误写法。修复后的代码是 0..10 且分支内有 thread::sleep，均不命中。如需覆盖其他小上限（0..1/0..2
+  等），可另加同构规则或把字面量换成带 regex 约束的元变量。
+id: r-rust-g0ce8b9
+severity: warning

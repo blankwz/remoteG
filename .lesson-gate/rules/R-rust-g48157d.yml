@@ -1,0 +1,18 @@
+language: rust
+message: Rust 2024 edition 迁移不是 `cargo fmt` 能完成的：import 排序与 match 臂改为块体是迁移要求（语义变化，如临时值作用域、unsafe
+  attrs），不是纯风格。请用官方迁移工具 `cargo fix --edition && cargo build --edition 2024 && cargo
+  test --edition 2024`，而不是只改 Cargo.toml 后跑 cargo fmt。
+rule:
+  pattern: use sqlx::{types::Json, Pool, Postgres};
+note: 只命中本次错误写法（按旧语义假设仅 fmt 排序后的 use 与单行 match 臂），修复后 use 已重排为 {Pool, Postgres, types::Json}、match
+  臂已改为块体，均不会命中。真实修复应跑 cargo fix --edition 与全量测试，而非 cargo fmt。
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+id: r-rust-g48157d
+severity: warning

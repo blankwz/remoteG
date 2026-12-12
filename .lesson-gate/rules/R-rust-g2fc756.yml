@@ -1,0 +1,18 @@
+language: rust
+message: 『哪个 output 配置块适用于这台显示器』的查找逻辑被内联在调用点（.outputs.iter().find(...)/.any(...) +
+  手写 matches 谓词）。这种 hidden fan-out 会让各副本的匹配谓词和 first-match-wins 优先级语义各自漂移，新增匹配维度（如描述匹配）时必然漏改。请收口到唯一的权威入口
+  crate::config::OutputConfig::find(&cfg.outputs, ...)，所有调用点只透传身份参数。
+rule:
+  any:
+  - pattern: $BASE.outputs.iter().find(|$O| $O.matches($$$ARGS))
+  - pattern: $BASE.outputs.iter().any(|$C| $C.matches($$$ARGS) && $COND)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 两条 pattern 分别对应本次 bug 的两种漂移副本：(1) iter().find + 内联 matches 谓词；(2) iter().any
+  + matches && 附加条件（破坏 first-match-wins）。修复后代码走 crate::config::OutputConfig::find(...)
+  命名入口，结构上完全不同，不会命中。规则刻意收窄到 `.outputs` 集合上的内联 matches，避免在其它仓库对普通 iter().find/find
+  误报。
+id: r-rust-g2fc756
+severity: warning

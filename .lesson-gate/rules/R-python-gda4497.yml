@@ -1,0 +1,15 @@
+language: bash
+message: '脚本里用 python3 -c ''import tomllib; ...'' 硬编码依赖 tomllib（Python 3.11+ 新增 stdlib），在旧解释器上会直接
+  ModuleNotFoundError。应做 capability 探测并退回 pip._vendor.tomli，例如：try: import tomllib
+  / except ModuleNotFoundError: import pip._vendor.tomli as tomllib；更彻底的做法是在脚本开头用
+  shebang 或 python_requires 锁定解释器版本。'
+rule:
+  kind: command
+  regex: import\s+tomllib\s*;
+files:
+- '**/*.sh'
+- '**/*.bash'
+note: '用 kind: command + regex 匹配 python3 -c 内联代码。regex 故意要求 import tomllib 后紧跟分号（单行紧凑写法），修复后的多行
+  try/except 版本不含分号、也不会命中，因此整份修复后文件 0 命中。'
+id: r-python-gda4497
+severity: warning

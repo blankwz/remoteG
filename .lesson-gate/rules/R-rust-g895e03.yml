@@ -1,0 +1,22 @@
+language: rust
+message: '函数 command_exec_unix / command_exec_windows 依赖平台专属 API（如 CommandExt::process_group、CommandExt::creation_flags），但没有加
+  #[cfg(target_family = "...")]。当前 target 编译通过不代表跨平台正确：在另一个 target（如 CI 交叉编译 Windows/Unix）上会直接编译失败。请给函数加上
+  #[cfg(target_family = "unix")] 或 #[cfg(target_family = "windows")]，并在 CI 中对各支持平台执行
+  cargo check --target <target> 验证。'
+rule:
+  pattern: pub fn $NAME($$$ARGS) -> $RET { $$$BODY }
+  not:
+    follows:
+      kind: attribute_item
+      regex: cfg\s*\(\s*target_family
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: '只有紧跟在 #[cfg(target_family = ...)] 属性之后的 command_exec_unix / command_exec_windows
+  函数才被视为已修复；未加该属性的同名函数会被命中。'
+id: r-rust-g895e03
+severity: warning
+constraints:
+  NAME:
+    regex: ^command_exec_(unix|windows)$

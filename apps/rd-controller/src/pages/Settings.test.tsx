@@ -427,3 +427,35 @@ describe("简洁模式与高级模式 + SSH 一键部署中继（宪法 #2/#3）
     });
   });
 });
+
+describe("设置页 Bug 修复回归校验（FEC 挂载稳定 & 分类导航联动）", () => {
+  it("get_media_fec 仅在挂载时查询一次，切换 FEC 开关不触发重复读取覆盖", async () => {
+    render(<Settings />);
+    const fecSwitch = await screen.findByRole("switch", { name: "弱网纠错（FEC）" });
+    await vi.waitFor(() => {
+      expect((fecSwitch as HTMLInputElement).disabled).toBe(false);
+    });
+    expect(callMock.mock.calls.filter(([cmd]) => cmd === "get_media_fec")).toHaveLength(1);
+
+    fireEvent.click(fecSwitch);
+    await vi.waitFor(() => {
+      expect(
+        callMock.mock.calls.some(([cmd, args]) => cmd === "set_media_fec" && args?.enabled === true),
+      ).toBe(true);
+    });
+    expect(callMock.mock.calls.filter(([cmd]) => cmd === "get_media_fec")).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect((fecSwitch as HTMLInputElement).checked).toBe(true);
+    });
+  });
+
+  it("点击左侧分类导航更新激活态 aria-current", async () => {
+    render(<Settings />);
+    const netBtn = screen.getByRole("button", { name: "网络与中转" });
+    const genBtn = screen.getByRole("button", { name: "常规与外观" });
+    expect(genBtn.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(netBtn);
+    expect(netBtn.getAttribute("aria-current")).toBe("true");
+    expect(genBtn.getAttribute("aria-current")).toBeNull();
+  });
+});

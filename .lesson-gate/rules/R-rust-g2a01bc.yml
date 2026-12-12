@@ -1,0 +1,19 @@
+language: rust
+message: 反序列化器使用不可信的长度前缀 `len` 预分配 Vec（Vec::with_capacity(len)），长度字段由对端声明而非事实，可在读取/校验任何数据前造成巨大内存分配（DoS/内存放大）。不要按声明长度预分配：改用
+  `Vec::new()` 让容量随实际读到的数据增长，并用 `rd.take(len as u64).read_to_end(&mut buf)` 等有限读取验证数据真实存在；若确需预分配，必须设上限（如
+  `len.min(MAX_SANITY_LIMIT)`）。
+rule:
+  pattern: Vec::with_capacity($LEN)
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中以不可信长度变量 `len` 为参数的 Vec::with_capacity 调用（本 bug 的三种形态：数组/映射预分配、bin 的 with_capacity+resize）。修复后代码全部改为
+  Vec::new() 或 take+read_to_end，0 命中；对普通用常量或受限表达式做预分配的代码不误报。
+id: r-rust-g2a01bc
+severity: warning
+constraints:
+  LEN:
+    regex: ^len$

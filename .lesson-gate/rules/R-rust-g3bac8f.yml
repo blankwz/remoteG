@@ -1,0 +1,18 @@
+language: rust
+message: 生成“删除 initializer”的自动修复前必须先判断声明种类：`var` 声明的初始化器在循环体/重复声明中是可重复执行的语句，`var x
+  = undefined;` 与 `var x;`（运行时是 no-op）不等价，删除会改变行为（如 for 循环第二轮迭代保留旧值）。修复前代码直接 `node.clone().declaration().ok()?`
+  拿到声明后无条件给出 safe fix，没有 `is_var()` 的前置检查；请在提供 fix 前加上 `if current_declaration_statement.is_var()
+  { return None; }`，语义不确定时不提供 fix（保留诊断但不可自动修复）。
+rule:
+  pattern: let $D = $N.clone().declaration().ok()?;
+  inside:
+    kind: function_item
+    stopBy: end
+    not:
+      has:
+        pattern: $X.is_var()
+        stopBy: end
+note: 命中“拿到 declaration 后无条件生成删除 initializer 的 safe fix”的函数体：函数内既调用了 declaration().ok()?
+  又缺少 is_var() 守卫。修复后的代码因函数体里出现 is_var() 检查而不命中。
+id: r-rust-g3bac8f
+severity: warning

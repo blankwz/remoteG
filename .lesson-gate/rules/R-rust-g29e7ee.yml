@@ -1,0 +1,15 @@
+language: rust
+message: 已管理身份判定使用 managed_target_key(tool, path) 拼「逻辑键」做 HashSet 精确匹配：tool key 大小写、junction/symlink、跨工具别名都会让同一物理目录生成两个不同
+  key，导致重复导入/误报冲突。应改为 managed_path_key(path)——先 canonicalize/resolve 再归一化成物理路径，比较时用『路径重叠』而非精确相等。
+rule:
+  pattern: managed_target_key($TOOL, $PATH)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 规则只命中 managed_target_key 的两参调用（错误写法：tool+字符串路径拼逻辑键）；修复后代码统一改用单参的 managed_path_key（物理路径归一化），本规则对其
+  0 命中。
+id: r-rust-g29e7ee
+severity: warning

@@ -1,0 +1,25 @@
+language: rust
+message: 'Mutex poisoning is treated as a permanent failure: propagating a `map_err`
+  on `.lock()` disables the guarded subsystem for the life of the process after a
+  single panic. Instead, recover from poisoning — `lock.clear_poison(); poisoned.into_inner()`
+  via a shared `lock_with_recovery` helper — unless the lock truly protects state
+  a panic could leave half-updated.'
+rule:
+  pattern: let $GUARD = $LOCK.lock().map_err($$$ARGS)?;
+constraints:
+  ARGS:
+    regex: (?i)poison
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 'Deliberately narrow: only flags the exact `let _guard = LOCK.lock().map_err(...)?;`
+  idiom with a poison-related error message, so the fixed code (which delegates to
+  `lock_append()`/`lock_with_recovery` and never maps the poison to an Err) is not
+  matched, and unrelated `map_err` uses elsewhere are not reported.'
+id: r-python-g03a29c
+severity: warning

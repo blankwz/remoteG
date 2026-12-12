@@ -1,0 +1,16 @@
+language: rust
+message: 对不可变变量取 & 引用再 cast 成 *mut 写入是未定义行为（UB）：编译器有权假设不可变绑定（此处 packet 初值 0）永远是 0，并据此常量折叠/优化，绕过可变性承诺写入的结果不可靠。正确做法：把绑定声明为
+  let mut，并用 std::ptr::addr_of_mut!(packet).cast::<u8>() 显式取指针；禁止把 *const 指针强转成 *mut
+  指针。
+rule:
+  pattern: let $PTR = &$VAL as *const $T as *mut $U;
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/tests.rs'
+- '**/*_test.rs'
+note: 只命中『对不可变绑定取 & 再 as *const ... as *mut ...』这一具体写法。修复后使用 let mut + addr_of_mut!，不包含
+  as *mut 转换，因此 0 命中；其他仓库里正常 const->mut 之外的场景（例如合法的 *const 读取转换）也不会被误报。
+id: r-rust-g1cf71e
+severity: warning

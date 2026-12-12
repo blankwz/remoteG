@@ -1,0 +1,21 @@
+language: rust
+message: '结构体里硬编码 is_available: false：模板共享块的显示契约只存在于脑中，处理器复制渲染逻辑后忘记翻转该布尔标志，导致子页面上不适用的共享控件（如
+  QR 按钮）渲染异常。应将共享控件包进父模板 block 并由子页面显式覆盖（空块或替换内容），同时让该标志由页面语义驱动而非硬编码字面量。'
+rule:
+  pattern:
+    context: 'let _ = $S { $$$B, is_available: false, $$$A }'
+    selector: field_initializer
+    strictness: smart
+files:
+- '**/src/**'
+- '**/handlers/**'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '命中结构体字面量中 is_available: false 的字段初始化（field_initializer），即模板分支被硬编码关闭的错误写法；修复后为
+  is_available: true，不会命中。用 pattern+context 表达结构体字段赋值，避免手写 kind。'
+id: r-rust-g15c9c2
+severity: warning

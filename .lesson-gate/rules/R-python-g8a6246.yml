@@ -1,0 +1,24 @@
+language: rust
+message: 'User-supplied fields must round-trip: this builder pins the template constant
+  FORMMATH_VERSION = 1 (the version whose JS fills the form field only on first touch,
+  so the field the serializer later exposes is never re-read/refreshed from live state
+  — hardcoded copy silently overwrites/desyncs from actual behavior). Bump the version
+  constant (FORMMATH_VERSION = 2) whenever the embedded template changes, and keep
+  form <-> payload <-> builder <-> serializer key-parity: for every field the serializer
+  emits, the builder must read it from the payload with a validated fallback instead
+  of hardcoding a constant.'
+rule:
+  pattern: 'pub const FORMMATH_VERSION: u32 = 1'
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 'Narrowly pinned to the exact stale constant `FORMMATH_VERSION: u32 = 1` in
+  the pre-fix file; the post-fix file uses `= 2` (plus a rewritten JS template that
+  round-trips state via data-st/need()), so the rule hits 0 lines there. The embedded
+  JS lives inside a raw string literal and is invisible to Rust tree-sitter, so the
+  Rust-level version constant is the reliable discriminator.'
+id: r-python-g8a6246
+severity: warning

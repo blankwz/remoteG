@@ -1,0 +1,18 @@
+language: rust
+message: 对 Dimensions 的行号直接用裸 `+=`/`-=` 做偏移缩减：无符号整数下溢在 release 模式不报错，会回绕出非法范围，且 start
+  > end 时仍会构造 range。改用 checked_add/checked_sub 得到 Option，并在 first > last 时返回 None（零数据行是合法状态），下游用
+  None => Range::empty() 显式处理。
+rule:
+  any:
+  - pattern: $D.start.0 += $N
+  - pattern: $D.end.0 -= $N
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 只命中对 `.start.0` / `.end.0` 这类行号字段的无条件加减缩减；修复后的代码改用 checked_add/checked_sub，不再出现
+  `+=`/`-=`，因此 0 命中。规则刻意收窄到这次 bug 的写法，避免在别的仓库对普通算术误报。
+id: r-rust-g1b15a3
+severity: warning

@@ -1,0 +1,27 @@
+language: rust
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/test/**'
+message: 折叠列表（从 expanded set 移除分组并 rebuild_grep_offsets 改变可见行数）后没有把 grep_selected
+  重映射到折叠后仍存在的父行，选中索引可能指向已消失的子行。折叠是改变可见行集的事务：变换后必须 popup.grep_selected = base; 把选中钳制到父行。另外收起分支若只写
+  KeyCode::Left 而缺少 vim 风格 'h' 别名，请改为 KeyCode::Left | KeyCode::Char('h') 与导航分支对齐。
+rule:
+  any:
+  - all:
+    - pattern: "if $COND {\n    popup.grep_expanded.remove(&$ID);\n    popup.rebuild_grep_offsets();\n\
+        \    $$$\n}"
+    - not:
+        has:
+          pattern: popup.grep_selected = $V
+          stopBy: end
+  - kind: match_arm
+    has:
+      pattern: KeyCode::Left => $BODY
+note: 命中两类错误：1) 折叠分支中先 remove expanded 再 rebuild_grep_offsets 却未重赋值 grep_selected（约束排除已做索引校正的正确写法）；2)
+  match 分支只匹配 KeyCode::Left 而没有 'h' 别名（or_pattern KeyCode::Left | KeyCode::Char('h')
+  结构不同不会被命中）。
+severity: warning
+id: r-rust-g1d02e3

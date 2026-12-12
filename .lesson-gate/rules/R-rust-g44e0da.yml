@@ -1,0 +1,17 @@
+language: rust
+message: CFB 规范规定目录项名称比较是大小写不敏感的（且含更复杂的 Unicode 规则），用 == 精确匹配从根本上就是错的；事后穷举大小写变体打补丁只是覆盖了测试样本里出现过的写法。请按规范在查找入口统一做大小写不敏感比较，如
+  `a.as_bytes().eq_ignore_ascii_case(b.as_bytes())`。
+rule:
+  pattern: '&*$X == $Y'
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 目标写法是在闭包里用 `&*d.name == name` 这类解引用比较做目录名精确匹配（src/cfb.rs 166/171 行）。pattern
+  `&*$X == $Y` 只命中带 &* 解引用的相等比较，修复后改用 eq_ignore_ascii_case 的写法不会命中。
+id: r-rust-g44e0da
+severity: warning

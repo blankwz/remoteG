@@ -1,0 +1,23 @@
+language: rust
+message: 中间件为做 regex 全文改写而 `body.collect()` 吞掉整个流式响应，下游必须等全部字节到达才能收到第一个字节。匹配目标（localhost
+  URL）远短于 chunk 边界语义：除可能跨越 chunk 边界的前缀外，应逐块转发，仅保留尾部最长 len(STARTS)-1 字节做 pending buffer，终止时
+  flush，并删除 Content-Length。
+rule:
+  kind: function_item
+  pattern: 'async fn adapt(&self, $RESP: Response<Incoming>, $M: &Method) -> Response<Body>
+    { $$$ }'
+  has:
+    stopBy: end
+    pattern: body.collect().await
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '通过函数签名 `&self`（修复后改为 `self: &Arc<Self>`）区分修前/修后，再要求函数体内存在 `body.collect().await`，只命中为改写而整体缓冲的
+  adapt 实现。'
+id: r-rust-g4ffbf2
+severity: warning

@@ -1,0 +1,23 @@
+language: rust
+message: 在 await 之后直接执行命令，没有重新检查 cancelled()：await 期间用户可能已经按 Esc 取消，这次语音命令不应再执行（或应转作卡片问题的回答）。请在耗时的
+  await 完成后立刻 `if cancelled() { ...return; }` 重新确认用户意图，再决定是否继续。
+rule:
+  all:
+  - pattern: let $RUN = super::run_command($$$ARGS);
+  - inside:
+      kind: block
+      stopBy: end
+      has:
+        pattern: $X.await
+        stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 命中：let 绑定直接把 run_command 的结果接住，且所在代码块中存在 .await（如 captured_context().await），说明在
+  await 之后没有重新检查取消标志。修复后的代码里 run_command 是在 match 分支中被 .await 调用的 async 块里，且 await
+  之后有 `if cancelled()` 检查，均不会被此模式命中。
+id: r-react-gc18315
+severity: warning

@@ -76,8 +76,62 @@ pub fn mac_addrs() -> Vec<String> {
 
 // ── 本机单播地址（T-035 直连候选前置）──
 
-/// 本机单播 IPv4/IPv6 地址（非回环、非 link-local；适配器过滤与
-/// [`mac_addrs`] 同口径：已启用 + 物理网卡）。直连候选的上游输入。
+/// 判断是否为 Clash / Surge / Mihomo 等 TUN 代理常见的 Fake-IPv4（`198.18.0.0/15`）。
+///
+/// 此类地址不是真实局域网或公网网卡地址，必须从 P2P/直连候选中剔除。
+pub fn is_fake_ip_v4(v4: std::net::Ipv4Addr) -> bool {
+    let o = v4.octets();
+    o[0] == 198 && (o[1] & 0xfe) == 18
+}
+
+/// 判断网卡名或描述是否属于虚拟交换机 / VPN / TUN 代理适配器（大小写无关，需传小写）。
+pub fn is_virtual_or_tun_iface(name_lc: &str) -> bool {
+    [
+        "vethernet",
+        "wsl",
+        "hyper-v",
+        "vmware",
+        "virtualbox",
+        "vbox",
+        "docker",
+        "npcap",
+        "wintun",
+        "wireguard",
+        "tailscale",
+        "zerotier",
+        "clash",
+        "mihomo",
+        "surge",
+        "sing-box",
+        "flclash",
+        "nekoray",
+        "utun",
+        "awdl",
+        "llw",
+        "bridge",
+        "anpi",
+        "veth",
+        "tun",
+        "tap",
+        "wg",
+        "p2p",
+        "ap",
+    ]
+    .iter()
+    .any(|kw| {
+        if *kw == "ap" || *kw == "wg" || *kw == "tun" || *kw == "tap" {
+            name_lc == *kw
+                || name_lc.starts_with(kw)
+                || name_lc.contains(&format!("-{kw}"))
+                || name_lc.contains(&format!(" {kw}"))
+        } else {
+            name_lc.contains(kw)
+        }
+    })
+}
+
+/// 本机单播 IPv4/IPv6 地址（非回环、非 link-local、非 Fake-IP；适配器过滤与
+/// [`mac_addrs`] 同口径：已启用 + 物理网卡，穿透 TUN 代理）。直连候选的上游输入。
 #[cfg(windows)]
 pub fn local_ip_addrs() -> Vec<std::net::IpAddr> {
     use std::net::IpAddr;
@@ -121,18 +175,8 @@ pub fn local_ip_addrs() -> Vec<std::net::IpAddr> {
             let physical_kind = matches!(a.IfType, 6 | 71);
             let friendly_lc = wide_ptr_lowercase(a.FriendlyName.0);
             let desc_lc = wide_ptr_lowercase(a.Description.0);
-            let is_virtual_switch = [
-                "vethernet",
-                "wsl",
-                "hyper-v",
-                "vmware",
-                "virtualbox",
-                "vbox",
-                "docker",
-                "npcap",
-            ]
-            .iter()
-            .any(|kw| friendly_lc.contains(kw) || desc_lc.contains(kw));
+            let is_virtual_switch =
+                is_virtual_or_tun_iface(&friendly_lc) || is_virtual_or_tun_iface(&desc_lc);
             if !(up && physical_kind && !is_virtual_switch) {
                 cur = a.Next;
                 continue;
@@ -169,7 +213,10 @@ pub fn local_ip_addrs() -> Vec<std::net::IpAddr> {
                     if let Some(ip) = ip {
                         let usable = match &ip {
                             IpAddr::V4(v4) => {
-                                !v4.is_loopback() && !v4.is_link_local() && !v4.is_unspecified()
+                                !v4.is_loopback()
+                                    && !v4.is_link_local()
+                                    && !v4.is_unspecified()
+                                    && !is_fake_ip_v4(*v4)
                             }
                             IpAddr::V6(v6) => {
                                 !v6.is_loopback()
@@ -211,11 +258,45 @@ fn wide_ptr_lowercase(ptr: *const u16) -> String {
 
 #[cfg(not(windows))]
 pub fn local_ip_addrs() -> Vec<std::net::IpAddr> {
-    Vec::new()
+    use std::net::IpAddr;
+
+    let Ok(ifaces) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for iface in ifaces {
+        if iface.is_loopback() {
+            continue;
+        }
+        let name_lc = iface.name.to_ascii_lowercase();
+        if is_virtual_or_tun_iface(&name_lc) {
+            continue;
+        }
+        let ip = iface.ip();
+        let usable = match &ip {
+            IpAddr::V4(v4) => {
+                !v4.is_loopback()
+                    && !v4.is_link_local()
+                    && !v4.is_unspecified()
+                    && !is_fake_ip_v4(*v4)
+            }
+            IpAddr::V6(v6) => {
+                !v6.is_loopback()
+                    && !v6.is_unspecified()
+                    && (v6.segments()[0] & 0xffc0) != 0xfe80
+            }
+        };
+        if usable && !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+
     /// 冒烟：本机枚举应至少返回一个可用单播地址（开发机必有物理网卡）；
     /// 不强断言数量（CI/容器环境可能为空，非空时必须全部可用）。
     #[test]
@@ -223,13 +304,34 @@ mod tests {
         for ip in super::local_ip_addrs() {
             let usable = match ip {
                 std::net::IpAddr::V4(v4) => {
-                    !v4.is_loopback() && !v4.is_link_local() && !v4.is_unspecified()
+                    !v4.is_loopback()
+                        && !v4.is_link_local()
+                        && !v4.is_unspecified()
+                        && !super::is_fake_ip_v4(v4)
                 }
                 std::net::IpAddr::V6(v6) => {
-                    !v6.is_loopback() && !v6.is_unspecified() && v6.segments()[0] & 0xffc0 != 0xfe80
+                    !v6.is_loopback()
+                        && !v6.is_unspecified()
+                        && v6.segments()[0] & 0xffc0 != 0xfe80
                 }
             };
             assert!(usable, "{ip} 不应出现在候选里");
         }
+    }
+
+    #[test]
+    fn tun_and_fake_ip_filters_work() {
+        assert!(super::is_fake_ip_v4(Ipv4Addr::new(198, 18, 0, 1)));
+        assert!(super::is_fake_ip_v4(Ipv4Addr::new(198, 19, 255, 254)));
+        assert!(!super::is_fake_ip_v4(Ipv4Addr::new(192, 168, 1, 10)));
+        assert!(!super::is_fake_ip_v4(Ipv4Addr::new(198, 20, 0, 1)));
+
+        assert!(super::is_virtual_or_tun_iface("utun4"));
+        assert!(super::is_virtual_or_tun_iface("clash-meta"));
+        assert!(super::is_virtual_or_tun_iface("wintun userspace tunnel"));
+        assert!(super::is_virtual_or_tun_iface("tailscale0"));
+        assert!(!super::is_virtual_or_tun_iface("en0"));
+        assert!(!super::is_virtual_or_tun_iface("wlan0"));
+        assert!(!super::is_virtual_or_tun_iface("ethernet 2"));
     }
 }

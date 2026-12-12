@@ -1,0 +1,14 @@
+language: rust
+message: 用户输入的整数直接参与时间戳换算并 unwrap：timestamp_opt 对非法/溢出区间返回 None，unwrap 会 panic（且负数、超大值同样危险）。应在解析边界校验区间（如
+  1..=MAX_UNIX_SECS）并使用 .single()? / ok()? 让非法输入返回 None。
+rule:
+  pattern: $TS.timestamp_opt($$$ARGS).unwrap()
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 只抓住 timestamp_opt(...).unwrap() 这一具体危险写法：修复后代码已改为 .single()?，故 0 命中；该 API 用法在其他仓库中极罕见，避免误报。
+id: r-rust-g39c74b
+severity: warning

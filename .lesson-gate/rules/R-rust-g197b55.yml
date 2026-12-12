@@ -1,0 +1,21 @@
+language: rust
+message: 单字符 pattern 请用 char literal（如 ']'、','）而不是 &str 字面量（如 "]"、","）。str 方法接受 &str
+  时容易掩盖类型意图，char 是更精确、更符合惯用法的类型。
+rule:
+  any:
+  - pattern: $S.strip_suffix($A)
+  - pattern: $S.split_once($A)
+constraints:
+  A:
+    kind: string_literal
+    regex: ^"[^"]"$
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 只命中 strip_suffix / split_once 传入单字符字符串字面量的调用；修复后代码改用 char literal（']'、','）不会命中，其余行（如
+  self.relabel_process）也不受影响。
+id: r-rust-g197b55
+severity: warning

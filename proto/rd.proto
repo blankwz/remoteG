@@ -45,7 +45,39 @@ message Envelope { uint32 req_id = 1; oneof msg {
   // v0.7: capability / remote access policy query. Data uses separate RDT1 bidi streams.
   TunnelStatus tunnel_status = 66;
   LauncherRequest launcher_request = 67; LauncherReply launcher_reply = 68;
-  FrameTraceRequest frame_trace_request = 69; FrameTraceReply frame_trace_reply = 70; } }
+  FrameTraceRequest frame_trace_request = 69; FrameTraceReply frame_trace_reply = 70;
+  // v0.8(OpenUU P2 补充):浏览器 WebRTC DataChannel P2P 升级信令(隔离走 rd-webrtc)
+  WebRtcSignal webrtc_signal = 71;
+  // v0.8(OpenUU 协同补充):远端应用系统通知与未读角标同步
+  NotificationEvent notification = 72;
+  BadgeUpdate badge_update = 73; } }
+
+message NotificationEvent {
+  string app_id = 1;
+  string title = 2;
+  string subtitle = 3;
+  string body = 4;
+  uint64 timestamp_ms = 5;
+}
+
+message BadgeUpdate {
+  string app_id = 1;
+  string badge_text = 2;
+}
+
+message WebRtcSignal {
+  enum Kind {
+    OFFER = 0;
+    ANSWER = 1;
+    ICE_CANDIDATE = 2;
+    UPGRADE_READY = 3;
+    FALLBACK_RELAY = 4;
+  }
+  Kind kind = 1;
+  string sdp_or_candidate = 2;
+  string mid = 3;
+  uint32 mline_index = 4;
+}
 
 // Opt-in, per authenticated session diagnostics. No pixel/keyboard content.
 message FrameTraceRequest { string action = 1; uint64 window_id = 2; uint32 max_samples = 3; }
@@ -111,7 +143,8 @@ message CursorPosition { int32 x = 1; int32 y = 2; bool visible = 3; }
 message CursorShape { string css = 1; }
 
 // 控制端→Agent:开启/关闭远程系统音频内录回传(WASAPI Loopback)。成功原样 echo。
-message AudioControl { bool enabled = 1; }
+// mute_host=true 时远控期间自动静音被控端物理扬声器，断开或关闭时自动恢复。
+message AudioControl { bool enabled = 1; bool mute_host = 2; }
 
 // Agent→控制端(req_id=0):低延迟音频帧(codec=0:PCM16 LE, codec=1:IMA-ADPCM 4:1)。
 message AudioFrame { uint32 sample_rate = 1; uint32 channels = 2; uint32 codec = 3; bytes data = 4; }
@@ -210,12 +243,17 @@ message Error { uint32 code = 1; string message = 2; }
 // v0.1(D-013 包4)
 // ---------------------------------------------------------------------------
 
-// 剪贴板同步(文本起步)。
-// 控制端→Agent:write=true  写 Agent 本机剪贴板为 text;
-//             write=false 请求 Agent 回读(Agent 回 write=false 帧携带当前文本)。
-// Agent→控制端:write=false,text=Agent 剪贴板当前文本(回读应答或本机变化推送;
-//             首版不含监听推送,变化推送列 v0.2 候选)。
-message ClipboardData { bool write = 1; string text = 2; }
+// 剪贴板同步(文本 + PNG 图片)。
+// 控制端→Agent:write=true  写 Agent 本机剪贴板(text 或 image_png);
+//             write=false 请求 Agent 回读(mime_type="image/png" 时读图片，否则读文本)。
+// Agent→控制端:write=false,text/image_png=Agent 剪贴板当前内容。
+message ClipboardData {
+  bool write = 1;
+  string text = 2;
+  bytes image_png = 3;
+  string mime_type = 4;
+  string content_hash = 5;
+}
 
 // 会话级状态通知(Agent→控制端,req_id=0):控制端据此区分「网络断/Agent 退出/
 // 被端锁屏/共享暂停/本机有人使用」,替代只显示"已断开"的盲态。

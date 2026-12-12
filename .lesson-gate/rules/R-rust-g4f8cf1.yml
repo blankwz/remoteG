@@ -1,0 +1,30 @@
+language: rust
+message: 测试中使用了无上界的阻塞/时序原语：`recv().unwrap()` 会永久阻塞（对端 panic/丢消息时测试挂死而非失败，把本地秒级问题放大为
+  CI 超时）；靠真实线程 sleep 固定毫秒后 send 事件来收尾的驱动线程同样假设“对端一定会来”。请改为带上界的等待：`receiver.recv_timeout(Duration::from_secs(5))`，事件源改为
+  `EventSource::IdleUntil(Instant::now() + ...)` 这类截止时间自终止的输入源。
+rule:
+  any:
+  - all:
+    - pattern: let $X = $R.recv().unwrap()
+  - all:
+    - pattern: let $D = std::thread::spawn(move || { $$$B })
+    - has:
+        pattern: std::thread::sleep(Duration::from_millis($$$))
+        stopBy: end
+    - has:
+        kind: call_expression
+        regex: \.send\(
+        stopBy: end
+constraints:
+  R:
+    regex: (?i)(receiver|requests|rx)
+files:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 规则只抓两类无上界写法：(1) `let x = <receiver>.recv().unwrap()` 无限期阻塞接收；(2) `let d = std::thread::spawn(...)`
+  驱动线程内同时出现固定 `sleep` 与 `send`（墙钟时序收尾）。修复后的写法分别是 `recv_timeout(...)` 与 `EventSource::IdleUntil(...)`，结构上不再命中。已通过
+  files 限定在测试代码中，避免在业务代码里对受控阻塞（如专用消费线程）误报；忙轮询循环若已有 deadline 断言（如 `assert!(Instant::now()
+  < deadline, ...)`) 本身是正确写法，不在此规则范围内。
+id: r-rust-g4f8cf1
+severity: warning

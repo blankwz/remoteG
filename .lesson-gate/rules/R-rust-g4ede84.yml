@@ -1,0 +1,11 @@
+language: rust
+message: 文档注释中把 velocities 拼成了 velocitires。编译器和测试不会检查注释文本，请在提交前对文档注释也过一遍拼写检查（如 cspell/codespell），并将拼写改正。
+rule:
+  kind: line_comment
+  regex: velocitires
+files:
+- '**/*.rs'
+note: 'kind: line_comment 是 tree-sitter-rust 中 /// 文档注释的真实节点类型；regex 与 kind 配对使用。规则只命中包含确切拼写错误
+  velocitires 的注释，不会命中正确写法 velocities，修复后整份文件 0 命中。'
+id: r-rust-g4ede84
+severity: warning

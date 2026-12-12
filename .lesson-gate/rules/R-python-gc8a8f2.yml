@@ -1,0 +1,22 @@
+language: rust
+message: 把明文 secret 直接写进暂存文件（`secret.unwrap_or("")` 或 `hop.value` 进 writeln!）会让跳板主机的凭据落盘。改为只写引用（`refs`），helper
+  在提示到达时再从 credential store 读取；并像修复版那样校验换行/制表符。
+rule:
+  any:
+  - pattern: writeln!(f, "{}", secret.unwrap_or(""))?
+  - kind: macro_invocation
+    has:
+      stopBy: end
+      pattern: hop.value
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 窄化到本次 bug 的两种落盘写法：目的地 secret 用 `unwrap_or("")` 兜底直写，以及 hop 行把 `hop.value`（明文
+  hop secret）写进暂存文件；修复后仅写 value 引用且无此两条写法，0 命中。
+id: r-python-gc8a8f2
+severity: warning

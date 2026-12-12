@@ -1,0 +1,18 @@
+language: rust
+message: 不要在代码里用 env::set_var 硬编码环境级 workaround（如 GDK_BACKEND=x11、WEBKIT_DISABLE_COMPOSITING_MODE）：它只影响当前进程，对沙箱/子进程传播不可控，且写死在二进制里无法按部署目标调整，非
+  Flatpak 的 Linux 用户可能被它伤害（x11 on Wayland 失去原生支持）。应把环境声明放进对应部署描述层（Flatpak manifest
+  的 finish-args --env=...、systemd Environment=、容器 env 等），代码入口保持干净，只调用 app_run()。
+rule:
+  pattern: std::env::set_var($$$ARGS)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中所有对 std::env::set_var 的调用（含 `env::set_var` 经 use 前缀的写法可另加 pattern `env::set_var($$$ARGS)`）。修复后的代码完全移除了
+  set_var，故 0 命中；环境变量 workaround 应移到打包清单 finish-args 或等价的部署配置中。
+id: r-rust-g2977c2
+severity: warning

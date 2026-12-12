@@ -1,0 +1,19 @@
+language: c
+message: MultiByteToWideChar 的第二次调用把同一个长度变量同时用作源字节长度和目标缓冲区大小（第4个实参与第6个实参均来自 $LEN）。源字节长度
+  ≠ 目标宽字符数，复用同一变量会按错误长度分配/写入缓冲区，导致 OEM 代码页下截断或转换失败。应使用独立变量：srclen 作源长度，wlen = MultiByteToWideChar(CP,
+  0, src, srclen, NULL, 0) 作目标长度，再 calloc(wlen + 1, sizeof(wchar_t))。
+rule:
+  pattern: MultiByteToWideChar($CP, $FLAGS, $SRC, $LEN, $BUF, $LEN + 1)
+files:
+- '**/*.c'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 利用重复 metavariable $LEN 的同一性：仅当同一个变量既作源长度（第4参）又作缓冲区大小（第6参 $LEN + 1）时命中。修复后的正确写法中源长度与
+  wlen+1 是不同变量，不会命中；第一次探测调用（NULL, 0）以及 calloc 分配行也不匹配，保持规则尽量窄。
+id: r-cpp-gf4850d
+severity: warning

@@ -1,0 +1,23 @@
+language: cpp
+message: QRegExp::exactMatch 隐含 ^...$ 全串锚定；迁移到 QRegularExpression::match 时是部分（子串）匹配，语义不等价。必须显式补回锚定：用
+  QRegularExpression::anchoredPattern("...")（Qt >= 5.12）或手动写成 "^...$"。
+rule:
+  any:
+  - pattern: const static QRegExp $NAME($$$ARGS)
+  - pattern: $RX.exactMatch($$$ARGS)
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.h'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则同时命中废弃 QRegExp 的声明与 exactMatch 调用；修复后代码已改用 QRegularExpression 且不再有 exactMatch，故
+  0 命中。
+id: r-cpp-gbe8655
+severity: warning

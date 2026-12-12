@@ -1,0 +1,16 @@
+language: rust
+message: 不要用手写的字符串字面量（如 "Vec<u8>"）作为类型身份去查 type_map：嵌套/带空格的泛型写法查不到映射。应改为使用类型自身的规范化
+  id：self.type_map().get(&special_ty.get_nested_id())。
+rule:
+  pattern: self.type_map().get($KEY)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 只命中以手写字符串字面量（Vec< 开头）作为键查询 type_map 的调用；修复后代码使用 get_nested_id() 传入引用，不会命中。
+id: r-rust-g47d00b
+severity: warning
+constraints:
+  KEY:
+    regex: ^"Vec\s*<

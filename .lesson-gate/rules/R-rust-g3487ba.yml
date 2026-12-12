@@ -1,0 +1,21 @@
+language: rust
+message: 伪原子落盘：手写 tmp 文件名（with_extension("...tmp")）+ fs::write + fs::rename，缺少 sync_all
+  与目录权限收紧。rename 只保证目录项原子替换，掉电后目标文件可能是空/半截；固定 tmp 名也无并发冲突保护。请改用 tempfile::NamedTempFile::new_in(同目录)
+  + write_all + as_file().sync_all() + persist()，并用 ensure_secure_data_dir 之类收紧数据目录权限。
+rule:
+  all:
+  - pattern: $P.with_extension($EXT)
+  - has:
+      kind: string_literal
+      regex: \.tmp
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 窄匹配：只抓用 with_extension 生成 .tmp 临时文件名的写法（本例随后接 fs::write + fs::rename 的伪原子落盘）。修复后文件改用
+  NamedTempFile + persist，不再出现 .tmp 后缀的 with_extension 调用，故 0 命中。
+severity: warning
+id: r-rust-g3487ba

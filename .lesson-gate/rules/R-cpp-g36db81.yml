@@ -1,0 +1,24 @@
+language: cpp
+message: 自定义枚举/枚举值直接借用了 libplist 公开头文件中的名字（plist_format_t、PLIST_FORMAT_XML、PLIST_FORMAT_BINARY），库升级引入同名
+  typedef/enum 后 C++ 同名标识符冲突会导致全量编译断裂。请为项目自有类型加应用前缀（如 BackupPlistFormat / BACKUP_PLIST_FORMAT_XML），或通过兼容垫层（如
+  PlistCompat.h 的重载/模板）吸收第三方库签名差异，不要假设库的命名与函数签名永不变化。
+rule:
+  kind: identifier
+  regex: ^(plist_format_t|PLIST_FORMAT_XML|PLIST_FORMAT_BINARY)$
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.h'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+- '**/PlistCompat.h'
+note: 只精确命中与 libplist 公开命名冲突的三个标识符（枚举类型名与两个枚举值），不匹配带前缀的正确写法（BackupPlistFormat 等），也不匹配其他
+  PLIST_* 合法 API；修复后文件 0 命中。
+id: r-cpp-g36db81
+severity: warning

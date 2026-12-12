@@ -1,0 +1,14 @@
+language: rust
+message: 此处用 `let SourceFields::Github ... else` 只解构单一来源变体，其余枚举变体静默落入与“检查通过”完全相同的
+  locked/sha 渲染，错误状态与成功状态不可区分。请改用 match 显式覆盖所有变体：不支持上游检查的变体返回可区分的 n/a 输出（如 "sha=...
+  (upstream n/a)"），其余变体分发到各自的 forge resolver；缓存键也应包含 forge/scope 维度，避免多 forge 后 key
+  空间欠约束导致跨 forge 串数据。
+rule:
+  pattern: let SourceFields::Github { $$$F } = $E else { $$$B }
+files:
+- '**/*.rs'
+note: 命中 `let SourceFields::Github { .. } = ... else { ... }` 这种把单一枚举变体提取、其余变体走兜底早退的写法；兜底分支若复用了成功路径的展示字符串（如
+  dim 的 locked/sha=...），即为本 bug。修复后代码用 match 表达式覆盖全部变体并显式区分 n/a，因此 0 命中。该规则不依赖未存在的
+  tree-sitter 节点名，纯 pattern 结构匹配，在其他仓库中只会命中同类“单变体 let-else + 成功路径兜底”写法。
+id: r-rust-g395df1
+severity: warning

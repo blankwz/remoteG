@@ -1,0 +1,29 @@
+language: rust
+message: 中间件里无条件 `to_bytes` 缓冲整个 Response body 来签名：对未知长度的流式响应（SSE、代理流、文件下载），to_bytes
+  只有在流结束才返回，端到端语义被悄悄改成『等 body 结束再发』，流式/大文件路径会挂死或 413。先检查 `response.body().size_hint().exact()`，只有长度已知且在限额内的缓冲体才缓冲签名；未知长度的流直接透传、不加签名头，并声明消费方必须容忍无签名的流式响应。可用
+  `timeout` + `Body::from_stream(永不结束的流)` 断言第一个 chunk 在流打开期间就能到达。
+rule:
+  all:
+  - pattern: 'async fn $NAME($$$A, $R: Response, $$$B) -> $RET { $$$C }'
+  - has:
+      pattern: to_bytes($$$, $$$)
+      stopBy: end
+  - not:
+      has:
+        pattern: $X.size_hint()
+        stopBy: end
+  - not:
+      inside:
+        kind: mod_item
+        regex: _tests
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 命中特征：接收 `Response` 的 async 函数体内出现了对响应体的 `to_bytes` 无条件缓冲，而函数内没有任何 `size_hint()`
+  长度判断（即未区分已知长度的缓冲体与增量流）。修复后的 sign_response 在缓冲前先做 `response.body().size_hint().exact()`
+  检查并提前返回，因此不命中；`mod *_tests` 内的流式测试辅助函数也被排除。
+id: r-rust-g4403f0
+severity: warning

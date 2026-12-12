@@ -1,0 +1,15 @@
+language: rust
+message: 不要通过 krates::Builder::build(cmd, ...) 间接跑 metadata：它自己解析 target_directory，会与
+  Cargo 新的 build-dir 配置静默分裂（工具写 target dir、Cargo 读 build dir，指纹失效且无报错）。改为先用 MetadataCommand::from(cmd).exec()?
+  一次性取 metadata，从同一结果里取 target_directory 并对 build_directory 做回退（unwrap_or(target_directory)），再用
+  builder.build_with_metadata(metadata, ...) 复用这份 metadata。
+rule:
+  pattern: builder.build($CMD, $CB)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 只命中 krates Builder 的 build(cmd, callback) 两参调用形式；修复后的 builder.build_with_metadata(metadata,
+  ...) 因方法名不同不会匹配。
+id: r-rust-g3d13cb
+severity: warning

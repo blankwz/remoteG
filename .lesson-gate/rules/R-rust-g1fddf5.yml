@@ -1,0 +1,17 @@
+language: rust
+message: 用 size_hint().1（预估值）做数量校验：预估长度不等于实际展开后的元素数（每参数值会生成 templates 条命令，实际总数 = range
+  × templates）。校验应在物化出结果后基于 result.len() 做，而不是在生成前用预估长度。
+rule:
+  any:
+  - kind: let_declaration
+    has:
+      pattern: $X.size_hint().1.unwrap()
+      stopBy: end
+  - kind: expression_statement
+    has:
+      pattern: $X.size_hint().1.unwrap()
+      stopBy: end
+note: 命中一切『对 size_hint().1 取 unwrap 作为计数』的写法。修复后的代码不再调用 size_hint，而是先物化 commands 再用
+  commands.len() 校验，因此 0 命中。
+id: r-rust-g1fddf5
+severity: warning

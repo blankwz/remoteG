@@ -1,0 +1,18 @@
+language: rust
+message: N-API FFI 回调（extern "C"）中不能 unwind，对 napi 调用结果用 .unwrap() 会直接 panic 且无法被上层捕获。应把函数签名改为返回
+  Result<()>，用 `?` 传播每个 napi_status 错误；确实不可恢复的调用点由调用方用 `let _ = ...` 显式消化。
+rule:
+  pattern: $OBJ.$M($$$A).unwrap()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/*.test.rs'
+note: 只匹配 N-API 相关方法调用后直接 .unwrap() 的写法（create_object/set/create_error）。不匹配裸 assert_eq!，因为非
+  FFI 路径（如 napi_create_promise 后的 assert_eq）在本仓库中是既有可接受写法，避免误报修复后的代码。
+id: r-rust-g3b91fd
+severity: warning
+constraints:
+  M:
+    regex: ^(create_object|set|create_error)$

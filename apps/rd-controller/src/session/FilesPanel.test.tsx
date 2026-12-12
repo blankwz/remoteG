@@ -81,4 +81,48 @@ describe("双栏文件传输", () => {
     fireEvent.click(screen.getByRole("button", { name: "关闭文件传输面板" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("supports dragging files between local and remote panes without self-drop transfer", async () => {
+    const createTransferData = () => {
+      const store = new Map<string, string>();
+      return {
+        get types() {
+          return Array.from(store.keys());
+        },
+        setData: (type: string, value: string) => store.set(type, value),
+        getData: (type: string) => store.get(type) ?? "",
+        effectAllowed: "all",
+        dropEffect: "copy",
+      };
+    };
+
+    render(<FilesPanel deviceId="files-dnd" onClose={() => undefined} />);
+    await screen.findByText("项目说明.txt");
+    await screen.findByText("report.pdf");
+
+    const localPane = screen.getByRole("region", { name: "本机文件浏览器" });
+    const remotePane = screen.getByRole("region", { name: "远端文件浏览器" });
+    const queue = screen.getByRole("region", { name: "传输列表" });
+
+    // 同侧拖拽不应触发传输
+    const selfDt = createTransferData();
+    const localRow = within(localPane).getByText("项目说明.txt").closest("tr")!;
+    fireEvent.dragStart(localRow, { dataTransfer: selfDt });
+    fireEvent.dragOver(localPane, { dataTransfer: selfDt });
+    fireEvent.drop(localPane, { dataTransfer: selfDt });
+    expect(within(queue).queryByText("项目说明.txt")).toBeNull();
+
+    // 本机 -> 远端跨栏拖拽立即入队发送
+    fireEvent.dragOver(remotePane, { dataTransfer: selfDt });
+    fireEvent.drop(remotePane, { dataTransfer: selfDt });
+    await waitFor(() => expect(within(queue).getByText("C:\\Users\\RemoteUser\\项目说明.txt")).toBeTruthy());
+
+    // 远端 -> 本机跨栏拖拽立即入队拉取
+    const pullDt = createTransferData();
+    const remoteRow = within(remotePane).getByText("report.pdf").closest("tr")!;
+    fireEvent.dragStart(remoteRow, { dataTransfer: pullDt });
+    fireEvent.dragOver(localPane, { dataTransfer: pullDt });
+    fireEvent.drop(localPane, { dataTransfer: pullDt });
+    await waitFor(() => expect(within(queue).getByText("C:\\Users\\LocalUser\\report.pdf")).toBeTruthy());
+  });
 });

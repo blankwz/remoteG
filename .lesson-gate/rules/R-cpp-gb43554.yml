@@ -1,0 +1,25 @@
+language: cpp
+message: qToBigEndian(inLen, reinterpret_cast<uint16_t*>(...))：在不同 Qt 版本间，qToBigEndian
+  的重载/模板约束对参数类型要求不同，这里依赖隐式类型匹配恰好能在本机 Qt 编译通过，会在其他支持版本上编译失败。请显式定型：qToBigEndian<quint16>(static_cast<quint16>(inLen),
+  reinterpret_cast<unsigned char*>(...))，并在 CI 中对依赖声明支持的最旧 Qt 版本加编译 job。
+rule:
+  any:
+  - pattern: qToBigEndian($SRC, reinterpret_cast<uint16_t*>($$$REST))
+  - pattern: qToBigEndian<$TYPE>($$$ARGS)
+  - pattern: qToBigEndian(reinterpret_cast<uint16_t*>($$$REST), $DST)
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.h'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配对 qToBigEndian 传入 reinterpret_cast<uint16_t*> 的写法（本次 bug 的具体形态）；修复后代码将指针改为
+  uint8_t*，不再命中。第一分支也可捕获『把 uint16_t* 当目标缓冲却依赖版本相关重载解析』的碰运气写法。
+id: r-cpp-gb43554
+severity: warning

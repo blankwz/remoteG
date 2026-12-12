@@ -1,0 +1,25 @@
+language: rust
+message: 直接用原始 locale 调用 registry.create()（如 plural_registry().create(locale, &options)）会绕过
+  locale 协商：一个硬编码/未经验证的 locale 会被直接选中，等同于用写死的'已知路径'代替解析后的规范值，扫描到的往往是错误或过期的目标。修复：先通过
+  registry.negotiate(&[locale.to_owned()], false) 解析出 registry 实际支持的 locale（返回错误时用
+  map_err(value_err) 传播），再用解析结果调用 create，如：let registry = list_registry(); let resolved
+  = registry.negotiate(&[locale.to_owned()], false).map_err(value_err)?; let formatter
+  = registry.create(&resolved, &options).map_err(value_err)?;
+rule:
+  pattern: $FN().create($LOCALE, $OPT)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/test/**'
+- '**/benches/**'
+note: 命中修复前的 `*_registry().create(locale, &options)`：接收方是一个直接调用（未先 negotiate），且 locale
+  参数原样传入。修复后的代码接收方是变量 registry、locale 参数是 `&resolved`，因此两个约束都不会命中修复后的任何一行。
+id: r-python-g8de243
+severity: warning
+constraints:
+  FN:
+    regex: ^[a-zA-Z_][a-zA-Z0-9_]*_registry$
+  LOCALE:
+    regex: ^locale$

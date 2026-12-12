@@ -1,0 +1,17 @@
+language: rust
+message: catch-all 分支把不同协议（包括 legacy text completions）静默归入同一个 test_completion 兜底，Chat
+  Completions 与 legacy Completions 被混为一个任务类型。请为每个协议建立精确的枚举 match 分支（如 ProviderProtocol::OpenAiCompletions
+  => test_text_completion），不要写 `_ =>` 兜底，也不要用子串/单一函数同时探测两种 shape；让编译器在新增 shape 时强制补齐所有分支。
+rule:
+  all:
+  - any:
+    - pattern: _ => test_completion($$$ARGS).await.map($$$M)
+    - pattern: async fn test_completion($$$PARAMS) -> $$$RET { $$$BODY }
+files:
+- '**/*.rs'
+note: 规则只命中修复前的两种写法：(1) match 的 `_ =>` 兜底分支调用 test_completion（修复后兜底改调 test_chat_completion、completions
+  有独立的 OpenAiCompletions => test_text_completion 分支，名字不同故不命中）；(2) 名为 test_completion
+  的兜底探测函数定义本身（修复后已拆分为 test_chat_completion / test_text_completion）。新仓库中出现同款「catch-all
+  归入单一 completion 探测」或「名为 test_completion 的兜底函数」时报错。
+id: r-rust-g32ccf3
+severity: warning

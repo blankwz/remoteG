@@ -1,0 +1,21 @@
+language: rust
+message: notify 的事件回调没有按 EventKind 分派：Access/Remove 等事件也会带着路径进入 sync_files，导致删除事件被当成'同步内容'处理。应在处理事件前先
+  match event.kind（Modify/Create 走同步、Remove 走删除、其余忽略），并对 watch 的根路径做 std::fs::canonicalize，保证
+  starts_with/strip_prefix 前缀判断可靠。
+rule:
+  pattern: sync_files(&conn, $$$ARGS)
+  inside:
+    kind: match_arm
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 错误写法的特征是：在 Ok(event) 匹配臂内不看 event.kind 直接以 &conn 调用 sync_files。修复后的代码把分派逻辑放进
+  handle_event，调用形式变为 sync_files(conn, ...)（不再取引用），且不在任何 match_arm 内，因此 0 命中。
+id: r-rust-g332389
+severity: warning

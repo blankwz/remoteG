@@ -1,0 +1,16 @@
+language: bash
+message: 硬编码了不存在的仓库组织 URL（gpp-vcs）。这是凭空虚构的占位组织名，URL 会失效且散布多处难以维护。请从 git remote 推导真实地址（如
+  "$(git remote get-url origin)"）或使用可被环境变量覆盖的单一来源，且不要用 `|| true` 吞掉安装失败。
+rule:
+  any:
+  - kind: string
+    regex: github\.com/gpp-vcs/
+  - kind: comment
+    regex: github(url)?\.com/gpp-vcs/
+files:
+- '**/*.sh'
+- '**/*.bash'
+- '**/*.toml'
+note: 命中包含虚构组织 gpp-vcs 的 GitHub URL 的字符串字面量与注释；修复后使用真实组织名（mahabubul470）的文件 0 命中。
+id: r-univ-g2aa2a3
+severity: warning

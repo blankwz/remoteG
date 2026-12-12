@@ -1,0 +1,19 @@
+language: rust
+message: 重排阶段在 remove/insert(0) 接管 Slot 0 之后用 truncate($X.max(5)) 把列表截到固定宽度 k，会挤掉原本已在榜内的
+  Top-K 项，破坏『长度不得增长、截断只截新增』的不变量。修复：在改动前记录原始长度 orig_len，插入新项后用 truncate(orig_len)（或
+  orig_len.max(k)）恢复，且替换 Slot 0 必须有 proven_supersedes_t0 之类的证明并使用 target_slot 判定，入口处对专用管线（tool-calls、preference、event-sequence、summary）先行
+  pass-through。
+rule:
+  pattern: ctx.$LIST.truncate($K.max(5))
+files:
+- '**/retrieval/**/*.rs'
+- '**/rank/**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 规则刻意收窄到『对共享结果列表做 truncate(<expr>.max(5))』这一不变量破坏签名：错误写法在 remove+insert(0) 接管
+  Slot 0 后截到固定 k.max(5)，会丢掉榜内已有项；修复后代码一律先记录 orig_tlen/orig_slen 再 truncate(orig_len)，不会再出现以
+  .max(5) 为参数的截断，因此修复后文件 0 命中。若要扩大覆盖，可额外检查同函数内是否存在无 proven_supersedes_t0 门卫的 insert(0,
+  ...)，但需配合 pass-through 门约束以免误报。
+id: r-rust-g4a8fb8
+severity: warning

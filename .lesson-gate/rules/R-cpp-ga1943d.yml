@@ -1,0 +1,29 @@
+language: cpp
+message: 校验链里直接校验 tProxySettings.tProxyIP，但没有先检查 useTPROXY 开关：tproxy 是可选子功能，未启用时不应校验其子字段，否则用户无法保存偏好。应把该可选功能的校验收敛到一个函数（如
+  checkTProxySettings()），函数内第一步先 `if (!cfg.useTPROXY) return std::nullopt;` 再校验各子字段。
+rule:
+  kind: else_clause
+  regex: tProxyIP
+  has:
+    kind: if_statement
+    has:
+      kind: condition_clause
+      has:
+        pattern: '!IsIPv4Address($$$ARGS)'
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.hpp'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 用 else_clause（即 else if）精确定位错误写法：修复后该 IPv4 校验被移入 checkTProxySettings()，成为不带
+  else 的普通 if，且前置有 useTPROXY 判断，因此本规则在修复后的文件中 0 命中。pattern `!IsIPv4Address($$$ARGS)`
+  结构化匹配取反调用条件，regex `tProxyIP` 进一步限定只针对 tproxy 子字段的校验，不误报其他 IP 校验。
+id: r-cpp-ga1943d
+severity: warning

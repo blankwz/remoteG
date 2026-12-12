@@ -1,0 +1,16 @@
+language: rust
+message: 长异步操作被裸 `.await`，期间既不发心跳也不检查取消：对端会因静默把请求当成丢失，远端取消信号也永远到不了执行体。不要直接写 `host.command(...).await`（或任何长任务裸
+  await），应包一层 `with_heartbeat(&reply, work, on_cancel)`（内部用 `tokio::select!` + `interval`
+  周期性 `reply.heartbeat()` 重放最近 progress，并轮询取消标志）；有外部超时依赖的辅助请求再加 `tokio::time::timeout`。
+rule:
+  pattern: host.command($$$ARGS).await
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 刻意收窄为对 host.command(...).await 的裸 await（长任务期间零消息、取消只在 await 前生效的典型写法），避免误报用
+  select!/with_heartbeat/timeout 包裹后的正确代码。
+id: r-rust-g46a2be
+severity: warning

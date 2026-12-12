@@ -1,0 +1,21 @@
+language: rust
+message: 批量扫描/读目录这类『尽力而为』操作不要用 `.collect::<Result<Vec<_>>>()?` 做 fail-fast 传播：第一个
+  Err 会短路整个迭代，把单个文件的局部故障升级成整库打不开。改为先 `collect::<Vec<_>>()` 收集 per-item 结果，再把 Ok/Err
+  分桶（成功集 + 失败集），失败以消息列表承载（load report / UI 警告）而非 `?` 传播。仅单条编辑路径才应硬失败。
+rule:
+  pattern: $COLLECT.collect::<$T>()?
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 命中形如 `.map(...).collect::<AppResult<Vec<_>>>()?` / `.collect::<Result<Vec<_>,
+  E>>()?` 的批量 fail-fast 收集。修复后代码把 turbofish 换成 `collect::<Vec<ScanOutcome>>()` 且不带
+  `?`，不再被本规则命中；T 的 regex 限定为 Result/AppResult 类别名，避免误报 collect 到普通集合的写法。
+id: r-rust-g02c797
+severity: warning
+constraints:
+  T:
+    regex: ^(?:[A-Za-z_][A-Za-z0-9_]*::)*.*Result

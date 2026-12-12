@@ -1,0 +1,12 @@
+language: rust
+message: feature(doc_auto_cfg) 已在 Rust 1.80 被合入稳定并从 nightly 移除，硬编码这个已消失的 feature 名会导致
+  docs.rs 构建失败；且该属性仅在 docsrs cfg 下激活，本地编译/测试从不执行这条路径。改为 feature(doc_cfg)，并在 CI 增加
+  nightly docs 构建步骤（RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc）以便本地/CI 可验证。
+rule:
+  pattern: '#![cfg_attr(docsrs, feature(doc_auto_cfg))]'
+files:
+- '**/src/lib.rs'
+- '**/src/main.rs'
+note: 仅精确匹配 docsrs cfg 下硬编码 doc_auto_cfg feature 的内部属性；修复后的 feature(doc_cfg) 不会命中。
+id: r-rust-g236925
+severity: warning

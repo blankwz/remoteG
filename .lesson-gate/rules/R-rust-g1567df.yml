@@ -1,0 +1,16 @@
+language: rust
+message: 分页高度直接使用原始 pane 高度（height as usize），与绘制侧 inner(rect) 推导的内容高度不一致：padding 被两处重复计算，每页末尾的
+  padding 区域会吞掉下一页开头的行。应改为调用共享的推导函数（如 crate::preview::markdown_page_height(height)），让分页与绘制共用单一来源，禁止在此处手写
+  `as usize` 转换。
+rule:
+  any:
+  - pattern: $OBJ.set_page_height($H as usize)
+  - pattern: 'height: $H as usize'
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 只匹配分页/视口高度处对原始高度做 `as usize` 手工转换的写法；修复后统一走 markdown_page_height 推导，不再出现该转换，故
+  0 命中。
+id: r-rust-g1567df
+severity: warning

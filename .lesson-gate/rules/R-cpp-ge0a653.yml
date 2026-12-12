@@ -1,0 +1,22 @@
+language: cpp
+message: QMessageLogContext 的 file/line/function 仅在未定义 QT_NO_DEBUG 的构建（debug）下才由 Qt
+  填充；release 构建里这些字段为空，直接插进日志会产生空括号、垃圾数据甚至崩溃。请先判空（如 if (context.file && context.line)）再输出，或改用
+  __FILE__/__LINE__ 宏在调用点自行携带定位信息。
+rule:
+  any:
+  - pattern: $$$A << "(" << context.file << ":" << context.line << $$$B
+  - pattern: $$$A << "(" << context.function << ")"
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中把 QMessageLogContext 字段（file/line/function）直接串进 << 链、无判空的写法；修复后文件已移除这些字段插值，0
+  命中。
+id: r-cpp-ge0a653
+severity: warning

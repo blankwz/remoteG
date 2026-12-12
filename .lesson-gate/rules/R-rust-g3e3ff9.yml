@@ -1,0 +1,17 @@
+language: rust
+message: 手写了 `if let Some(obj) = schema.as_object_mut()` 再对 obj 做 for 循环迭代：borrow-checker
+  风格的冗余嵌套。可以直接写成 `for (key, value) in schema.as_object_mut().into_iter().flatten()`，省掉外层
+  if-let，代码更扁平且语义等价（Option 的 into_iter().flatten() 等价于 '有则迭代，无则跳过'）。
+rule:
+  pattern: if let Some($OBJ) = $S.as_object_mut() { $$$BODY }
+  has:
+    pattern: for ($K, $V) in $OBJ { $$$LOOP }
+    stopBy: end
+note: 该写法对应 schemars 旧版 transform_subschemas：外层 if-let 拿到可变 map，内层手动 for (key, value)
+  in obj 迭代并 match 各 JSON Schema 关键字（additionalProperties/oneOf/properties 等）。修复后统一为
+  `for (key, value) in schema.as_object_mut().into_iter().flatten()`，因此修复后的文件 0 命中。规则刻意要求循环变量是对解构出的
+  $OBJ（键值对解构）的迭代，避免命中只调用 obj.insert/remove 等无 for 迭代的合法 if-let 场景（如修复后文件里 ReplaceUnevaluatedProperties
+  的 transform）。这个经验背后的原则：封闭性/穷举决策（match 所有关键字）应放在拿到 map 之后统一进行，而不是与借用获取逻辑纠缠在嵌套作用域里——组合层（循环本身）负责遍历所有
+  key，各分支只贡献自己的处理逻辑。
+id: r-rust-g3e3ff9
+severity: warning

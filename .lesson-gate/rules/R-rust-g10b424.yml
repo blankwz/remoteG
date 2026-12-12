@@ -1,0 +1,20 @@
+language: rust
+message: 能力检测用 cfg!(target_os) 的布尔或组合来'声明'多个平台支持，而不是只声明真正验证过可用的平台。cfg! 是编译期常量，不是运行时能力验证：当某个平台的机制不可靠（如
+  macOS 上写 Managed Preferences/pf anchor 不持久化）时，这个假 true 会让上层把不可靠层当作可持久化状态参与聚合，重启后保护判定必然为
+  false，进而触发 clear_active_lists 清空用户配置。修复：能力门禁只保留验证过可用的平台（去掉 || cfg!(target_os = "macos")
+  这类假支持），持久化判定逐字段检查而非复用运行时聚合函数。
+rule:
+  pattern: cfg!(target_os = $A) || cfg!(target_os = $B)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '规则刻意收窄：只命中把多个 cfg!(target_os = ...) 用 || 组合成''能力声明''的写法（如 cfg!(target_os =
+  "windows") || cfg!(target_os = "macos")）。单个 cfg!(target_os = "windows")（修复后的正确写法）以及
+  #[cfg] 属性、cfg(not(...)) 均不会命中。'
+id: r-rust-g10b424
+severity: warning

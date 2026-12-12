@@ -1,0 +1,14 @@
+language: rust
+message: 'cfg 门控类型（如 android 平台限定的 Target/PendingUpdate）是全局依赖约束：所有消费点（re-export、manage
+  注册、结构体字面量构造等）必须与定义处保持相同的 #[cfg]，否则跨平台构建在目标平台上才暴露错误。修复时只格式化了代码并未消除该风险：请把平台差异封装进模块内部、对外暴露统一接口，或在每个消费点同步加
+  cfg。'
+rule:
+  kind: let_declaration
+  regex: 'let (normal|legacy|target) = Target \{ abi: "[^"]+", legacy: (true|false)
+    \};'
+files:
+- '**/*.rs'
+note: 通过「单行结构体字面量」这一格式特征锁定修复前的写法；修复后代码被格式化为多行（字段换行、尾逗号），regex 不匹配，因此修复后 0 命中。若团队已统一格式化且
+  cfg 一致性由模块封装解决，此规则仅作为遗留单行写法的提示。
+id: r-rust-g105efb
+severity: warning

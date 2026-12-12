@@ -1,0 +1,16 @@
+language: rust
+message: trim_left_matches/trim_right_matches 已被弃用并更名为 trim_start_matches/trim_end_matches：在
+  RTL 等字符下 left/right 与实际开头/结尾不一致，Rust 改用 start/end 语义命名。请按语义改用 trim_start_matches（或
+  trim_end_matches）。
+rule:
+  pattern: $OBJ.trim_left_matches($$$ARGS)
+note: '同时覆盖 trim_right_matches：如需一并抓取，可再加一条 pattern: $OBJ.trim_right_matches($$$ARGS)
+  的规则。'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+id: r-rust-g2668ff
+severity: warning

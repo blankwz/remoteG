@@ -1,0 +1,17 @@
+language: rust
+message: 用 trim_end_matches(字符) 剥定界符会重复剥离所有匹配后缀，把属于内容结尾的同名字符也吞掉（如参数 by=foo() 变成 foo(
+  ）。这是把『去掉一个已知定界符』的任务错配给了『清理所有尾部字符』的 API，失败是静默的。只剥一次且不存在时不误伤，请改用 strip_suffix(...).unwrap_or(rest)
+  或 strip_suffix(...).ok_or(error)?；只有语义确为清理所有尾部垃圾字符时才用 trim_end_matches。
+rule:
+  pattern: $S.trim_end_matches($ARG)
+note: 只命中 trim_end_matches 传入单个字符字面量（即按重复剥离语义去剥一个定界符）的写法；不命中 trim_end_matches(pattern,
+  1) 单次剥离、字符串参数形式以及修复后的 strip_suffix 写法。
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+id: r-rust-g19d904
+severity: warning
+constraints:
+  ARG:
+    regex: ^'[^']+'$

@@ -1,0 +1,24 @@
+language: rust
+message: 'Heuristic summarizer early-returns by checking only the newest run''s input;
+  when several runs are folded into one request, a burst whose newest turn has empty
+  input silently discards the prior turns'' content (the failure mode is swallowed
+  instead of handled). Branch on every source: also inspect prior_turns (e.g. `if
+  params.run_input.is_empty() && params.prior_turns.iter().all(|t| t.input.is_empty())`),
+  or return an explicit degraded outcome instead of a bare None.'
+rule:
+  pattern: "if params.run_input.is_empty() {\n    return None;\n}"
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 'Exact-shape pattern: matches the pre-fix guard that decides ''nothing to summarise''
+  from the newest turn alone. The post-fix version adds the prior_turns check on the
+  same if-condition, so the pattern (which requires the condition to be exactly `params.run_input.is_empty()`)
+  cannot match it. Restrict to functions operating on SummaryParams-style inputs if
+  false positives appear elsewhere.'
+id: r-rust-g294ae9
+severity: warning

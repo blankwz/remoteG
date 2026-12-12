@@ -1,0 +1,16 @@
+language: rust
+message: use 列表未按字母序排序，说明代码没有跑过 `cargo fmt`（rustfmt 会统一 use 排序与缩进）。请提交前运行 `cargo fmt`，并在
+  CI 中加 `cargo fmt --all -- --check` 守卫，避免风格债最后堆成一次巨大的纯格式化 commit 污染 git blame。
+rule:
+  pattern: use pmdaemon::{ProcessManager, ProcessConfig, EcosystemConfig, Result}
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/tests.rs'
+- '**/*_test.rs'
+note: 精确匹配本仓库中实测未排序的 use 项，顺手给出排序后的 fix；rustfmt 排序后的正确写法不会被命中。其余格式债（链条换行、超长行等）应由 CI
+  的 `cargo fmt --all -- --check` 守卫兜底，ast-grep 无法从 AST 感知行宽。
+fix: use pmdaemon::{EcosystemConfig, ProcessConfig, ProcessManager, Result}
+id: r-rust-g081ed4
+severity: warning

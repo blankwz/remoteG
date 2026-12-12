@@ -1,0 +1,27 @@
+language: rust
+message: 手写搜索循环用 `start = pos + 1` 按字节推进，会在多字节（CJK）字符中间切片导致 panic（str 只能在 char boundary
+  上切片）。改为用 `regex.find_iter` 等已对齐的迭代器；必须手动推进时按字符推进：`start = match_start + text[match_start..].chars().next().map_or(1,
+  char::len_utf8)`。同时确保 byte offset 与 char index 两套坐标体系不混用。
+rule:
+  kind: expression_statement
+  has:
+    kind: assignment_expression
+    pattern: $START = $POS + 1
+  inside:
+    stopBy: end
+    pattern: while let Some($P) = $T[$START..].find($Q) { $$$BODY }
+constraints:
+  START:
+    regex: ^(start|search_start|line_start)$
+  P:
+    regex: ^(pos|rel_pos|idx)$
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: 只抓「while-let find 切片循环内按字节 +1 推进」这一具体形态：模式 A 的 panic 根因。修复后的代码改用 find_iter/char
+  推进，不会命中；正确定义的其他 +1 赋值（不在 find 切片 while-let 循环内）也不会命中。
+severity: error
+id: r-rust-g0bf671

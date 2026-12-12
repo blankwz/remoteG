@@ -1,0 +1,14 @@
+language: rust
+message: 不要用 assert_eq! 对来自外部输入的数据断言不变量（如指针对齐）。外部 ELF 数据不保证 4/8 字节对齐，一旦不满足会 panic
+  使整线程崩溃，且坏数据路径在正常测试中不会触发。应改为显式检查并降级处理（如 return None 跳过），内部不变量才用 debug_assert!。
+rule:
+  pattern: assert_eq!(data.as_ptr() as usize % $ALIGN, 0)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 只匹配对 data（外部 ELF 解析出的字节切片）的对齐硬断言这一种写法；修复后的 if 检查或 debug_assert 均不会命中。
+id: r-rust-g3d00ff
+severity: warning

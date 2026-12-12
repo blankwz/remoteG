@@ -1,0 +1,30 @@
+language: rust
+message: 把 Rust &str 直接拷进 sockaddr_un::sun_path 这个固定 108 字节的 C 缓冲区：没有针对 108/抽象地址 107
+  上限做长度校验，超长会越界或被截断；也没有显式 NUL 终结或记录有效长度。应先用 ffi::CString::new(identifier).unwrap()（内嵌
+  NUL 会直接报错），再检查 bytes.len() < addr.sun_path.len() 后拷贝，并按 bytes.len() 计算 addrlen。
+rule:
+  all:
+  - pattern: 'fn $F($IDENT: &str) -> libc::sockaddr_un { $$$BODY }'
+  - has:
+      kind: call_expression
+      regex: strncpy
+      stopBy: end
+  - not:
+      has:
+        kind: call_expression
+        regex: CString::new
+        stopBy: end
+  - not:
+      has:
+        pattern: assert!(bytes.len() < $$$)
+        stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 规则只命中：参数为 &str、返回 sockaddr_un、函数体内对缓冲区做 strncpy 且既没有 CString::new 也没有长度 assert
+  的函数——修复后版本因为引入了 ffi::CString::new(identifier) 而不再命中。
+id: r-rust-g457f4b
+severity: warning

@@ -1,0 +1,19 @@
+language: rust
+message: FFI 平台字段宽度被硬编码为原始整数类型（如 i32）：libc 的 ut_session 等字段宽度随架构变化（aarch64 glibc 上是
+  i64），在签名里写死会导致 Tier 2 平台编译失败且 CI 难以发现。请定义按 target cfg 分发的类型别名（如 SessionId），公开 API
+  只引用别名，并确保 CI 用 --target/use-cross 真实构建各架构。
+rule:
+  all:
+  - pattern: fn $NAME(&self) -> i32
+  - has:
+      pattern: session_id
+      kind: identifier
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: 仅命中 trait/impl 中返回硬编码 i32 的 session_id 方法，修复后返回 SessionId 别名不再命中。
+id: r-rust-g011e9b
+severity: warning

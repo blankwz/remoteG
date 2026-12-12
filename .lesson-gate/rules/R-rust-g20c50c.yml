@@ -1,0 +1,16 @@
+language: rust
+message: 启动时全量加载 hostnames 到内存 map（db.hostnames() 无时间窗过滤），且运行期只 insert 不淘汰，长期运行的进程会无界增长。应改为按时间窗加载（hostnames_since(now
+  - RETENTION * 86400)），并在超过上限时从数据库重建（trim_names）。
+rule:
+  pattern: $DB.hostnames()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 修复后代码改用 db.hostnames_since(...)（按时间窗）加载，不会再命中本规则的 $DB.hostnames() 精确调用模式。
+id: r-rust-g20c50c
+severity: warning

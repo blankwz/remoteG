@@ -1,0 +1,18 @@
+language: c
+message: for 循环内声明变量是 C99 特性，旧编译器/严格 C89 模式（如旧 MSVC）下编译失败。请把声明前置到块首（如 `size_t i;`
+  后再 `for (i = 0; ...)`），或在项目中明确声明所需 C 标准并在最老目标编译器上做编译 CI。
+rule:
+  pattern: for ($T $I = 0; $I < $L; $I++) $BODY
+files:
+- '**/*.c'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中 for 初始化子句里带类型声明的 C99 写法（如 for (size_t i = 0; ...)），不命中声明前置后的 for (i = 0;
+  ...)；块中部声明在修复后代码中仍大量存在（属重构噪音），故不纳入匹配以免误报。
+id: r-cpp-gda9cef
+severity: warning

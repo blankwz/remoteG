@@ -1,0 +1,12 @@
+language: rust
+message: 'Rust 2018 起 fmt::Formatter 是带生命周期参数的类型，裸写 fmt::Formatter 依赖过时的 2015 生命周期省略语义。请写成
+  fmt::Formatter<''_> 并在 crate 根启用 #![warn(rust_2018_idioms)] / #![warn(future_incompatible)]
+  以便 lint 及时暴露此类过时签名。'
+rule:
+  pattern: 'fn fmt(&self, f: &mut fmt::Formatter) -> $RET { $$$BODY }'
+files:
+- '**/*.rs'
+note: 匹配 fmt 方法中不带生命周期参数的 fmt::Formatter（注意 Debug 实现返回 Result<(), fmt::Error> 也能命中）。修复后写法
+  fmt::Formatter<'_> 结构不同（类型带 generic_argument），不会被本 pattern 命中。
+id: r-rust-g68a5a6
+severity: warning

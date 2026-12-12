@@ -1,0 +1,23 @@
+language: cpp
+message: 仅以 CURLE_OK 判断下载结果会把传输层成功等同于业务成功：libcurl 默认不把非 2xx 当失败，404/500 错误页会被 write
+  回调静默落盘成'成功下载'的文件。应在 curl_easy_setopt 开启 CURLOPT_FAILONERROR，并通过 curl_easy_getinfo(CURLINFO_RESPONSE_CODE)
+  取得 HTTP 状态码，只有传输成功且状态码为 2xx 时才返回 true（建议先写临时文件，校验通过后再 rename）。
+rule:
+  pattern: return $RES == CURLE_OK;
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 精确匹配 `return res == CURLE_OK;`（单变量与 CURLE_OK 的相等比较）。修复后的代码要么在比较中叠加了 httpStatus（`res
+  == CURLE_OK && httpStatus == 200`），要么直接返回 true/false 布尔字面量，均不会被命中，因此修复后文件 0 命中。
+id: r-cpp-gb2107d
+severity: warning
+constraints:
+  RES:
+    regex: ^res$

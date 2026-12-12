@@ -1,0 +1,16 @@
+language: rust
+message: 用 .ok().and_then(...).unwrap_or_default() 读取配置会把「文件不存在（正常）」「IO 错误（异常）」「解析失败（数据损坏）」三种情形统一折叠成空默认值。随后
+  merge-then-write 的全量覆盖写会在源文件已损坏/不可读时照样执行，用默认值抹掉磁盘上的真实配置。应改为返回 Result：NotFound 时回退默认值，其他
+  IO 错误和解析失败显式报错（InvalidData），让写入端在读不到有效旧值时拒绝重写。
+rule:
+  pattern: $X.ok().and_then($$$F).unwrap_or_default()
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/tests.rs'
+note: 该模式匹配『容错式读取 → 折叠为默认值』链路；修复后代码中 read_config_from 只调用 read_existing_config(path).unwrap_or_default()，接收者上没有
+  .ok().and_then(...) 链，因此不会命中。
+id: r-rust-gc70cba
+severity: warning

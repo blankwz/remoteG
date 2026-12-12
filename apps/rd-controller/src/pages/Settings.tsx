@@ -1,13 +1,10 @@
 /**
- * 设置页（R13 设计#4 整块）：把散落各处的真实偏好收进一个可发现的面——
- * 画质默认（曾埋在会话工具栏）/ Cmd→Ctrl（曾埋在 HUD）/ 弱网纠错（曾埋在
- * 设备页 hostCard）/ 终端字号（曾只有终端内快捷键）/ 自定义常用语管理
- * （曾只进不出）。全部接现有状态与存储，无新后端。
- *
- * P1 批次补：远程访问中继地址保存前格式校验（错误只提示不写入）、生效
- * 文案写实（重启 rd-controller）；外观组新增全局 UI 缩放（P1-4）。
+ * 设置页（分组卡片 + 左侧吸顶目录 + 滚动高亮联动）：
+ * - 修复渲染体裸调 `get_media_fec` 导致的重复 IPC 与状态回弹 Bug；
+ * - 修复未定义 `.error` 类、SSH/EasyTier 表单与常用语挤压错位问题；
+ * - 按 6 大逻辑域分卡片收纳：常规与外观 / 显示与画质 / 安全与权限 / 网络与中转 / 键鼠与终端 / 更新与关于。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api/bridge";
 import {
   CMD_TO_CTRL_KEY,
@@ -56,6 +53,7 @@ import {
   type SshDeployResult,
 } from "../api/relayDeploy";
 import {
+  APP_VERSION,
   activateLicense,
   getEasytier,
   getLicenseStatus,
@@ -66,6 +64,11 @@ import {
   type LicenseStatusDto,
 } from "../api/devices";
 import { useUpdater } from "../ui/useUpdater";
+import { BetaBadge } from "../ui/BetaBadge";
+import { AndroidHostPanel } from "../ui/AndroidHostPanel";
+import { isBetaBuild, useUpdateChannel } from "../ui/updateChannel";
+import { AI_SELFHOST_DEPLOY_PROMPT } from "../ui/aiDeployPrompt";
+import { SUPPORTED_LOCALES, t, useLocale, type Locale } from "../i18n";
 import {
   crashClear,
   crashDumps,
@@ -80,7 +83,6 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import styles from "./Settings.module.css";
 
-/** 把 Error/unknown 统一成消息文本。 */
 /** 后端返回归一化（桥接层历史 mock/异常值兜底：字段缺失时取默认，不崩渲染）。 */
 function normalizeEasytier(v: unknown): EasyTierSettings {
   const o = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
@@ -141,6 +143,15 @@ function readQuality(): Quality {
     : "auto";
 }
 
+const SETTINGS_CATEGORIES = [
+  { id: "sec-general", label: "常规与外观" },
+  { id: "sec-display", label: "显示与画质" },
+  { id: "sec-security", label: "安全与权限" },
+  { id: "sec-network", label: "网络与中转" },
+  { id: "sec-control", label: "键鼠与终端" },
+  { id: "sec-about", label: "更新与关于" },
+] as const;
+
 /** macOS 才显示 Cmd→Ctrl 行（Windows 上是无条件噪音）。 */
 const IS_MAC =
   typeof navigator !== "undefined" &&
@@ -148,37 +159,31 @@ const IS_MAC =
     navigator.userAgent.includes("Mac OS X"));
 
 export function Settings() {
+  const pageRef = useRef<HTMLElement>(null);
   const [quality, setQuality] = useState<Quality>(readQuality);
   const [cmdToCtrl, setCmdToCtrl] = useState<boolean>(() => loadCmdToCtrl());
   const [fec, setFec] = useState<boolean | null>(null);
-  // 原生中继（T-033）：设置 → 远程访问 → 使用自建中继
   const [relayAddr, setRelayAddrState] = useState("");
   const [relayMsg, setRelayMsg] = useState<string | null>(null);
   const [relayDirty, setRelayDirty] = useState(false);
   const [fontPx, setFontPx] = useState<number>(() => loadFontSize());
   const [phrases, setPhrases] = useState<readonly string[]>(readCustomPhrases);
-  /** 新增常用语文案输入（R16：设置页补添加入口，避免"只能删不能加"死胡同）。 */
   const [phraseInput, setPhraseInput] = useState("");
-  /** 中继挂载期读取失败（R16：从 relayMsg 独立出来，不再混进保存类反馈）。 */
   const [relayReadFailed, setRelayReadFailed] = useState(false);
   const [fecError, setFecError] = useState<string | null>(null);
-  /** EasyTier 组网（T-043）：设置 → EasyTier 组网；null = 挂载期读取中/失败。 */
   const [et, setEt] = useState<EasyTierSettings | null>(null);
   const [etMsg, setEtMsg] = useState<string | null>(null);
   const [etDirty, setEtDirty] = useState(false);
   const [etError, setEtError] = useState<string | null>(null);
-  /** 全局 UI 缩放（P1-4；切换即时生效并持久化）。 */
   const [uiScale, setUiScale] = useState<UiScale>(loadUiScale);
-  /** 中继地址保存前的格式错误（P1-2；有错不写入）。 */
   const [relayError, setRelayError] = useState<string | null>(null);
-  /** 应用更新（T-038）：手动检查/下载/重启共用状态机（静默检查在 App 横幅）。 */
   const updater = useUpdater();
-  /** 崩溃报告（T-040）：本地 dump 列表；null=读取中/读取失败（按钮禁用）。 */
+  const [updateChannel, setUpdateChannel] = useUpdateChannel();
+  const [aiPromptCopied, setAiPromptCopied] = useState(false);
+  const [locale, setLocale] = useLocale();
   const [crashes, setCrashes] = useState<CrashEntry[] | null>(null);
-  /** 后台自动维护的 STUN 节点优选状态（仅高级模式展示一行极简状态）。 */
   const [stunStatus, setStunStatus] = useState<StunAutoStatusDto | null>(null);
   const [stunRefreshing, setStunRefreshing] = useState(false);
-  /** 授权状态与激活输入（告别手建 AppData\...\license.key）。 */
   const [license, setLicense] = useState<LicenseStatusDto | null>(null);
   const [licenseInput, setLicenseInput] = useState("");
   const [licenseMsg, setLicenseMsg] = useState<string | null>(null);
@@ -187,17 +192,40 @@ export function Settings() {
   const [mainCloseAction, setMainCloseAction] = useState<MainCloseAction>(loadMainCloseAction);
   useEffect(() => subscribeMainCloseAction(setMainCloseAction), []);
 
-  /** RustDesk 风格设置分类锚点高亮 */
   const [activeCat, setActiveCat] = useState<string>("sec-general");
   const jumpCat = useCallback((id: string) => {
     setActiveCat(id);
     const el = document.getElementById(id);
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    const container = pageRef.current;
+    if (el && container && typeof container.scrollTo === "function") {
+      const top =
+        container.scrollTop +
+        (el.getBoundingClientRect().top - container.getBoundingClientRect().top) -
+        16;
+      container.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     }
   }, []);
 
-  /** RustDesk 风格安全与密码配置（一次性码 / 固定无人值守密码 / 两者皆可） */
+  // 滚动容器联动高亮左侧当前分类
+  useEffect(() => {
+    const container = pageRef.current;
+    if (!container) return;
+    const onScroll = () => {
+      const containerTop = container.getBoundingClientRect().top;
+      let current: string = SETTINGS_CATEGORIES[0].id;
+      for (const item of SETTINGS_CATEGORIES) {
+        const el = document.getElementById(item.id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top - containerTop <= 72) {
+          current = item.id;
+        }
+      }
+      setActiveCat(current);
+    };
+    container.addEventListener("scroll", onScroll, { passive: true });
+    return () => container.removeEventListener("scroll", onScroll);
+  }, []);
+
   type AuthMode = "both" | "one-time" | "fixed";
   const [authMode, setAuthMode] = useState<AuthMode>(() => {
     const v = window.localStorage.getItem("rd.authMode");
@@ -206,7 +234,7 @@ export function Settings() {
   const [fixedPwd, setFixedPwd] = useState<string>(
     () => window.localStorage.getItem("rd.fixedPassword") ?? "",
   );
-  const [fixedPwdMsg, setFixedPwdMsg] = useState<string | null>(null);
+  const [fixedPwdFeedback, setFixedPwdFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [relayKey, setRelayKey] = useState<string>(
     () => window.localStorage.getItem("rd.relayKey") ?? "",
   );
@@ -220,9 +248,20 @@ export function Settings() {
     () => window.localStorage.getItem("rd.allowPty") !== "0",
   );
 
-  void call<boolean>("get_media_fec")
-    .then(setFec)
-    .catch(() => setFec(null));
+  // 读取 FEC 状态（仅挂载时执行一次，修复原渲染体反复 IPC 回写导致开关回弹的 Bug）
+  useEffect(() => {
+    let alive = true;
+    void call<boolean>("get_media_fec")
+      .then((v) => {
+        if (alive) setFec(v);
+      })
+      .catch(() => {
+        if (alive) setFec(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const onQuality = useCallback((q: Quality) => {
     setQuality(q);
@@ -233,7 +272,6 @@ export function Settings() {
     setCmdToCtrl(v);
     saveCmdToCtrl(v);
     try {
-      // HUD 内的同一偏好（InputMapper CMD_TO_CTRL_KEY），两处入口一份事实
       window.localStorage.setItem(CMD_TO_CTRL_KEY, v ? "1" : "0");
     } catch {
       // 存储不可用仅失去持久化
@@ -250,14 +288,12 @@ export function Settings() {
     }
   }, []);
 
-  // 读当前中继地址（挂载一次）
   useEffect(() => {
     void getRelayAddr()
       .then((v) => setRelayAddrState(v ?? ""))
-      .catch(() => setRelayReadFailed(true)); // 读取失败独立提示，不再混进 relayMsg
+      .catch(() => setRelayReadFailed(true));
   }, []);
 
-  // 崩溃记录（挂载一次；读取失败保持 null，按钮禁用）
   useEffect(() => {
     void crashDumps()
       .then((v) => setCrashes(v ?? []))
@@ -281,14 +317,12 @@ export function Settings() {
     }
   }, []);
 
-  // EasyTier 设置（挂载一次；读取失败保持 null，仅提示不阻塞其他节）
   useEffect(() => {
     void getEasytier()
       .then((v) => setEt(normalizeEasytier(v)))
       .catch(() => setEt(null));
   }, []);
 
-  // 授权状态（挂载一次）
   useEffect(() => {
     void getLicenseStatus()
       .then((v) => {
@@ -320,7 +354,6 @@ export function Settings() {
     }
   }, [licenseInput]);
 
-  /** 保存 EasyTier：启用时网络名/二进制路径必填；转发规则逐行格式校验。 */
   const onSaveEasytier = useCallback(async () => {
     if (et === null) {
       return;
@@ -335,7 +368,7 @@ export function Settings() {
       return;
     }
     for (const f of et.forwards) {
-      if (!/^\s*\d{1,3}(\.\d{1,3}){3}:\d+\@\d+\s*$/.test(f)) {
+      if (!/^\s*\d{1,3}(\.\d{1,3}){3}:\d+@\d+\s*$/.test(f)) {
         setEtError(`转发规则格式错误：${f}（应为 对端虚拟IP:端口@本地端口，如 10.126.126.3:21118@21130）`);
         return;
       }
@@ -354,7 +387,7 @@ export function Settings() {
       const url = await crashReportUrl();
       await openUrl(url);
     } catch {
-      // 打开失败静默：记录仍在本地，用户可再试
+      // 打开失败静默
     }
   }, []);
 
@@ -371,7 +404,7 @@ export function Settings() {
     const invalid = relayAddrError(relayAddr);
     if (invalid !== null) {
       setRelayError(invalid);
-      return; // 格式错误不写入
+      return;
     }
     setRelayError(null);
     try {
@@ -383,19 +416,18 @@ export function Settings() {
     }
   }, [relayAddr]);
 
-  /** 交互模式（宪法 #2）：false=简洁模式（小白默认）；true=高级模式（极客调优）。 */
   const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
   const [modeSaving, setModeSaving] = useState(false);
   const [modeError, setModeError] = useState<string | null>(null);
   useEffect(() => subscribeAdvancedMode(value => { setAdvancedMode(value); setModeError(null); }), []);
-  /** 《空间站》总开关：关闭后隐藏顶栏入口并停止后台心跳，可随时在此重新开启。 */
+
   const [waystationEnabled, setWaystationEnabled] = useState<boolean>(
     loadWaystationEnabled,
   );
   const [defaultFullDesktop, setDefaultFullDesktop] = useState<boolean>(loadDefaultFullDesktop);
   const [toolbarAutoHide, setToolbarAutoHide] = useState<boolean>(loadToolbarAutoHide);
   useEffect(() => subscribeWaystationEnabled(setWaystationEnabled), []);
-  /** SSH 一键部署自建中转服务器（宪法 #3）。 */
+
   const [sshHost, setSshHost] = useState("");
   const [sshPort, setSshPort] = useState("22");
   const [sshUser, setSshUser] = useState("root");
@@ -471,7 +503,6 @@ export function Settings() {
     }
   }, [sshDomain, sshHost, sshKeyPath, sshMode, sshPort, sshUser, sshAuthMode, sshPassword, sshIdentity]);
 
-  /** 全局 UI 缩放（P1-4）：改档即时生效 + 持久化。 */
   const onUiScale = useCallback((s: UiScale) => {
     setUiScale(s);
     applyUiScale(s);
@@ -496,19 +527,18 @@ export function Settings() {
     saveCustomPhrases(next);
   }, []);
 
-  /** 新增常用语（R16，与 removePhrase 对称）：空串不添加、重复去重、达上限不添加。 */
   const addPhrase = useCallback(() => {
     const text = phraseInput.trim();
     if (text.length === 0) {
-      return; // 空串不添加
+      return;
     }
     const current = readCustomPhrases();
     if (current.includes(text)) {
-      setPhraseInput(""); // 已存在：去重（短语文本即渲染 key，重复既撞 key 也无意义）
+      setPhraseInput("");
       return;
     }
     if (current.length >= PHRASES_MAX) {
-      return; // 对齐存储上限（20 条），不再追加
+      return;
     }
     const next = [...current, text];
     setPhrases(next);
@@ -517,22 +547,15 @@ export function Settings() {
   }, [phraseInput]);
 
   return (
-    <main className={styles.page}>
+    <main ref={pageRef} className={styles.page}>
       <div className={styles.settingsShell}>
-        {/* RustDesk 风格左侧设置分类导航 */}
         <nav className={styles.settingsNav} aria-label="设置分类">
           <span className={styles.navHeading}>设置分类</span>
-          {[
-            { id: "sec-general", label: "⚙️ 常规与外观" },
-            { id: "sec-security", label: "🛡️ 安全与密码" },
-            { id: "sec-display", label: "🖥️ 显示与画质" },
-            { id: "sec-network", label: "🌐 网络与中转" },
-            { id: "sec-about", label: "ℹ️ 授权与关于" },
-            { id: "sec-control", label: "⌨️ 键鼠与终端" },
-          ].map((item) => (
+          {SETTINGS_CATEGORIES.map((item) => (
             <button
               key={item.id}
               type="button"
+              aria-current={activeCat === item.id ? "true" : undefined}
               className={`${styles.navBtn} ${
                 activeCat === item.id ? styles.navBtnActive : ""
               }`}
@@ -541,922 +564,1025 @@ export function Settings() {
               {item.label}
             </button>
           ))}
+          <div className={styles.navFooter}>
+            {advancedMode ? "当前：高级模式" : "当前：简洁模式"} · v{APP_VERSION}
+          </div>
         </nav>
 
         <div className={styles.settingsContent}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
-            <h1 className={styles.title}>设置</h1>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "var(--rd-text-dim)" }}>
-              <span style={{ padding: "3px 8px", borderRadius: "999px", background: "rgba(70, 209, 126, 0.12)", color: "var(--rd-ok)", border: "1px solid rgba(70, 209, 126, 0.3)" }}>
-                连接与画质自动适配
-              </span>
-              {advancedMode && <button
-                type="button"
-                className={styles.stepBtn}
-                onClick={() => {
-                  if (!advancedMode) {
-                    onToggleAdvancedMode(true);
-                  }
-                  window.location.hash = "#/lab";
-                }}
-              >
-                打开方案实验室 →
-              </button>}
+          <header className={styles.pageHeader}>
+            <div className={styles.titleGroup}>
+              <h1 className={styles.title}>{t("settings.title", locale)}</h1>
+              <p className={styles.subtitle}>
+                所有偏好即时持久化保存；标注「重启生效」的网络与授权项将在下次启动时应用。
+              </p>
             </div>
-          </div>
-          <ul className={styles.list}>
-            <li id="sec-general" className={styles.section}>⚙️ 常规与外观</li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>高级模式（极客调优）</b>
-                <span className={styles.hint}>
-                  {advancedMode
-                    ? "当前为高级模式：已解锁 EasyTier 虚拟局域网、FEC 底层调优与方案实验室（144Hz/200Mbps 压测）。"
-                    : "当前为简洁模式（默认）：保留常用设置；开启高级模式可调整连接与画质参数。"}
-                </span>
-              </span>
-              <Switch
-                checked={advancedMode}
-                disabled={modeSaving}
-                onChange={onToggleAdvancedMode}
-                label="高级模式（极客调优）"
-              />
-            </li>
-            {modeError && <li role="alert" className={styles.error}>{modeError}</li>}
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>空间站（专属房间与 9 位短码）</b>
-                <span className={styles.hint}>
-                  {waystationEnabled
-                    ? "已开启：顶部导航显示「空间站」，支持 Cloudflare 免费房间与双击极速直连。"
-                    : "已关闭：不显示「空间站」入口，零后台心跳与网络请求。"}
-                </span>
-              </span>
-              <Switch
-                checked={waystationEnabled}
-                onChange={(next) => {
-                  setWaystationEnabled(next);
-                  saveWaystationEnabled(next);
-                }}
-                label="空间站（专属房间与 9 位短码）"
-              />
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>默认进入完整桌面</b>
-                <span className={styles.hint}>
-                  {defaultFullDesktop
-                    ? "已开启：连接设备后直接进入完整远程桌面（普通远控模式）。"
-                    : "已关闭：连接设备后先进入窗口列表，按需挑选单个远端窗口。"}
-                </span>
-              </span>
-              <Switch
-                checked={defaultFullDesktop}
-                onChange={(next) => {
-                  setDefaultFullDesktop(next);
-                  saveDefaultFullDesktop(next);
-                }}
-                label="默认进入完整桌面"
-              />
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>连接后顶部工具条自动隐藏</b>
-                <span className={styles.hint}>
-                  {toolbarAutoHide
-                    ? "已开启：全屏时鼠标移开顶部悬浮工具条自动隐藏，移至顶部边缘自动滑出。"
-                    : "已关闭：顶部工具条始终固定显示，不自动隐藏（会话中也可点 📌 随时切换）。"}
-                </span>
-              </span>
-              <Switch
-                checked={toolbarAutoHide}
-                onChange={(next) => {
-                  setToolbarAutoHide(next);
-                  saveToolbarAutoHide(next);
-                }}
-                label="连接后顶部工具条自动隐藏"
-              />
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>关闭主窗口行为</b>
-                <span className={styles.hint}>
-                  点击主窗口关闭按钮（×）时是缩放到系统托盘后台运行，还是直接退出程序并关闭托盘
-                </span>
-              </span>
-              <select
-                className={styles.select}
-                aria-label="关闭主窗口行为"
-                value={mainCloseAction}
-                onChange={(e) => {
-                  const next = e.currentTarget.value as MainCloseAction;
-                  setMainCloseAction(next);
-                  saveMainCloseAction(next);
-                }}
-              >
-                <option value="ask">每次询问</option>
-                <option value="tray">最小化到托盘</option>
-                <option value="exit">直接退出程序</option>
-              </select>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>界面缩放</b>
-                <span className={styles.hint}>
-                  放大整个界面的文字与控件（低视力 / 高分屏适用）；选完立即生效
-                </span>
-              </span>
-              <select
-                className={styles.select}
-                value={uiScale}
-                aria-label="界面缩放"
-                onChange={(e) =>
-                  onUiScale(Number(e.currentTarget.value) as UiScale)
-                }
-              >
-                {UI_SCALES.map((s) => (
-                  <option key={s} value={s}>
-                    {Math.round(s * 100)}%
-                  </option>
-                ))}
-              </select>
-            </li>
-
-            <li id="sec-security" className={styles.section}>🛡️ 安全与密码（对标 RustDesk）</li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>密码认证方式</b>
-                <span className={styles.hint}>
-                  一次性配对码可直接在首页左侧「你的桌面」一键生成与刷新（无需去系统托盘找）；搭配固定密码可用于无人值守。
-                </span>
-              </span>
-              <select
-                className={styles.select}
-                aria-label="密码认证方式"
-                value={authMode}
-                onChange={(e) => {
-                  const v = e.currentTarget.value as AuthMode;
-                  setAuthMode(v);
-                  window.localStorage.setItem("rd.authMode", v);
-                }}
-              >
-                <option value="both">一次性配对码 + 固定密码（推荐）</option>
-                <option value="one-time">仅使用一次性配对码</option>
-                <option value="fixed">仅使用固定访问密码</option>
-              </select>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>固定访问密码（无人值守）</b>
-                <span className={styles.hint}>
-                  设置后可配合「本机 ID / IP」直接远程连接本机，无需有人在旁点击生成 6 位码。
-                  {fixedPwdMsg !== null && ` · ${fixedPwdMsg}`}
-                </span>
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  type="password"
-                  className={styles.relayInput}
-                  value={fixedPwd}
-                  placeholder="输入 6 位以上无人值守密码"
-                  aria-label="固定访问密码"
-                  onChange={(e) => {
-                    setFixedPwd(e.currentTarget.value);
-                    setFixedPwdMsg(null);
-                  }}
-                />
+            <div className={styles.headerActions}>
+              <span className={styles.statusPill}>连接与画质自动适配</span>
+              {advancedMode && (
                 <button
                   type="button"
                   className={styles.stepBtn}
                   onClick={() => {
-                    const v = fixedPwd.trim();
-                    if (v.length === 0) {
-                      window.localStorage.removeItem("rd.fixedPassword");
-                      setFixedPwdMsg("已清除固定密码");
-                    } else if (v.length < 6) {
-                      setFixedPwdMsg("密码至少 6 位");
-                    } else {
-                      window.localStorage.setItem("rd.fixedPassword", v);
-                      setFixedPwdMsg("已保存固定密码");
-                    }
+                    window.location.hash = "#/lab";
                   }}
                 >
-                  保存密码
+                  打开方案实验室 →
                 </button>
-              </span>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>新设备连接前需本机确认</b>
-                <span className={styles.hint}>
-                  开启后，陌生/新设备接入本机时弹出确认提示，防止未经允许的连接。
-                </span>
-              </span>
-              <Switch
-                checked={confirmIncoming}
-                onChange={(v) => {
-                  setConfirmIncoming(v);
-                  window.localStorage.setItem("rd.confirmIncoming", v ? "1" : "0");
-                }}
-                label="新设备连接前需本机确认"
-              />
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>允许远程原生终端（PTY）</b>
-                <span className={styles.hint}>
-                  关闭后，远端控制端将无法在本机打开原生命令行终端标签。
-                </span>
-              </span>
-              <Switch
-                checked={allowPty}
-                onChange={(v) => {
-                  setAllowPty(v);
-                  window.localStorage.setItem("rd.allowPty", v ? "1" : "0");
-                }}
-                label="允许远程原生终端"
-              />
-            </li>
-
-            <li id="sec-display" className={styles.section}>🖥️ 显示与画质</li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>新连接默认画质</b>
-                <span className={styles.hint}>
-                  局域网自动解锁 4K@144Hz / 200Mbps 高刷上限，会话内可随时切换
-                </span>
-              </span>
-              <select
-                className={styles.select}
-                value={quality}
-                aria-label="新连接默认画质"
-                onChange={(e) => onQuality(e.currentTarget.value as Quality)}
-              >
-                {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
-                  <option key={q} value={q}>
-                    {QUALITY_LABEL[q]}
-                  </option>
-                ))}
-              </select>
-            </li>
-
-            <li id="sec-network" className={styles.section}>🌐 网络与自建中转（开启中转自动启用 ID 连接）</li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>使用自建中继（开启 9 位设备 ID 直连）</b>
-                <span className={styles.hint}>
-                  配置中继地址后，首页左侧将自动显示「本机 9 位设备 ID」，对方可像 RustDesk 一样用「ID + 密码/配对码」跨网连接（直连优先，打洞失败自动走中继，端到端加密中继只见密文）。
-                  {relayMsg !== null && ` · ${relayMsg}`}
-                </span>
-                {relayReadFailed && (
-                  <span className={styles.hint}>
-                    未能读取当前中继设置（被控服务未启动）——可直接填写并保存，重启后生效
-                  </span>
-                )}
-                {relayError !== null && (
-                  <span className={styles.hintError} role="alert">
-                    {relayError}
-                  </span>
-                )}
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  value={relayAddr}
-                  placeholder="https://xxx.workers.dev 或 1.2.3.4:21118"
-                  spellCheck={false}
-                  aria-label="原生中继地址"
-                  aria-invalid={relayError !== null}
-                  onChange={(e) => {
-                    setRelayAddrState(e.currentTarget.value);
-                    setRelayDirty(true);
-                    setRelayError(null);
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.stepBtn}
-                  disabled={!relayDirty}
-                  onClick={() => void onSaveRelay()}
-                >
-                  保存
-                </button>
-              </span>
-            </li>
-            <li className={styles.row} style={{ display: "block" }}>
-              <details>
-                <summary style={{ cursor: "pointer", fontSize: "13px", color: "var(--rd-text-dim)" }}>
-                  高级参数：中转鉴权 Key 与默认监听端口（当前 {listenPort || "21118"}）
-                </summary>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px", alignItems: "center", justifyContent: "space-between" }}>
-                  <span className={styles.hint}>
-                    默认监听端口 21118（连接时免填端口）；如自建中转启用了私有 Key，可在此填入。
-                  </span>
-                  <span className={styles.relayEdit}>
-                    <input
-                      className={styles.relayInput}
-                      value={relayKey}
-                      placeholder="中转 Key（选填）"
-                      spellCheck={false}
-                      aria-label="中转服务器 Key"
-                      onChange={(e) => {
-                        setRelayKey(e.currentTarget.value);
-                        window.localStorage.setItem("rd.relayKey", e.currentTarget.value);
-                      }}
-                    />
-                    <input
-                      className={styles.relayInput}
-                      style={{ maxWidth: "88px" }}
-                      value={listenPort}
-                      placeholder="21118"
-                      aria-label="监听端口"
-                      onChange={(e) => {
-                        setListenPort(e.currentTarget.value);
-                        window.localStorage.setItem("rd.listenPort", e.currentTarget.value);
-                      }}
-                    />
-                  </span>
-                </div>
-              </details>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>弱网纠错（FEC）</b>
-                <span className={styles.hint}>
-                  信号差时画面仍流畅不花屏（带宽多耗约 20%）；下次连接生效
-                  {fecError !== null && ` · 保存失败：${fecError}`}
-                </span>
-              </span>
-              <Switch
-                checked={fec === true}
-                disabled={fec === null}
-                onChange={(v) => void onFec(v)}
-                label="弱网纠错（FEC）"
-              />
-            </li>
-            {advancedMode && (
-              <>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>NAT 穿透探测（STUN 自动优选）</b>
-                <span className={styles.hint}>
-                  {stunStatus
-                    ? `后台自动维护 · 已就绪 ${stunStatus.readyCount} 节点${
-                        stunStatus.bestRttMs !== null ? ` · 最佳 ${stunStatus.bestRttMs} ms` : ""
-                      }${stunStatus.bestServer ? ` (${stunStatus.bestServer})` : ""}`
-                    : "启动时自动后台拉取公共 STUN 并测速择优，无需手动配置"}
-                </span>
-              </span>
-              <button
-                type="button"
-                className={styles.stepBtn}
-                disabled={stunRefreshing || stunStatus?.refreshing}
-                onClick={() => void onRefreshStun()}
-              >
-                {stunRefreshing || stunStatus?.refreshing ? "测速中…" : "重新测速"}
-              </button>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>SSH 一键部署自建中转服务器</b>
-                <span className={styles.hint}>
-                  填入 Linux 服务器 SSH 信息，点击一键上传并部署 systemd 守护 + 防火墙放行，成功后自动回填上方中继地址。
-                </span>
-            {sshError !== null && (
-              <span className={styles.hintError} role="alert">
-                {sshError}
-              </span>
-            )}
-            {sshResult !== null && (
-              <span className={sshResult.ok ? styles.hint : styles.hintError}>
-                {sshResult.summary}
-              </span>
-            )}
-            {sshResult !== null && sshResult.log.trim().length > 0 && (
-              <pre
-                style={{
-                  margin: "6px 0 0",
-                  padding: "8px",
-                  maxHeight: "140px",
-                  overflow: "auto",
-                  fontSize: "11px",
-                  background: "rgba(0,0,0,0.25)",
-                  borderRadius: "6px",
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {sshResult.log}
-              </pre>
-            )}
-          </span>
-          <span className={styles.relayEdit} style={{ flexWrap: "wrap", gap: "6px" }}>
-            <input
-              className={styles.relayInput}
-              value={sshHost}
-              placeholder="服务器 IP（如 1.2.3.4）"
-              spellCheck={false}
-              aria-label="SSH 服务器地址"
-              onChange={(e) => setSshHost(e.currentTarget.value)}
-            />
-            <input
-              className={styles.relayInput}
-              style={{ width: "72px" }}
-              value={sshPort}
-              placeholder="22"
-              spellCheck={false}
-              aria-label="SSH 端口"
-              onChange={(e) => setSshPort(e.currentTarget.value)}
-            />
-            <input
-              className={styles.relayInput}
-              style={{ width: "84px" }}
-              value={sshUser}
-              placeholder="root"
-              spellCheck={false}
-              aria-label="SSH 用户名"
-              onChange={(e) => setSshUser(e.currentTarget.value)}
-            />
-            {sshAuthMode === "key" && <input
-              className={styles.relayInput}
-              value={sshKeyPath}
-              placeholder="私钥路径（可选，留空用默认 ~/.ssh）"
-              spellCheck={false}
-              aria-label="SSH 私钥路径"
-              onChange={(e) => setSshKeyPath(e.currentTarget.value)}
-            />}
-            <SshCredentials mode={sshAuthMode} onMode={setSshAuthMode} password={sshPassword} onPassword={setSshPassword} busy={sshBusy} />
-            {sshIdentity.view}
-            <select
-              className={styles.select}
-              value={sshMode}
-              aria-label="中继部署模式"
-              onChange={(e) => setSshMode(e.currentTarget.value as "udp" | "docker")}
-            >
-              <option value="udp">原生 UDP（延迟最低）</option>
-              <option value="docker">Docker + 自动 HTTPS</option>
-            </select>
-            {sshMode === "docker" && (
-              <input
-                className={styles.relayInput}
-                value={sshDomain}
-                placeholder="域名（如 relay.example.com）"
-                spellCheck={false}
-                aria-label="中继域名"
-                onChange={(e) => setSshDomain(e.currentTarget.value)}
-              />
-            )}
-            <button
-              type="button"
-              className={styles.stepBtn}
-              disabled={sshBusy || sshHost.trim().length === 0}
-              onClick={() => void onDeployRelaySsh()}
-            >
-              {sshBusy ? "部署中…" : "一键上传并部署"}
-            </button>
-          </span>
-        </li>
-        <li className={styles.section}>EasyTier 组网（跨网 mesh）</li>
-        {et === null ? (
-          <li className={styles.row}>
-            <span className={styles.label}>
-              <span className={styles.hint}>EasyTier 设置读取中（或被控服务未启动——保存不受影响）</span>
-            </span>
-          </li>
-        ) : (
-          <>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>启用 EasyTier 组网</b>
-                <span className={styles.hint}>
-                  两端加入同一 EasyTier 网络（去中心化 mesh，内置打洞/中继/多协议回退）后，
-                  控制端可经 mesh 直拨被控端虚拟 IP。需安装 EasyTier（不随 rd 分发）；
-                  重启 rd 后生效。免管理员模式默认开（不建虚拟网卡）。
-                  {etMsg !== null && ` · ${etMsg}`}
-                </span>
-                {etError !== null && (
-                  <span className={styles.hintError} role="alert">
-                    {etError}
-                  </span>
-                )}
-              </span>
-              <Switch
-                checked={et.enabled}
-                onChange={(v) => {
-                  setEt({ ...et, enabled: v });
-                  setEtDirty(true);
-                  setEtError(null);
-                }}
-                label="启用 EasyTier 组网"
-              />
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>网络名</b>
-                <span className={styles.hint}>同一网络名的节点互相可见（ rd 专用网络名即可）。</span>
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  value={et.networkName}
-                  placeholder="rd-mesh"
-                  spellCheck={false}
-                  aria-label="EasyTier 网络名"
-                  onChange={(e) => {
-                    setEt({ ...et, networkName: e.currentTarget.value });
-                    setEtDirty(true);
-                  }}
-                />
-              </span>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>网络密钥</b>
-                <span className={styles.hint}>同网络名 + 同密钥才可入网（防陌生人蹭网）。</span>
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  type="password"
-                  value={et.networkSecret}
-                  placeholder="随意但两端一致"
-                  spellCheck={false}
-                  aria-label="EasyTier 网络密钥"
-                  onChange={(e) => {
-                    setEt({ ...et, networkSecret: e.currentTarget.value });
-                    setEtDirty(true);
-                  }}
-                />
-              </span>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>easytier-core 路径</b>
-                <span className={styles.hint}>
-                  EasyTier 可执行文件目录中的 easytier-core(.exe)；easytier-cli
-                  同目录时虚拟 IP 自动发现，否则请填「cli 路径」。
-                </span>
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  value={et.binaryPath}
-                  placeholder="C:\\tools\\easytier\\easytier-core.exe"
-                  spellCheck={false}
-                  aria-label="easytier-core 路径"
-                  onChange={(e) => {
-                    setEt({ ...et, binaryPath: e.currentTarget.value });
-                    setEtDirty(true);
-                  }}
-                />
-              </span>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>引导节点（可选）</b>
-                <span className={styles.hint}>
-                  逗号分隔的 peer 地址（如 tcp://public.easytier.top:11010 或自建节点）；
-                  留空 = 仅同网段局域网内组网。
-                </span>
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  value={et.peerUrls.join(",")}
-                  placeholder="tcp://public.easytier.top:11010"
-                  spellCheck={false}
-                  aria-label="EasyTier 引导节点"
-                  onChange={(e) => {
-                    const urls = e.currentTarget.value
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter((s) => s.length > 0);
-                    setEt({ ...et, peerUrls: urls });
-                    setEtDirty(true);
-                  }}
-                />
-              </span>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>静态虚拟 IP（可选）</b>
-                <span className={styles.hint}>
-                  如 10.126.126.2/24；留空 = 自动分配。两端约定不同地址，设备地址直接填对端虚拟
-                  IP 即可经 mesh 连接（免管理员模式不适用，见转发规则）。
-                </span>
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  value={et.virtualIp}
-                  placeholder="10.126.126.2/24"
-                  spellCheck={false}
-                  aria-label="EasyTier 静态虚拟 IP"
-                  onChange={(e) => {
-                    setEt({ ...et, virtualIp: e.currentTarget.value });
-                    setEtDirty(true);
-                  }
-                  }
-                />
-              </span>
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>免管理员模式</b>
-                <span className={styles.hint}>
-                  不建虚拟网卡（无需管理员权限）。控制端此时不能直拨虚拟 IP，
-                  用下方「转发规则」把本机端口映射到对端 rd。
-                </span>
-              </span>
-              <Switch
-                checked={et.noTun}
-                onChange={(v) => {
-                  setEt({ ...et, noTun: v });
-                  setEtDirty(true);
-                }}
-                label="免管理员模式"
-              />
-            </li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>转发规则（免管理员模式用）</b>
-                <span className={styles.hint}>
-                  每行一条「对端虚拟IP:rd端口@本地端口」，如 10.126.126.3:21118@21130：
-                  本机 127.0.0.1:21130 经 mesh 转发到对端 rd；连接时自动作为候选。
-                  仅控制端机器需要配置。
-                </span>
-              </span>
-              <span className={styles.relayEdit}>
-                <textarea
-                  className={styles.relayInput}
-                  value={et.forwards.join("\n")}
-                  placeholder={"10.126.126.3:21118@21130"}
-                  rows={2}
-                  spellCheck={false}
-                  aria-label="EasyTier 转发规则"
-                  onChange={(e) => {
-                    const lines = e.currentTarget.value.split(/\r?\n/).filter((s) => s.trim().length > 0);
-                    setEt({ ...et, forwards: lines });
-                    setEtDirty(true);
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.stepBtn}
-                  disabled={!etDirty}
-                  aria-label="保存 EasyTier 设置"
-                  onClick={() => void onSaveEasytier()}
-                >
-                  保存
-                </button>
-                </span>
-            </li>
-          </>
-        )}
-              </>
-            )}
-        <li id="sec-about" className={styles.section}>ℹ️ 授权与关于</li>
-        <li className={styles.row} style={{ display: "block" }}>
-          <details>
-            <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: 500 }}>
-              {license?.plan === "pro"
-                ? `专业版（Pro）${license.name ? ` · ${license.name}` : ""}（点击管理授权）`
-                : "免费版（Free）· 点击粘贴专业版授权码"}
-            </summary>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "10px", alignItems: "center", justifyContent: "space-between" }}>
-              <span className={styles.label}>
-                <span className={styles.hint}>
-                  {license?.plan === "pro"
-                    ? `已解锁全部专业能力，支持最多 ${license.devicesMax} 台受信任设备。`
-                    : `永久免费使用全部核心功能（限 ${license?.devicesMax ?? 2} 台受信任设备、1 路并发连接）。`}
-                  {licenseMsg !== null && ` · ${licenseMsg}`}
-                </span>
-                {licenseError !== null && (
-                  <span className={styles.hintError} role="alert">
-                    {licenseError}
-                  </span>
-                )}
-              </span>
-              <span className={styles.relayEdit}>
-                <input
-                  className={styles.relayInput}
-                  value={licenseInput}
-                  placeholder="粘贴 RD1. 开头的授权码"
-                  spellCheck={false}
-                  aria-label="授权码"
-                  aria-invalid={licenseError !== null}
-                  onChange={(e) => {
-                    setLicenseInput(e.currentTarget.value);
-                    setLicenseError(null);
-                    setLicenseMsg(null);
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.stepBtn}
-                  disabled={licenseBusy || licenseInput.trim().length === 0}
-                  onClick={() => void onActivateLicense()}
-                >
-                  {licenseBusy ? "激活中…" : "激活"}
-                </button>
-              </span>
+              )}
             </div>
-          </details>
-        </li>
-        <li className={styles.section}>应用更新</li>
-        <li className={styles.row}>
-          <span className={styles.label}>
-            <b>检查更新</b>
-            <span className={styles.hint}>
-              应用启动时会静默检查（每天最多一次）；此处手动检查不受限制。
-              {updater.state.phase === "idle" && " 当前已是最新。"}
-              {updater.state.phase === "available" &&
-                ` 发现新版本 v${updater.state.pending.info.version}。`}
-              {updater.state.phase === "downloading" &&
-                updater.state.pct !== null &&
-                ` 正在下载（${updater.state.pct}%）…`}
-              {updater.state.phase === "error" &&
-                ` 检查失败：${updater.state.message}`}
-            </span>
-          </span>
-          <span className={styles.relayEdit}>
-            {updater.state.phase === "available" && (
-              <button
-                type="button"
-                className={styles.stepBtn}
-                onClick={() => void updater.install()}
-              >
-                下载并安装
-              </button>
-            )}
-            {updater.state.phase === "ready" && (
-              <button
-                type="button"
-                className={styles.stepBtn}
-                onClick={updater.restart}
-              >
-                重启应用
-              </button>
-            )}
-            <button
-              type="button"
-              className={styles.stepBtn}
-              disabled={
-                updater.state.phase === "checking" ||
-                updater.state.phase === "downloading"
-              }
-              onClick={() => void updater.checkNow()}
-            >
-              {updater.state.phase === "checking" ? "检查中…" : "检查更新"}
-            </button>
-          </span>
-        </li>
-        {advancedMode && (
-          <>
-        <li className={styles.section}>崩溃报告</li>
-        <li className={styles.row}>
-          <span className={styles.label}>
-            <b>本机崩溃记录</b>
-            <span className={styles.hint}>
-              {crashes === null
-                ? "读取失败（被控服务未启动）"
-                : crashes.length === 0
-                  ? "无崩溃记录。"
-                  : `共 ${crashes.length} 条（只含元数据：时间/线程/出错位置，无任何屏幕或输入内容）。最新：${crashes[0]?.message ?? ""}`}
-              上报 = 打开浏览器预填 Issue，内容可先检查再提交。
-            </span>
-          </span>
-          <span className={styles.relayEdit}>
-            <button
-              type="button"
-              className={styles.stepBtn}
-              disabled={crashes === null || crashes.length === 0}
-              onClick={() => void onReportCrash()}
-            >
-              在浏览器上报
-            </button>
-            <button
-              type="button"
-              className={styles.stepBtn}
-              disabled={crashes === null || crashes.length === 0}
-              onClick={() => void onClearCrash()}
-            >
-              清除记录
-            </button>
-          </span>
-        </li>
-          </>
-        )}
-        <li id="sec-control" className={styles.section}>⌨️ 键鼠与终端</li>
-        <li className={styles.row}>
-          <span className={styles.label}>
-            <b>终端默认字号</b>
-            <span className={styles.hint}>
-              终端内也可 Ctrl+= / Ctrl+- 调整（{FONT_SIZE_MIN}~{FONT_SIZE_MAX}）
-            </span>
-          </span>
-          <span className={styles.stepper}>
-            <button
-              type="button"
-              className={styles.stepBtn}
-              aria-label="减小字号"
-              onClick={() => onFont(-1)}
-            >
-              −
-            </button>
-            <span className={styles.stepValue}>{fontPx}px</span>
-            <button
-              type="button"
-              className={styles.stepBtn}
-              aria-label="增大字号"
-              onClick={() => onFont(1)}
-            >
-              +
-            </button>
-          </span>
-        </li>
-        <li className={styles.row} style={{ display: "block" }}>
-          <details>
-            <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: 500 }}>
-              自定义常用语（已保存 {phrases.length} 条 · 点击展开管理）
-            </summary>
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
-              <span className={styles.hint}>
-                本页可直接新增与删除，与悬浮工具栏「常用语」面板同一份（内置 5 条不可删）
-              </span>
-              <span className={styles.phrases}>
-                {phrases.length === 0 && (
-                  <span className={styles.hint}>暂无自定义短语</span>
-                )}
-                {phrases.map((p) => (
-                  <span key={p} className={styles.phrase}>
-                    {p}
-                    <button
-                      type="button"
-                      className={styles.phraseDel}
-                      aria-label={`删除常用语「${p}」`}
-                      onClick={() => removePhrase(p)}
-                    >
-                      ×
-                    </button>
+          </header>
+
+          {/* 1. 常规与外观 */}
+          <section id="sec-general" className={styles.sectionBlock}>
+            <div className={styles.sectionHeader}>
+              <h2 className={styles.sectionTitle}>常规与外观</h2>
+              <span className={styles.sectionDesc}>模式、窗口行为与界面语言</span>
+            </div>
+            <ul className={styles.cardGroup}>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>高级模式（极客调优）</b>
+                  <span className={styles.hint}>
+                    {advancedMode
+                      ? "当前为高级模式：已解锁 EasyTier 虚拟局域网、SSH 部署、崩溃上报与方案实验室。"
+                      : "当前为简洁模式（默认）：保留高频设置，隐藏底层网络调优项。"}
                   </span>
-                ))}
-                <span className={styles.phraseAdd}>
+                </span>
+                <Switch
+                  checked={advancedMode}
+                  disabled={modeSaving}
+                  onChange={onToggleAdvancedMode}
+                  label="高级模式（极客调优）"
+                />
+              </li>
+              {modeError && (
+                <li role="alert" className={styles.errorBanner}>
+                  {modeError}
+                </li>
+              )}
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>空间站（专属房间与 9 位短码）</b>
+                  <span className={styles.hint}>
+                    {waystationEnabled
+                      ? "已开启：顶部导航显示「空间站」，支持 9 位短码与双击极速直连。"
+                      : "已关闭：隐藏「空间站」入口，零后台心跳与网络请求。"}
+                  </span>
+                </span>
+                <Switch
+                  checked={waystationEnabled}
+                  onChange={(next) => {
+                    setWaystationEnabled(next);
+                    saveWaystationEnabled(next);
+                  }}
+                  label="空间站（专属房间与 9 位短码）"
+                />
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>默认进入完整桌面</b>
+                  <span className={styles.hint}>
+                    {defaultFullDesktop
+                      ? "已开启：连接设备后直接进入完整远程桌面。"
+                      : "已关闭：连接设备后先进入窗口列表按需挑选窗口。"}
+                  </span>
+                </span>
+                <Switch
+                  checked={defaultFullDesktop}
+                  onChange={(next) => {
+                    setDefaultFullDesktop(next);
+                    saveDefaultFullDesktop(next);
+                  }}
+                  label="默认进入完整桌面"
+                />
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>连接后顶部工具条自动隐藏</b>
+                  <span className={styles.hint}>
+                    {toolbarAutoHide
+                      ? "已开启：全屏时鼠标移开自动收起，移至顶部边缘自动滑出。"
+                      : "已关闭：顶部工具条始终固定显示（会话内也可随时点 📌 切换）。"}
+                  </span>
+                </span>
+                <Switch
+                  checked={toolbarAutoHide}
+                  onChange={(next) => {
+                    setToolbarAutoHide(next);
+                    saveToolbarAutoHide(next);
+                  }}
+                  label="连接后顶部工具条自动隐藏"
+                />
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>关闭主窗口行为</b>
+                  <span className={styles.hint}>
+                    点击主窗口关闭按钮（×）时缩放到系统托盘后台运行或直接退出程序
+                  </span>
+                </span>
+                <select
+                  className={styles.select}
+                  aria-label="关闭主窗口行为"
+                  value={mainCloseAction}
+                  onChange={(e) => {
+                    const next = e.currentTarget.value as MainCloseAction;
+                    setMainCloseAction(next);
+                    saveMainCloseAction(next);
+                  }}
+                >
+                  <option value="ask">每次询问</option>
+                  <option value="tray">最小化到托盘</option>
+                  <option value="exit">直接退出程序</option>
+                </select>
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>界面缩放</b>
+                  <span className={styles.hint}>
+                    等比调整全局文字与控件大小，选完立即生效
+                  </span>
+                </span>
+                <select
+                  className={styles.select}
+                  value={uiScale}
+                  aria-label="界面缩放"
+                  onChange={(e) =>
+                    onUiScale(Number(e.currentTarget.value) as UiScale)
+                  }
+                >
+                  {UI_SCALES.map((s) => (
+                    <option key={s} value={s}>
+                      {Math.round(s * 100)}%
+                    </option>
+                  ))}
+                </select>
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>{t("settings.language", locale)}</b>
+                  <span className={styles.hint}>
+                    {t("settings.language_hint", locale)}
+                  </span>
+                </span>
+                <select
+                  className={styles.select}
+                  value={locale}
+                  aria-label="界面语言"
+                  onChange={(e) => setLocale(e.currentTarget.value as Locale)}
+                >
+                  {SUPPORTED_LOCALES.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            </ul>
+          </section>
+
+          {/* 2. 显示与画质 */}
+          <section id="sec-display" className={styles.sectionBlock}>
+            <div className={styles.sectionHeader}>
+              <h2 className={styles.sectionTitle}>显示与画质</h2>
+              <span className={styles.sectionDesc}>局域网最高支持 4K@144Hz / 200Mbps</span>
+            </div>
+            <ul className={styles.cardGroup}>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>新连接默认画质</b>
+                  <span className={styles.hint}>
+                    局域网自动解锁高刷与高码率上限，会话控制中心内可随时动态切换
+                  </span>
+                </span>
+                <select
+                  className={styles.select}
+                  value={quality}
+                  aria-label="新连接默认画质"
+                  onChange={(e) => onQuality(e.currentTarget.value as Quality)}
+                >
+                  {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
+                    <option key={q} value={q}>
+                      {QUALITY_LABEL[q]}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            </ul>
+          </section>
+
+          {/* 3. 安全与权限 */}
+          <section id="sec-security" className={styles.sectionBlock}>
+            <div className={styles.sectionHeader}>
+              <h2 className={styles.sectionTitle}>安全与权限</h2>
+              <span className={styles.sectionDesc}>配对认证、无人值守密码与远端访问控制</span>
+            </div>
+            <ul className={styles.cardGroup}>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>密码认证方式</b>
+                  <span className={styles.hint}>
+                    一次性配对码可在首页左侧一键刷新；固定密码适合无人值守远程办公
+                  </span>
+                </span>
+                <select
+                  className={styles.select}
+                  aria-label="密码认证方式"
+                  value={authMode}
+                  onChange={(e) => {
+                    const v = e.currentTarget.value as AuthMode;
+                    setAuthMode(v);
+                    window.localStorage.setItem("rd.authMode", v);
+                  }}
+                >
+                  <option value="both">一次性配对码 + 固定密码（推荐）</option>
+                  <option value="one-time">仅使用一次性配对码</option>
+                  <option value="fixed">仅使用固定访问密码</option>
+                </select>
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>固定访问密码（无人值守）</b>
+                  <span className={styles.hint}>
+                    设置至少 6 位固定密码，无人看守时也可配合本机 ID 直接连接
+                  </span>
+                  {fixedPwdFeedback !== null && (
+                    <span className={fixedPwdFeedback.ok ? styles.hint : styles.hintError}>
+                      {fixedPwdFeedback.text}
+                    </span>
+                  )}
+                </span>
+                <span className={styles.inputGroup}>
                   <input
-                    className={styles.phraseInput}
-                    value={phraseInput}
-                    placeholder="新增常用语…"
-                    aria-label="新增常用短语"
-                    onChange={(e) => setPhraseInput(e.currentTarget.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        addPhrase();
-                      }
+                    type="password"
+                    className={styles.relayInput}
+                    value={fixedPwd}
+                    placeholder="输入 6 位以上无人值守密码"
+                    aria-label="固定访问密码"
+                    onChange={(e) => {
+                      setFixedPwd(e.currentTarget.value);
+                      setFixedPwdFeedback(null);
                     }}
                   />
                   <button
                     type="button"
-                    className={styles.phraseAddBtn}
-                    onClick={addPhrase}
+                    className={styles.stepBtn}
+                    onClick={() => {
+                      const v = fixedPwd.trim();
+                      if (v.length === 0) {
+                        window.localStorage.removeItem("rd.fixedPassword");
+                        setFixedPwdFeedback({ ok: true, text: "已清除固定密码" });
+                      } else if (v.length < 6) {
+                        setFixedPwdFeedback({ ok: false, text: "密码至少 6 位" });
+                      } else {
+                        window.localStorage.setItem("rd.fixedPassword", v);
+                        setFixedPwdFeedback({ ok: true, text: "已保存固定密码" });
+                      }
+                    }}
                   >
-                    添加
+                    保存密码
                   </button>
                 </span>
-              </span>
-            </div>
-          </details>
-        </li>
-        {IS_MAC && (
-          <li className={styles.row}>
-            <label className={styles.label}>
-              <b>macOS：Cmd 组合键映射为远端 Ctrl</b>
-              <span className={styles.hint}>
-                与会话内画面信息面板的开关保持同步
-              </span>
-            </label>
-            <Switch
-              checked={cmdToCtrl}
-              onChange={onCmdToCtrl}
-              label="Cmd 组合键映射为远端 Ctrl"
-            />
-          </li>
-        )}
-        {advancedMode && (
-          <>
-            <li className={styles.section}>🧪 高级与调试</li>
-            <li className={styles.row}>
-              <span className={styles.label}>
-                <b>方案实验室（开发者工具）</b>
-                <span className={styles.hint}>
-                  链路选路、拥塞控制、弱网模拟、144Hz 高刷压测与 1:1 像素微距检视台
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>新设备连接前需本机确认</b>
+                  <span className={styles.hint}>
+                    陌生设备首次接入本机时弹出确认弹窗，防止未经授权的连接
+                  </span>
                 </span>
-              </span>
-              <a className={styles.stepBtn} href="#/lab">
-                打开实验室
-              </a>
-            </li>
-          </>
-        )}
-      </ul>
+                <Switch
+                  checked={confirmIncoming}
+                  onChange={(v) => {
+                    setConfirmIncoming(v);
+                    window.localStorage.setItem("rd.confirmIncoming", v ? "1" : "0");
+                  }}
+                  label="新设备连接前需本机确认"
+                />
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>允许远程原生终端（PTY）</b>
+                  <span className={styles.hint}>
+                    关闭后，远端控制端将无法在本机打开内嵌命令行终端标签
+                  </span>
+                </span>
+                <Switch
+                  checked={allowPty}
+                  onChange={(v) => {
+                    setAllowPty(v);
+                    window.localStorage.setItem("rd.allowPty", v ? "1" : "0");
+                  }}
+                  label="允许远程原生终端"
+                />
+              </li>
+            </ul>
+          </section>
+
+          {/* 4. 网络与中转 */}
+          <section id="sec-network" className={styles.sectionBlock}>
+            <div className={styles.sectionHeader}>
+              <h2 className={styles.sectionTitle}>网络与中转</h2>
+              <span className={styles.sectionDesc}>直连优先，配置中继后自动解锁 9 位设备 ID</span>
+            </div>
+            <ul className={styles.cardGroup}>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>使用自建中继（开启 9 位设备 ID 直连）</b>
+                  <span className={styles.hint}>
+                    支持 Workers HTTPS/WSS 或自建 rd-relay UDP 地址；P2P 打洞失败时自动经加密中继保底。
+                    {relayMsg !== null && ` · ${relayMsg}`}
+                  </span>
+                  {relayReadFailed && (
+                    <span className={styles.hint}>
+                      未能读取当前中继设置（被控服务未启动）——可直接填写并保存，重启后生效
+                    </span>
+                  )}
+                  {relayError !== null && (
+                    <span className={styles.hintError} role="alert">
+                      {relayError}
+                    </span>
+                  )}
+                </span>
+                <span className={styles.inputGroup}>
+                  <input
+                    className={styles.relayInput}
+                    value={relayAddr}
+                    placeholder="https://xxx.workers.dev 或 1.2.3.4:21118"
+                    spellCheck={false}
+                    aria-label="原生中继地址"
+                    aria-invalid={relayError !== null}
+                    onChange={(e) => {
+                      setRelayAddrState(e.currentTarget.value);
+                      setRelayDirty(true);
+                      setRelayError(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={styles.stepBtn}
+                    disabled={!relayDirty}
+                    onClick={() => void onSaveRelay()}
+                  >
+                    保存
+                  </button>
+                </span>
+              </li>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>弱网纠错（FEC）</b>
+                  <span className={styles.hint}>
+                    信号差时画面仍流畅不花屏（带宽多耗约 20%）；下次连接生效
+                    {fecError !== null && ` · 保存失败：${fecError}`}
+                  </span>
+                </span>
+                <Switch
+                  checked={fec === true}
+                  disabled={fec === null}
+                  onChange={(v) => void onFec(v)}
+                  label="弱网纠错（FEC）"
+                />
+              </li>
+              <li className={styles.blockRow}>
+                <details className={styles.details}>
+                  <summary className={styles.detailsSummary}>
+                    中转高级参数与 AI 部署提示词（当前监听端口 {listenPort || "21118"}）
+                  </summary>
+                  <div className={styles.detailsBody}>
+                    <div className={styles.formGrid}>
+                      <label className={styles.formField}>
+                        <span className={styles.fieldLabel}>中转鉴权 Key（选填）</span>
+                        <input
+                          className={styles.relayInput}
+                          value={relayKey}
+                          placeholder="私有中转密钥（若服务端开启）"
+                          spellCheck={false}
+                          aria-label="中转服务器 Key"
+                          onChange={(e) => {
+                            setRelayKey(e.currentTarget.value);
+                            window.localStorage.setItem("rd.relayKey", e.currentTarget.value);
+                          }}
+                        />
+                      </label>
+                      <label className={styles.formField}>
+                        <span className={styles.fieldLabel}>本机监听端口</span>
+                        <input
+                          className={styles.relayInput}
+                          value={listenPort}
+                          placeholder="21118"
+                          aria-label="监听端口"
+                          onChange={(e) => {
+                            setListenPort(e.currentTarget.value);
+                            window.localStorage.setItem("rd.listenPort", e.currentTarget.value);
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <div className={styles.formActions}>
+                      <span className={styles.hint}>
+                        想把中转或空间站部署到自有服务器？复制规范化提示词交给 AI 助手即可。
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.stepBtn}
+                        onClick={() => {
+                          void navigator.clipboard
+                            ?.writeText(AI_SELFHOST_DEPLOY_PROMPT)
+                            .then(() => {
+                              setAiPromptCopied(true);
+                              window.setTimeout(() => setAiPromptCopied(false), 2000);
+                            })
+                            .catch(() => undefined);
+                        }}
+                      >
+                        {aiPromptCopied ? "已复制提示词" : "复制 AI 部署提示词"}
+                      </button>
+                    </div>
+                  </div>
+                </details>
+              </li>
+
+              {advancedMode && (
+                <>
+                  <li className={styles.subSection}>极客网络选项（高级模式）</li>
+                  <li className={styles.row}>
+                    <span className={styles.label}>
+                      <b>NAT 穿透探测（STUN 自动优选）</b>
+                      <span className={styles.hint}>
+                        {stunStatus
+                          ? `后台自动维护 · 已就绪 ${stunStatus.readyCount} 节点${
+                              stunStatus.bestRttMs !== null ? ` · 最佳 ${stunStatus.bestRttMs} ms` : ""
+                            }${stunStatus.bestServer ? ` (${stunStatus.bestServer})` : ""}`
+                          : "启动时自动后台拉取公共 STUN 并测速择优"}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.stepBtn}
+                      disabled={stunRefreshing || stunStatus?.refreshing}
+                      onClick={() => void onRefreshStun()}
+                    >
+                      {stunRefreshing || stunStatus?.refreshing ? "测速中…" : "重新测速"}
+                    </button>
+                  </li>
+
+                  <li className={styles.blockRow}>
+                    <div className={styles.label}>
+                      <b>SSH 一键部署自建中转服务器</b>
+                      <span className={styles.hint}>
+                        填入 Linux 服务器 SSH 信息，一键上传并配置守护进程与防火墙，成功后自动回填保存中继地址。
+                      </span>
+                    </div>
+                    <div className={styles.formGrid}>
+                      <label className={styles.formField}>
+                        <span className={styles.fieldLabel}>服务器 IP / 域名</span>
+                        <input
+                          className={styles.relayInput}
+                          value={sshHost}
+                          placeholder="如 1.2.3.4"
+                          spellCheck={false}
+                          aria-label="SSH 服务器地址"
+                          onChange={(e) => setSshHost(e.currentTarget.value)}
+                        />
+                      </label>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                        <label className={styles.formField}>
+                          <span className={styles.fieldLabel}>SSH 端口</span>
+                          <input
+                            className={styles.relayInput}
+                            value={sshPort}
+                            placeholder="22"
+                            spellCheck={false}
+                            aria-label="SSH 端口"
+                            onChange={(e) => setSshPort(e.currentTarget.value)}
+                          />
+                        </label>
+                        <label className={styles.formField}>
+                          <span className={styles.fieldLabel}>用户名</span>
+                          <input
+                            className={styles.relayInput}
+                            value={sshUser}
+                            placeholder="root"
+                            spellCheck={false}
+                            aria-label="SSH 用户名"
+                            onChange={(e) => setSshUser(e.currentTarget.value)}
+                          />
+                        </label>
+                      </div>
+                      {sshAuthMode === "key" && (
+                        <label className={`${styles.formField} ${styles.formFieldFull}`}>
+                          <span className={styles.fieldLabel}>私钥路径（选填，留空自动使用 ~/.ssh）</span>
+                          <input
+                            className={styles.relayInput}
+                            value={sshKeyPath}
+                            placeholder="~/.ssh/id_ed25519"
+                            spellCheck={false}
+                            aria-label="SSH 私钥路径"
+                            onChange={(e) => setSshKeyPath(e.currentTarget.value)}
+                          />
+                        </label>
+                      )}
+                      <label className={styles.formField}>
+                        <span className={styles.fieldLabel}>中继部署模式</span>
+                        <select
+                          className={styles.select}
+                          style={{ maxWidth: "none", width: "100%" }}
+                          value={sshMode}
+                          aria-label="中继部署模式"
+                          onChange={(e) => setSshMode(e.currentTarget.value as "udp" | "docker")}
+                        >
+                          <option value="udp">原生 UDP（延迟最低）</option>
+                          <option value="docker">Docker + 自动 HTTPS</option>
+                        </select>
+                      </label>
+                      {sshMode === "docker" ? (
+                        <label className={styles.formField}>
+                          <span className={styles.fieldLabel}>中继域名（Docker HTTPS 必填）</span>
+                          <input
+                            className={styles.relayInput}
+                            value={sshDomain}
+                            placeholder="relay.example.com"
+                            spellCheck={false}
+                            aria-label="中继域名"
+                            onChange={(e) => setSshDomain(e.currentTarget.value)}
+                          />
+                        </label>
+                      ) : (
+                        <div />
+                      )}
+                    </div>
+                    <div className={styles.formActions}>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                        <SshCredentials
+                          mode={sshAuthMode}
+                          onMode={setSshAuthMode}
+                          password={sshPassword}
+                          onPassword={setSshPassword}
+                          busy={sshBusy}
+                        />
+                        {sshIdentity.view}
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.stepBtn}
+                        disabled={sshBusy || sshHost.trim().length === 0}
+                        onClick={() => void onDeployRelaySsh()}
+                      >
+                        {sshBusy ? "部署中…" : "一键上传并部署"}
+                      </button>
+                    </div>
+                    {sshError !== null && (
+                      <span className={styles.hintError} role="alert">
+                        {sshError}
+                      </span>
+                    )}
+                    {sshResult !== null && (
+                      <span className={sshResult.ok ? styles.hint : styles.hintError}>
+                        {sshResult.summary}
+                      </span>
+                    )}
+                    {sshResult !== null && sshResult.log.trim().length > 0 && (
+                      <pre className={styles.logPre}>{sshResult.log}</pre>
+                    )}
+                  </li>
+
+                  <li className={styles.subSection}>EasyTier 组网（跨网 mesh）</li>
+                  {et === null ? (
+                    <li className={styles.row}>
+                      <span className={styles.label}>
+                        <span className={styles.hint}>
+                          EasyTier 设置读取中（或被控服务未启动——保存不受影响）
+                        </span>
+                      </span>
+                    </li>
+                  ) : (
+                    <>
+                      <li className={styles.row}>
+                        <span className={styles.label}>
+                          <b>启用 EasyTier 组网</b>
+                          <span className={styles.hint}>
+                            去中心化 mesh 虚拟局域网（需本机安装 EasyTier，重启 rd 后生效）。
+                            {etMsg !== null && ` · ${etMsg}`}
+                          </span>
+                          {etError !== null && (
+                            <span className={styles.hintError} role="alert">
+                              {etError}
+                            </span>
+                          )}
+                        </span>
+                        <Switch
+                          checked={et.enabled}
+                          onChange={(v) => {
+                            setEt({ ...et, enabled: v });
+                            setEtDirty(true);
+                            setEtError(null);
+                          }}
+                          label="启用 EasyTier 组网"
+                        />
+                      </li>
+                      <li className={styles.row}>
+                        <span className={styles.label}>
+                          <b>免管理员模式</b>
+                          <span className={styles.hint}>
+                            不创建虚拟网卡（控制端用下方端口转发规则接入对端）。
+                          </span>
+                        </span>
+                        <Switch
+                          checked={et.noTun}
+                          onChange={(v) => {
+                            setEt({ ...et, noTun: v });
+                            setEtDirty(true);
+                          }}
+                          label="免管理员模式"
+                        />
+                      </li>
+                      <li className={styles.blockRow}>
+                        <div className={styles.formGrid}>
+                          <label className={styles.formField}>
+                            <span className={styles.fieldLabel}>网络名</span>
+                            <input
+                              className={styles.relayInput}
+                              value={et.networkName}
+                              placeholder="rd-mesh"
+                              spellCheck={false}
+                              aria-label="EasyTier 网络名"
+                              onChange={(e) => {
+                                setEt({ ...et, networkName: e.currentTarget.value });
+                                setEtDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label className={styles.formField}>
+                            <span className={styles.fieldLabel}>网络密钥</span>
+                            <input
+                              className={styles.relayInput}
+                              type="password"
+                              value={et.networkSecret}
+                              placeholder="两端一致即可"
+                              spellCheck={false}
+                              aria-label="EasyTier 网络密钥"
+                              onChange={(e) => {
+                                setEt({ ...et, networkSecret: e.currentTarget.value });
+                                setEtDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label className={styles.formField}>
+                            <span className={styles.fieldLabel}>easytier-core 路径</span>
+                            <input
+                              className={styles.relayInput}
+                              value={et.binaryPath}
+                              placeholder="C:\tools\easytier\easytier-core.exe"
+                              spellCheck={false}
+                              aria-label="easytier-core 路径"
+                              onChange={(e) => {
+                                setEt({ ...et, binaryPath: e.currentTarget.value });
+                                setEtDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label className={styles.formField}>
+                            <span className={styles.fieldLabel}>静态虚拟 IP（选填）</span>
+                            <input
+                              className={styles.relayInput}
+                              value={et.virtualIp}
+                              placeholder="10.126.126.2/24"
+                              spellCheck={false}
+                              aria-label="EasyTier 静态虚拟 IP"
+                              onChange={(e) => {
+                                setEt({ ...et, virtualIp: e.currentTarget.value });
+                                setEtDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label className={`${styles.formField} ${styles.formFieldFull}`}>
+                            <span className={styles.fieldLabel}>引导节点（逗号分隔，留空仅局域网发现）</span>
+                            <input
+                              className={styles.relayInput}
+                              value={et.peerUrls.join(",")}
+                              placeholder="tcp://public.easytier.top:11010"
+                              spellCheck={false}
+                              aria-label="EasyTier 引导节点"
+                              onChange={(e) => {
+                                const urls = e.currentTarget.value
+                                  .split(",")
+                                  .map((s) => s.trim())
+                                  .filter((s) => s.length > 0);
+                                setEt({ ...et, peerUrls: urls });
+                                setEtDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label className={`${styles.formField} ${styles.formFieldFull}`}>
+                            <span className={styles.fieldLabel}>
+                              转发规则（免管理员模式用，格式 对端虚拟IP:rd端口@本地端口）
+                            </span>
+                            <textarea
+                              className={styles.relayInput}
+                              value={et.forwards.join("\n")}
+                              placeholder="10.126.126.3:21118@21130"
+                              rows={2}
+                              spellCheck={false}
+                              aria-label="EasyTier 转发规则"
+                              onChange={(e) => {
+                                const lines = e.currentTarget.value
+                                  .split(/\r?\n/)
+                                  .filter((s) => s.trim().length > 0);
+                                setEt({ ...et, forwards: lines });
+                                setEtDirty(true);
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <div className={styles.formActions}>
+                          <span className={styles.hint}>仅在启用 EasyTier 或修改节点/转发规则后需要保存。</span>
+                          <button
+                            type="button"
+                            className={styles.stepBtn}
+                            disabled={!etDirty}
+                            aria-label="保存 EasyTier 设置"
+                            onClick={() => void onSaveEasytier()}
+                          >
+                            保存
+                          </button>
+                        </div>
+                      </li>
+                    </>
+                  )}
+                </>
+              )}
+            </ul>
+          </section>
+
+          {/* 5. 键鼠与终端 */}
+          <section id="sec-control" className={styles.sectionBlock}>
+            <div className={styles.sectionHeader}>
+              <h2 className={styles.sectionTitle}>键鼠与终端</h2>
+              <span className={styles.sectionDesc}>内嵌终端字号、热键映射与常用命令短语</span>
+            </div>
+            <ul className={styles.cardGroup}>
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>终端默认字号</b>
+                  <span className={styles.hint}>
+                    终端内也可 Ctrl+= / Ctrl+- 调整（{FONT_SIZE_MIN}~{FONT_SIZE_MAX}）
+                  </span>
+                </span>
+                <span className={styles.stepper}>
+                  <button
+                    type="button"
+                    className={styles.stepBtn}
+                    aria-label="减小字号"
+                    onClick={() => onFont(-1)}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepValue}>{fontPx}px</span>
+                  <button
+                    type="button"
+                    className={styles.stepBtn}
+                    aria-label="增大字号"
+                    onClick={() => onFont(1)}
+                  >
+                    +
+                  </button>
+                </span>
+              </li>
+              {IS_MAC && (
+                <li className={styles.row}>
+                  <label className={styles.label}>
+                    <b>macOS：Cmd 组合键映射为远端 Ctrl</b>
+                    <span className={styles.hint}>
+                      控制 Windows / Linux 远端时将本机 Command 自动映射为 Ctrl
+                    </span>
+                  </label>
+                  <Switch
+                    checked={cmdToCtrl}
+                    onChange={onCmdToCtrl}
+                    label="Cmd 组合键映射为远端 Ctrl"
+                  />
+                </li>
+              )}
+              <li className={styles.blockRow}>
+                <details className={styles.details}>
+                  <summary className={styles.detailsSummary}>
+                    自定义常用语（已保存 {phrases.length} 条 · 点击展开管理）
+                  </summary>
+                  <div className={styles.detailsBody}>
+                    <span className={styles.hint}>
+                      本页可直接新增与删除，与悬浮工具栏「常用语」面板同步（内置 5 条不可删）
+                    </span>
+                    <div className={styles.phrases}>
+                      {phrases.length === 0 && (
+                        <span className={styles.hint}>暂无自定义短语</span>
+                      )}
+                      {phrases.map((p) => (
+                        <span key={p} className={styles.phrase}>
+                          {p}
+                          <button
+                            type="button"
+                            className={styles.phraseDel}
+                            aria-label={`删除常用语「${p}」`}
+                            onClick={() => removePhrase(p)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className={styles.phraseAdd}>
+                      <input
+                        type="text"
+                        className={styles.phraseInput}
+                        value={phraseInput}
+                        placeholder="添加常用短语（回车或点添加）"
+                        aria-label="新增常用短语"
+                        onChange={(e) => setPhraseInput(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addPhrase();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className={styles.phraseAddBtn}
+                        onClick={addPhrase}
+                      >
+                        添加
+                      </button>
+                    </div>
+                  </div>
+                </details>
+              </li>
+            </ul>
+          </section>
+
+          {/* 6. 更新与关于 */}
+          <section id="sec-about" className={styles.sectionBlock}>
+            <div className={styles.sectionHeader}>
+              <h2 className={styles.sectionTitle}>更新与关于</h2>
+              <span className={styles.sectionDesc}>授权许可、版本通道与故障诊断</span>
+            </div>
+            <ul className={styles.cardGroup}>
+              <AndroidHostPanel
+                sectionClassName={styles.subSection}
+                rowClassName={styles.row}
+                labelClassName={styles.label}
+                hintClassName={styles.hint}
+                btnClassName={styles.stepBtn}
+                inputClassName={styles.relayInput}
+                selectClassName={styles.select}
+              />
+              <li className={styles.row}>
+                <span className={styles.label}>
+                  <b>
+                    应用更新{" "}
+                    {(isBetaBuild(APP_VERSION) || updateChannel === "beta") && (
+                      <BetaBadge compact />
+                    )}
+                  </b>
+                  <span className={styles.hint}>
+                    当前版本 v{APP_VERSION} ·{" "}
+                    {updater.state.phase === "idle" && "当前已是最新。"}
+                    {updater.state.phase === "available" &&
+                      `发现新版本 v${updater.state.pending.info.version}。`}
+                    {updater.state.phase === "downloading" &&
+                      updater.state.pct !== null &&
+                      `正在下载（${updater.state.pct}%）…`}
+                    {updater.state.phase === "error" &&
+                      `检查失败：${updater.state.message}`}
+                  </span>
+                </span>
+                <span className={styles.actionsRow}>
+                  <select
+                    className={styles.select}
+                    aria-label="更新通道"
+                    value={updateChannel}
+                    onChange={(e) =>
+                      setUpdateChannel(e.currentTarget.value === "beta" ? "beta" : "stable")
+                    }
+                  >
+                    <option value="stable">稳定版（推荐）</option>
+                    <option value="beta">测试版（Beta）</option>
+                  </select>
+                  {updater.state.phase === "available" && (
+                    <button
+                      type="button"
+                      className={styles.stepBtn}
+                      onClick={() => void updater.install()}
+                    >
+                      下载并安装
+                    </button>
+                  )}
+                  {updater.state.phase === "ready" && (
+                    <button
+                      type="button"
+                      className={styles.stepBtn}
+                      onClick={updater.restart}
+                    >
+                      重启应用
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.stepBtn}
+                    disabled={
+                      updater.state.phase === "checking" ||
+                      updater.state.phase === "downloading"
+                    }
+                    onClick={() => void updater.checkNow()}
+                  >
+                    {updater.state.phase === "checking" ? "检查中…" : "检查更新"}
+                  </button>
+                </span>
+              </li>
+              <li className={styles.blockRow}>
+                <details className={styles.details}>
+                  <summary className={styles.detailsSummary}>
+                    {license?.plan === "pro"
+                      ? `专业版（Pro）${license.name ? ` · ${license.name}` : ""}（点击管理授权）`
+                      : "免费版（Free）· 点击粘贴专业版授权码"}
+                  </summary>
+                  <div className={styles.detailsBody}>
+                    <div className={styles.formActions}>
+                      <span className={styles.label}>
+                        <span className={styles.hint}>
+                          {license?.plan === "pro"
+                            ? `已解锁全部专业能力，支持最多 ${license.devicesMax} 台受信任设备。`
+                            : `永久免费使用全部核心功能（限 ${license?.devicesMax ?? 2} 台受信任设备、1 路并发连接）。`}
+                          {licenseMsg !== null && ` · ${licenseMsg}`}
+                        </span>
+                        {licenseError !== null && (
+                          <span className={styles.hintError} role="alert">
+                            {licenseError}
+                          </span>
+                        )}
+                      </span>
+                      <span className={styles.inputGroup}>
+                        <input
+                          className={styles.relayInput}
+                          value={licenseInput}
+                          placeholder="粘贴 RD1. 开头的授权码"
+                          spellCheck={false}
+                          aria-label="授权码"
+                          aria-invalid={licenseError !== null}
+                          onChange={(e) => {
+                            setLicenseInput(e.currentTarget.value);
+                            setLicenseError(null);
+                            setLicenseMsg(null);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className={styles.stepBtn}
+                          disabled={licenseBusy || licenseInput.trim().length === 0}
+                          onClick={() => void onActivateLicense()}
+                        >
+                          {licenseBusy ? "激活中…" : "激活"}
+                        </button>
+                      </span>
+                    </div>
+                  </div>
+                </details>
+              </li>
+              {advancedMode && (
+                <li className={styles.row}>
+                  <span className={styles.label}>
+                    <b>本机崩溃记录</b>
+                    <span className={styles.hint}>
+                      {crashes === null
+                        ? "读取失败（被控服务未启动）"
+                        : crashes.length === 0
+                          ? "无崩溃记录。"
+                          : `共 ${crashes.length} 条（只含元数据，无屏幕或输入内容）。最新：${crashes[0]?.message ?? ""}`}
+                      {" "}上报会打开浏览器预填 Issue。
+                    </span>
+                  </span>
+                  <span className={styles.actionsRow}>
+                    <button
+                      type="button"
+                      className={styles.stepBtn}
+                      disabled={crashes === null || crashes.length === 0}
+                      onClick={() => void onReportCrash()}
+                    >
+                      在浏览器上报
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.stepBtn}
+                      disabled={crashes === null || crashes.length === 0}
+                      onClick={() => void onClearCrash()}
+                    >
+                      清除记录
+                    </button>
+                  </span>
+                </li>
+              )}
+            </ul>
+          </section>
         </div>
       </div>
     </main>

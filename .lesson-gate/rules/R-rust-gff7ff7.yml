@@ -1,0 +1,23 @@
+language: rust
+message: 无条件 `use std::os::unix::process::CommandExt`：`std::os::unix::*` 下的 trait
+  只在 Unix 目标上存在，use 语句本身也会在编译期解析，Windows 下直接编译失败。请给 use 行加 `#[cfg(target_family =
+  "unix")]`，并保证所有依赖该 trait 平台方法（如 pre_exec）的调用点同样用 cfg 覆盖，或提供跨平台抽象。
+rule:
+  pattern: use std::os::unix::process::CommandExt;
+  not:
+    follows:
+      kind: attribute_item
+      regex: cfg
+      stopBy: neighbor
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '规则精确匹配无条件导入 std::os::unix::process::CommandExt 的 use 声明。通过 not: follows 排除前面紧邻
+  cfg 属性节点(attribute_item)的情况，因此修复后带 #[cfg(target_family = "unix")] 的 use 不会命中。'
+id: r-rust-gff7ff7
+severity: warning

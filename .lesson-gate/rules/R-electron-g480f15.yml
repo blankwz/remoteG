@@ -1,0 +1,16 @@
+language: rust
+message: 用宿主侧猜出的 scale 在 LogicalSize/PhysicalSize 之间分支设置窗口尺寸，会混用逻辑像素与物理像素：webkit webview
+  在分数缩放下的实际 DPR ≠ GTK 的 scale_factor，任何基于猜测或环境变量 hack 的分支都会在某些桌面环境失配。正确做法是让前端上报 window.devicePixelRatio（唯一权威来源，需钳位
+  is_finite 且 0.5..=4.0、去抖差值 < 0.005），后端所有尺寸统一按 css × ratio 换算成 PhysicalSize 设置，不留逻辑/物理像素分支。
+rule:
+  any:
+  - pattern: set_size(LogicalSize::new($$$A))
+  - pattern: host_width($$$A)
+  - pattern: host_height($$$A)
+files:
+- '**/*.rs'
+note: 三个分支都只命中修复前的错误写法：set_size(LogicalSize::new(...)) 是逻辑/物理像素分支 API 的混用点；host_width/host_height
+  是基于猜测 scale（IRIS_X11_WEBVIEW_SCALE 环境变量 hack）计算出的尺寸辅助函数，修复后代码已全部删除并用 host_size(…)->PhysicalSize
+  替代，因此修复后文件 0 命中。注意没有把 webview_scale() 本身列为命中目标，因为修复后的代码仍保留它作为启动种子值。
+id: r-electron-g480f15
+severity: warning

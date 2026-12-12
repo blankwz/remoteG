@@ -1,0 +1,19 @@
+language: rust
+message: '`Default`（std 专属类型）被混在无门控的 `use crate::lib::{...}` 顶层导入中，no_std 构建会因缺少该符号而编译失败。请把
+  `Default` 拆出来单独导入，并用 `#[cfg(feature = "std")]` 门控；同时在 Cargo.toml 中将依赖设为 `default-features
+  = false` 并让 `std` feature 联动上游（如 `std = ["itoa/std"]`）。'
+rule:
+  pattern: use crate::lib::{$$$ITEMS};
+  regex: Default
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 匹配未加 cfg 门控的 `use crate::lib::{...}` 中混入 `Default` 的写法；修复后 `Default` 被单独用 `#[cfg(feature
+  = "std")]` 门控导入，花括号列表中不再含 `Default`，因此 0 命中。
+id: r-rust-g1140d1
+severity: warning

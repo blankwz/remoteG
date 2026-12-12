@@ -1,0 +1,24 @@
+language: rust
+message: clamp 的边界写成了 `(MIN).min(当前值)` / `(MAX).max(当前值)`，允许区间变成以当前值为中心的动态区间，clamp
+  失去硬约束作用。边界必须是固定常量区间，例如 `new.clamp(MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL)`，不要把当前值掺进边界表达式。
+rule:
+  pattern: $X.clamp($A.min($V), $B.max($V))
+  inside:
+    kind: call_expression
+    has:
+      kind: field_expression
+      has:
+        kind: field_identifier
+        regex: ^set$
+      stopBy: end
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 只匹配 clamp 边界与当前值混合的写法（区间包含当前值，约束失效），不会命中使用固定常量边界的正确写法；也不针对 queue_draw，因为 adjustment
+  信号回调中的 queue_draw 是合法的。
+id: r-rust-g02f170
+severity: warning

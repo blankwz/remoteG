@@ -1,0 +1,13 @@
+language: rust
+message: 解析 /proc/pid/stat 时用 skip_while 找第一个 ')' 定界符是错的：comm 字段是自由文本，可以包含 ')'，例如
+  `83 (Thre.(<lambda>)) S ...`，找第一个 ')' 会取错状态字段。应改为贪婪匹配行内最后一个 ')'，例如正则 `r"(?-u)^\d+
+  \(.+\) (\w)"`（`.+` 默认贪婪），或用 rfind(b')') 从行尾反推，并为 comm 含 ')' 的场景补显式测试用例。
+rule:
+  pattern: $S.iter().skip_while(|$X| **$X != b')')
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 只命中『迭代器 skip_while 找第一个 b')' 定界符』这一错误写法；修复后的正则/lazy_static 写法不会被命中。
+id: r-rust-g2e5fd9
+severity: warning

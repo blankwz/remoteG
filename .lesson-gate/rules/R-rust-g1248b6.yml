@@ -1,0 +1,21 @@
+language: rust
+message: 不要用 `existing.is_none()` 判断后走“仅插入”路径来隐式决定同步行为——数据缺失（零行）不等于“无事发生”，会造成重复注册/状态推断错误。应改成
+  `if let Some(existing) = ...` 的 upsert：已存在则更新，不存在才插入，信息应来自协议响应中显式回带的完整记录（如 DeviceRecord），而不是对本地副作用的推断。
+rule:
+  all:
+  - pattern: if $E.is_none() { $$$BODY }
+  - has:
+      pattern: $V.insert($$$)
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 匹配「if x.is_none() { ... insert ... }」这种把数据缺失当状态推断、只插入不更新的写法；修复后代码是 `if let Some(existing)
+  = ...` 的 upsert 且信息来自响应中显式回带的 DeviceRecord，两者结构不同故 0 误报。
+id: r-rust-g1248b6
+severity: warning

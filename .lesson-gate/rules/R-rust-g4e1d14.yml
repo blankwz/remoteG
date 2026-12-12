@@ -1,0 +1,17 @@
+language: rust
+message: 项目统一使用 rustls + webpki-roots 作为 TLS 后端，禁止使用 native-tls（它会绑定系统 OpenSSL，增加交叉编译成本并导致两套证书验证行为不一致）。请改用
+  rustls::ClientConfig + tokio_postgres_rustls::MakeRustlsConnect，并移除 Cargo.toml 中任何启用
+  native-tls/openssl 的 features。
+rule:
+  kind: call_expression
+  regex: (native_tls::TlsConnector|postgres_native_tls::MakeTlsConnector)
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配 native_tls::TlsConnector 和 postgres_native_tls::MakeTlsConnector 的调用表达式，不会命中
+  rustls 相关的正确写法。
+id: r-rust-g4e1d14
+severity: warning

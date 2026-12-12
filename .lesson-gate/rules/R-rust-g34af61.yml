@@ -1,0 +1,14 @@
+language: rust
+message: 容量判断使用 <= 造成 off-by-one：`used.len() <= limit` 会把'已满'误判为'仍可分配'，资源池多分配一个。len()
+  从 0 计数、limit 是允许的最大数量，可分配条件应为 `len < limit`。请改为 `<`，并补充边界测试：第 limit+1 次分配必须失败。
+rule:
+  pattern: $X.len() <= $Y as usize
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 窄匹配：只捕获 `.len() <= N as usize` 这一具体形态，修复后的 `<` 写法不会命中。若上限不是 `as usize` 转换（如直接比较
+  `<= limit`），需要另行扩展规则，但为避免误报（max 语义为 exclusive 上界时 `<=` 合法），本规则保持最窄。
+id: r-rust-g34af61
+severity: warning

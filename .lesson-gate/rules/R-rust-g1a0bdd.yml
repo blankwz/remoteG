@@ -1,0 +1,19 @@
+language: rust
+message: f32 反序列化复用了 f64 快速路径（先 parse 成 f64 再 `as f32`），两层舍入不可交换：字符串→f64 的 round-to-nearest
+  已经把值量化到 f64 网格，再 cast 到 f32 可能产生 off-by-one ULP 误差（尤其当十进制位于 f32 tie-break 边界）。应回读原始字节串，用
+  f32 的解析器一次舍入到位：`raw_str.parse::<f32>().unwrap_or(f64_val as f32)`，最后 `visitor.visit_f32(f)`。
+rule:
+  any:
+  - pattern: impl_deserialize_number!(deserialize_f32)
+  - pattern: deserialize_numeric_key!(deserialize_f32)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 本规则只针对本次 bug 的精确写法：f32 仍走 `impl_deserialize_number!` 或单参 `deserialize_numeric_key!`（即借用
+  f64 快速路径）。修复后的代码里 `impl_deserialize_number!(deserialize_f32)` 被手写 fn 替代，`deserialize_numeric_key!`
+  变成双参 `(deserialize_f32, deserialize_f32)`，均不会被命中。
+id: r-rust-g1a0bdd
+severity: warning

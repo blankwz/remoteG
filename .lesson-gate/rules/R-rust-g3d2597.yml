@@ -1,0 +1,24 @@
+language: rust
+message: 后台任务通过 Arc::clone(self) 持有 owner 的强引用且缺少取消机制（无 CancellationToken/TaskTracker），manager
+  在任务存活期间永不 drop，造成共享状态/metric/锁条目等按 key 动态创建的资源在长驻进程中无限累积。改为 Arc::downgrade(self)
+  + Weak::upgrade 循环，并用 CancellationToken/TaskTracker（如 run_until_cancelled_owned）给任务配对回收路径。
+rule:
+  all:
+  - pattern: let $MANAGER = Arc::clone(self)
+  - inside:
+      kind: function_item
+      has:
+        pattern: tokio::spawn(async move { $$$BODY })
+        stopBy: end
+      stopBy: end
+constraints:
+  MANAGER:
+    regex: ^manager$
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 只命中『let manager = Arc::clone(self); + tokio::spawn(async move {...})』这一错误写法；修复后用
+  Arc::downgrade + tasks.spawn_on/run_until_cancelled_owned，不再出现 Arc::clone(self)
+  后接裸 tokio::spawn，因此 0 命中。
+id: r-rust-g3d2597
+severity: warning

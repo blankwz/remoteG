@@ -1,0 +1,13 @@
+language: swift
+message: 'Package.swift 的 platforms 用了字符串字面量的高版本号（如 .iOS("18.4.0")），这是按开发环境/想用的最新特性随手抬高的最低部署版本，可能与依赖实际要求的最低版本漂移。请先核对每个依赖声明的最低要求，取兼容下限，并写成
+  .iOS(.v15) 这样的具名版本（与宿主框架一致）；新特性需求交给运行时 if #available 守卫，而不是抬高最低版本。'
+rule:
+  pattern: .iOS($VER)
+files:
+- '**/Package.swift'
+note: 只命中 .iOS("18.4.0") 这类字符串字面量/数字形式的最低版本声明；修复后的 .iOS(.v15) 是成员表达式，不含数字开头文本，0 命中。
+id: r-dart-g9fae92
+severity: warning
+constraints:
+  VER:
+    regex: ^\"?\d

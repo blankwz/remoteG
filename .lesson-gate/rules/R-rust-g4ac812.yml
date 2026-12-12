@@ -1,0 +1,16 @@
+language: rust
+message: 调用 `apply` 时额外传入了字符串 func 参数（如 "ST_Rotate"）：这是被 cfg/feature gate 隐藏的旧式内部导出写法，full
+  tier 下编译照常通过、CI 不报错，但非 full tier 会因缺失导出/组合未构建而腐烂。请改为统一的 `apply(bytes, transform)`
+  两参形式，编码细节下沉到 `crate::coords`；并确保每个声明 tier 都有独立 clippy/build 验证。
+rule:
+  pattern: apply($BYTES, $T, $NAME)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 规则精准抓取：对本地函数 apply 的三参调用且第三参为字符串字面量（旧的 func-name 分发残留）。修复后 apply 只有两参，0 命中。
+id: r-rust-g4ac812
+severity: warning
+constraints:
+  NAME:
+    kind: string_literal

@@ -1,0 +1,27 @@
+language: rust
+message: 命令行转义被当成个别调用点的局部细节：Windows 没有进程级 argv 数组，CreateProcess、注册表 Run 键、计划任务收到的都是一条命令行字符串，由接收方按
+  MSVCRT/CommandLineToArgvW 规则重新切分，空格是默认分隔符——含空格路径不加引号会在第一个空格处断开，自启动只在真实用户机器上静默失效；且转义不能只做简单
+  wrap：引号前每个反斜杠翻倍再补 1 个、结尾反斜杠全部翻倍（否则会转义掉收尾引号）。请收敛为统一边界契约：一份实现 MSVCRT 规则的共享 helper（如
+  crate::core::windows_args::quote_arg）供所有命令行 sink 复用，或改用 argv 数组 API（Command::arg
+  等）避免拼单条字符串。
+rule:
+  any:
+  - kind: call_expression
+    has:
+      field: function
+      kind: identifier
+      regex: ^quote_windows_arg$
+  - kind: function_item
+    has:
+      field: name
+      kind: identifier
+      regex: ^quote_windows_arg$
+files:
+- '**/*.rs'
+note: 刻意收窄：只命中本次 bug 的模块私有手写 quoter（quote_windows_arg）的定义与所有未限定调用点（restart_args 的
+  map、scheduled_task_action 的 format! 及 assert_eq! 宏展开后的调用）。修复后代码统一走限定路径 windows_args::quote_arg，其
+  call_expression 的 function 字段是 scoped_identifier 而非 identifier，且文件中已不存在 quote_windows_arg
+  标识符，因此整份修复后文件 0 命中。补测试向量时必须覆盖含空格路径、内嵌引号、结尾反斜杠三种，并最好做 CommandLineToArgvW 切分 round-trip
+  验证；能用 argv 数组 API 就不要拼单条字符串。
+id: r-rust-g2d1612
+severity: warning

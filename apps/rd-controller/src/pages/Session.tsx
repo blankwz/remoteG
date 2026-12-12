@@ -31,6 +31,8 @@ import { WindowSidebar } from "../session/WindowSidebar";
 import { TermView } from "../term/TermView";
 import {
   closeWindow,
+  requestClipboardImage,
+  sendClipboardImage,
   setDisplayWidth,
   subscribeVdisplayState,
 } from "../api/session";
@@ -39,6 +41,18 @@ import { disconnectDevice, rememberHostVersion } from "../api/devices";
 import { launchRemoteApp } from "../api/files";
 import { FloatingToolbar, QUALITY_LABEL, type Quality } from "../session/FloatingToolbar";
 import { FilesPanel } from "../session/FilesPanel";
+import { isTauriRuntime } from "../api/bridge";
+import { openWindowTabPopout } from "../ui/openSessionWindow";
+import { t, useLocale } from "../i18n";
+import {
+  applyBadgeUpdate,
+  extractBadgeFromTitle,
+  formatNotificationToast,
+  lookupBadgeForTitle,
+  sumRemoteBadges,
+  type RemoteBadgeUpdatePayload,
+  type RemoteNotificationPayload,
+} from "../session/remoteBadges";
 import {
   TERMINAL_PRESETS,
   loadCustomLaunchers,
@@ -223,6 +237,7 @@ interface TermTab {
 type SessionTab = WindowTab | TermTab;
 
 export function Session({ deviceId }: { deviceId: string }) {
+  const [locale] = useLocale();
   const [tabs, setTabs] = useState<readonly SessionTab[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** HUD 信息显隐（默认隐藏；工具栏 ℹ 或 Ctrl+Shift+H 切换，2026-10-27 用户反馈）。 */
@@ -244,6 +259,15 @@ export function Session({ deviceId }: { deviceId: string }) {
   const [remoteCursor, setRemoteCursor] = useState<string>("default");
   const [dragHover, setDragHover] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
+  const [audioMuteHost, setAudioMuteHost] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("rd.audioMuteHost") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [remoteBadges, setRemoteBadges] = useState<Record<string, string>>({});
+  const lastSyncedClipImgHashRef = useRef<string>("");
   const [winDropOpen, setWinDropOpen] = useState(false);
   const [winDropList, setWinDropList] = useState<Array<{ id: string; title: string; process: string }>>([]);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -556,6 +580,20 @@ function readInitialSidebarOpen(): boolean {
         });
         unsubs.push(u2);
 
+        const u2Img = await listen<{
+          deviceId: string;
+          mimeType: string;
+          contentHash: string;
+          pngBase64: string;
+        }>("remote-clipboard-image-push", (ev) => {
+          if (!alive || ev.payload.deviceId !== deviceId) return;
+          const { contentHash, pngBase64 } = ev.payload;
+          if (!pngBase64 || (contentHash && contentHash === lastSyncedClipImgHashRef.current)) return;
+          if (contentHash) lastSyncedClipImgHashRef.current = contentHash;
+          void call<void>("local_clipboard_write_image", { pngBase64 }).catch(() => undefined);
+        });
+        unsubs.push(u2Img);
+
         const uUpgrade = await listen<{
           deviceId: string;
           fromLabel: string;
@@ -570,6 +608,19 @@ function readInitialSidebarOpen(): boolean {
           );
         });
         unsubs.push(uUpgrade);
+
+        const uNotif = await listen<RemoteNotificationPayload>("remote-notification", (ev) => {
+          if (!alive || ev.payload.deviceId !== deviceId) return;
+          showToast(`🔔 ${formatNotificationToast(ev.payload)}`, false);
+        });
+        unsubs.push(uNotif);
+
+        setRemoteBadges({});
+        const uBadge = await listen<RemoteBadgeUpdatePayload>("remote-badge-update", (ev) => {
+          if (!alive || ev.payload.deviceId !== deviceId) return;
+          setRemoteBadges((prev) => applyBadgeUpdate(prev, ev.payload));
+        });
+        unsubs.push(uBadge);
 
         const { RemoteAudioPlayer } = await import("../audio/RemoteAudioPlayer");
         const player = new RemoteAudioPlayer();
@@ -595,17 +646,49 @@ function readInitialSidebarOpen(): boolean {
           audioPlayerRef.current = null;
         });
 
-        // 本机窗口重新获焦时自动同步本机最新剪贴板到远端（零感 Ctrl+C / Ctrl+V）
+        // 本机窗口重新获焦时自动同步本机最新剪贴板（文本或 PNG 图片）到远端
         const onFocus = () => {
-          if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+          if (typeof navigator === "undefined" || !navigator.clipboard) return;
+          const trySyncImage = async () => {
+            if (!alive || typeof navigator.clipboard.read !== "function") return;
+            try {
+              const items = await navigator.clipboard.read();
+              for (const item of items) {
+                if (!item.types.includes("image/png")) continue;
+                const blob = await item.getType("image/png");
+                if (!alive || blob.size === 0 || blob.size > 4 * 1024 * 1024) return;
+                const head = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
+                const sig = `png:${blob.size}:${Array.from(head).join(",")}`;
+                if (sig === lastSyncedClipImgHashRef.current) return;
+                lastSyncedClipImgHashRef.current = sig;
+                await sendClipboardImage(deviceId);
+                return;
+              }
+            } catch {
+              // 忽略无图片剪贴板权限或非图片场景
+            }
+          };
+
+          if (!navigator.clipboard.readText) {
+            void trySyncImage();
+            return;
+          }
           void navigator.clipboard
             .readText()
             .then((txt: string) => {
-              if (!alive || !txt || txt === lastSyncedClipRef.current) return;
-              lastSyncedClipRef.current = txt;
-              void sendClipboard(deviceId, txt).catch(() => undefined);
+              if (!alive) return;
+              if (txt && txt !== lastSyncedClipRef.current) {
+                lastSyncedClipRef.current = txt;
+                void sendClipboard(deviceId, txt).catch(() => undefined);
+                return;
+              }
+              if (!txt) {
+                void trySyncImage();
+              }
             })
-            .catch(() => undefined);
+            .catch(() => {
+              void trySyncImage();
+            });
         };
         window.addEventListener("focus", onFocus);
         unsubs.push(() => window.removeEventListener("focus", onFocus));
@@ -622,7 +705,15 @@ function readInitialSidebarOpen(): boolean {
             const paths = event.payload.paths ?? [];
             if (paths.length === 0) return;
             showToast(`正在上传 ${paths.length} 个拖拽文件到远端…`, false);
-            void fileSend(deviceId, paths, () => undefined)
+            let lastPct = -1;
+            void fileSend(deviceId, paths, (p) => {
+              if (!alive || p.total <= 0) return;
+              const pct = Math.min(100, Math.round((p.bytes / p.total) * 100));
+              if (pct !== lastPct && (pct % 20 === 0 || pct === 100)) {
+                lastPct = pct;
+                showToast(`正在上传 ${p.name}（${pct}%）…`, false);
+              }
+            })
               .then(() => {
                 if (alive) {
                   showToast(`已自动发送 ${paths.length} 个文件到远端「下载/rd接收」`, false);
@@ -1492,30 +1583,81 @@ function readInitialSidebarOpen(): boolean {
             >
               RD
             </span>
+            {deviceName && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 500,
+                  color: "#cbd5e1",
+                  background: "rgba(148, 163, 184, 0.14)",
+                  border: "1px solid rgba(148, 163, 184, 0.24)",
+                  borderRadius: 999,
+                  padding: "2px 8px",
+                  maxWidth: 140,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
+                }}
+                title={`当前画面来自：${deviceName}`}
+              >
+                {t("session.from_host", locale)} {deviceName}
+              </span>
+            )}
 
             {/* 窗口下拉选择器：点开列出完整桌面与远端窗口，点击即新增标签打开 */}
             <div style={{ position: "relative" }}>
-              <button
-                type="button"
-                className={styles.toolBtn}
-                style={{ padding: "3px 7px", fontSize: 12 }}
-                title="选择远端窗口并新增标签打开"
-                onClick={() => {
-                  const next = !winDropOpen;
-                  setWinDropOpen(next);
-                  setAddMenuOpen(false);
-                  setCtrlCenterOpen(false);
-                  if (next) {
-                    void import("../api/windows").then(({ listWindows }) =>
-                      listWindows(deviceId)
-                        .then((list) => setWinDropList(list))
-                        .catch(() => undefined),
-                    );
-                  }
-                }}
-              >
-                ▾
-              </button>
+              {(() => {
+                const totalRemoteUnread = sumRemoteBadges(remoteBadges);
+                return (
+                  <button
+                    type="button"
+                    className={styles.toolBtn}
+                    style={{
+                      padding: "3px 7px",
+                      fontSize: 12,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                    title={
+                      totalRemoteUnread > 0
+                        ? `选择远端窗口并新增标签打开（远端共有 ${totalRemoteUnread} 条未读消息）`
+                        : "选择远端窗口并新增标签打开"
+                    }
+                    onClick={() => {
+                      const next = !winDropOpen;
+                      setWinDropOpen(next);
+                      setAddMenuOpen(false);
+                      setCtrlCenterOpen(false);
+                      if (next) {
+                        void import("../api/windows").then(({ listWindows }) =>
+                          listWindows(deviceId)
+                            .then((list) => setWinDropList(list))
+                            .catch(() => undefined),
+                        );
+                      }
+                    }}
+                  >
+                    <span>▾</span>
+                    {totalRemoteUnread > 0 && (
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          lineHeight: "14px",
+                          padding: "0 5px",
+                          borderRadius: 999,
+                          background: "#ef4444",
+                          color: "#fff",
+                        }}
+                      >
+                        {totalRemoteUnread > 99 ? "99+" : totalRemoteUnread}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
               {winDropOpen && (
                 <div
                   style={{
@@ -1602,8 +1744,21 @@ function readInitialSidebarOpen(): boolean {
                     tab={tab}
                     tabId={tab.id}
                     fallbackTitle={titleCacheRef.current.get(tab.id) ?? defaultWindowTitle(tab.id)}
+                    remoteBadges={remoteBadges}
                     active={tab.id === activeId}
+                    popoutLabel={t("session.popout_tab", locale)}
                     onSelect={() => setActiveId(tab.id)}
+                    onPopout={
+                      !isMobile && isTauriRuntime() && tabs.length > 1
+                        ? (title) => {
+                            void openWindowTabPopout(deviceId, tab.id, title, deviceName ?? undefined).then(
+                              (ok) => {
+                                if (ok) closeTab(tab.id);
+                              },
+                            );
+                          }
+                        : undefined
+                    }
                     onClose={() => closeTab(tab.id)}
                   />
                 ),
@@ -1797,7 +1952,7 @@ function readInitialSidebarOpen(): boolean {
               onClick={() => {
                 const next = !audioOn;
                 void import("../api/devices").then(({ setRemoteAudio }) =>
-                  setRemoteAudio(deviceId, next)
+                  setRemoteAudio(deviceId, next, audioMuteHost)
                     .then(() => {
                       setAudioOn(next);
                       audioPlayerRef.current?.setMuted(!next);
@@ -1807,7 +1962,7 @@ function readInitialSidebarOpen(): boolean {
                 );
               }}
             >
-              {audioOn ? "声音开" : "静音"}
+              {audioOn ? t("session.audio_on", locale) : t("session.audio_off", locale)}
             </button>
 
             <div style={{ position: "relative" }}>
@@ -1828,7 +1983,7 @@ function readInitialSidebarOpen(): boolean {
                   setAddMenuOpen(false);
                 }}
               >
-                控制中心
+                {t("session.control_center", locale)}
               </button>
               {ctrlCenterOpen && (
                 <div
@@ -2085,7 +2240,7 @@ function readInitialSidebarOpen(): boolean {
                           onClick={() => {
                             const next = !audioOn;
                             void import("../api/devices").then(({ setRemoteAudio }) =>
-                              setRemoteAudio(deviceId, next)
+                              setRemoteAudio(deviceId, next, audioMuteHost)
                                 .then(() => {
                                   setAudioOn(next);
                                   audioPlayerRef.current?.setMuted(!next);
@@ -2096,6 +2251,28 @@ function readInitialSidebarOpen(): boolean {
                           }}
                         >
                           <span>声音（{audioOn ? "已开启" : "已静音"}）</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.toolBtn}
+                          style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", padding: "7px 10px", fontSize: 11.5 }}
+                          onClick={() => {
+                            const nextMuteHost = !audioMuteHost;
+                            setAudioMuteHost(nextMuteHost);
+                            try {
+                              window.localStorage.setItem("rd.audioMuteHost", nextMuteHost ? "1" : "0");
+                            } catch {
+                              // ignore
+                            }
+                            if (audioOn) {
+                              void import("../api/devices").then(({ setRemoteAudio }) =>
+                                setRemoteAudio(deviceId, true, nextMuteHost).catch(() => undefined),
+                              );
+                            }
+                            showToast(nextMuteHost ? "远控声音开启时将自动静音被控端" : "已关闭被控端自动静音", false);
+                          }}
+                        >
+                          <span>{audioMuteHost ? "✓ 远控时静音被控端" : "远控时静音被控端"}</span>
                         </button>
 
                         <div style={{ position: "relative" }}>
@@ -2111,8 +2288,34 @@ function readInitialSidebarOpen(): boolean {
                             <div style={sidePop}>
                               <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void doPrivacy(!privacyOn); setCtrlCenterOpen(false); }}>{privacyOn ? "关闭隐私屏" : "开启隐私黑屏"}</button>
                               <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void doLockScreen(); setCtrlCenterOpen(false); }}>远端锁屏</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void sessionCtlRef.current?.copyToRemote(); setCtrlCenterOpen(false); }}>发送剪贴板</button>
-                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void sessionCtlRef.current?.copyFromRemote(); setCtrlCenterOpen(false); }}>取回剪贴板</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void sessionCtlRef.current?.copyToRemote(); setCtrlCenterOpen(false); }}>发送剪贴板文本</button>
+                              <button type="button" className={styles.toolBtn} style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }} onClick={() => { void sessionCtlRef.current?.copyFromRemote(); setCtrlCenterOpen(false); }}>取回剪贴板文本</button>
+                              <button
+                                type="button"
+                                className={styles.toolBtn}
+                                style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }}
+                                onClick={() => {
+                                  setCtrlCenterOpen(false);
+                                  void sendClipboardImage(deviceId)
+                                    .then((bytes) => showToast(`已发送剪贴板图片（${Math.round(bytes / 1024)} KB）`, false))
+                                    .catch((e) => showToast(`发送图片失败：${errText(e)}`, true));
+                                }}
+                              >
+                                发送剪贴板图片
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.toolBtn}
+                                style={{ width: "100%", justifyContent: "flex-start", textAlign: "left" }}
+                                onClick={() => {
+                                  setCtrlCenterOpen(false);
+                                  void requestClipboardImage(deviceId)
+                                    .then((bytes) => showToast(`已取回远端剪贴板图片（${Math.round(bytes / 1024)} KB）`, false))
+                                    .catch((e) => showToast(`取回图片失败：${errText(e)}`, true));
+                                }}
+                              >
+                                取回剪贴板图片
+                              </button>
                             </div>
                           )}
                         </div>
@@ -2294,7 +2497,7 @@ function readInitialSidebarOpen(): boolean {
                 onToggleAudio={() => {
                   const next = !audioOn;
                   void import("../api/devices").then(({ setRemoteAudio }) =>
-                    setRemoteAudio(deviceId, next)
+                    setRemoteAudio(deviceId, next, audioMuteHost)
                       .then(() => {
                         setAudioOn(next);
                         audioPlayerRef.current?.setMuted(!next);
@@ -2595,21 +2798,28 @@ function readInitialSidebarOpen(): boolean {
           <div
             style={{
               position: "absolute",
-              inset: 0,
+              inset: 12,
               zIndex: 60,
-              background: "rgba(37, 99, 235, 0.22)",
-              border: "3px dashed rgba(96, 165, 250, 0.95)",
+              background: "rgba(9, 9, 11, 0.80)",
+              border: "2px dashed rgba(255, 255, 255, 0.72)",
+              borderRadius: 12,
               display: "flex",
+              flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
+              gap: 8,
               pointerEvents: "none",
-              color: "#fff",
-              fontSize: 20,
-              fontWeight: 600,
-              backdropFilter: "blur(3px)",
+              color: "#fafafa",
+              backdropFilter: "blur(6px)",
+              boxShadow: "0 20px 50px rgba(0, 0, 0, 0.65)",
             }}
           >
-            松开鼠标，立即将文件传送到远端电脑
+            <div style={{ fontSize: 18, fontWeight: 600, letterSpacing: "0.01em" }}>
+              松开鼠标，立即将文件传送到远端电脑
+            </div>
+            <div style={{ fontSize: 12, color: "rgba(228, 228, 231, 0.82)" }}>
+              默认保存至远端「下载 / rd接收」文件夹 · 支持多文件并行入队
+            </div>
           </div>
         )}
         {recordingOn && (
@@ -2883,7 +3093,7 @@ function readInitialSidebarOpen(): boolean {
               const next = !audioOn;
               setAudioOn(next);
               void import("../api/devices")
-                .then(({ setRemoteAudio }) => setRemoteAudio(deviceId, next))
+                .then(({ setRemoteAudio }) => setRemoteAudio(deviceId, next, audioMuteHost))
                 .catch((e: unknown) => {
                   setAudioOn(!next);
                   showToast(`声音切换失败：${errText(e)}`, true);
@@ -2947,11 +3157,14 @@ interface TabButtonProps {
   active: boolean;
   /** 后台暂停提示徽标（P0-3：非激活窗口标签已停止收流解码）。 */
   pausedHint?: boolean;
+  badge?: string | null;
+  popoutLabel?: string;
+  onPopout?: () => void;
   onSelect: () => void;
   onClose: () => void;
 }
 
-/** 标签按钮（两类标签共用外观）。容器 div + 两枚同级真 button——
+/** 标签按钮（两类标签共用外观）。容器 div + 同级真 button——
  * button 内嵌 span[role=button] 是 nested-interactive 违规（R11 D15）。 */
 function TabButton({
   tabId,
@@ -2959,6 +3172,9 @@ function TabButton({
   closeLabel,
   active,
   pausedHint,
+  badge,
+  popoutLabel = "拆出为独立窗口",
+  onPopout,
   onSelect,
   onClose,
 }: TabButtonProps) {
@@ -2974,6 +3190,23 @@ function TabButton({
         onClick={onSelect}
       >
         <span className={styles.tabTitle}>{title}</span>
+        {badge && (
+          <span
+            style={{
+              marginLeft: 5,
+              padding: "0 5px",
+              borderRadius: 999,
+              background: "#ef4444",
+              color: "#ffffff",
+              fontSize: 10,
+              fontWeight: 700,
+              lineHeight: "15px",
+            }}
+            title={`远端未读消息 ${badge}`}
+          >
+            {badge}
+          </span>
+        )}
         {pausedHint === true && (
           <span
             className={styles.tabPaused}
@@ -2983,6 +3216,20 @@ function TabButton({
           </span>
         )}
       </button>
+      {onPopout && (
+        <button
+          type="button"
+          className={styles.tabClose}
+          aria-label={`${popoutLabel} ${title}`}
+          title={popoutLabel}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPopout();
+          }}
+        >
+          ↗
+        </button>
+      )}
       <button
         type="button"
         className={styles.tabClose}
@@ -3004,19 +3251,26 @@ function WindowTabButton({
   tab,
   tabId,
   fallbackTitle,
+  remoteBadges,
   active,
+  popoutLabel,
+  onPopout,
   onSelect,
   onClose,
 }: {
   tab: WindowTab;
   tabId: string;
   fallbackTitle: string;
+  remoteBadges: Record<string, string>;
   active: boolean;
+  popoutLabel?: string;
+  onPopout?: (title: string) => void;
   onSelect: () => void;
   onClose: () => void;
 }) {
   const snapshot = useSyncExternalStore(tab.store.subscribe, tab.store.getSnapshot);
   const title = snapshot.title ?? fallbackTitle;
+  const badge = extractBadgeFromTitle(title) ?? lookupBadgeForTitle(remoteBadges, title);
   return (
     <TabButton
       tabId={tabId}
@@ -3024,6 +3278,9 @@ function WindowTabButton({
       closeLabel={`关闭 ${title}`}
       active={active}
       pausedHint={false}
+      badge={badge}
+      popoutLabel={popoutLabel}
+      onPopout={onPopout ? () => onPopout(title) : undefined}
       onSelect={onSelect}
       onClose={onClose}
     />

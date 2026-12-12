@@ -1,0 +1,21 @@
+language: rust
+message: 使用了 `IsUserAnAdmin`（Shell::IsUserAnAdmin）配合 GUI 子系统（windows_subsystem = "windows"）判定权限：GUI
+  进程没有父控制台，CLI 分支（如 -status/-install）既无法打印输出、cmd 也不会 wait，退出码拿不到。修复：CLI 路径先 AttachConsole(ATTACH_PARENT_PROCESS)
+  并用 CreateFileW("CONOUT$") + SetStdHandle 重建 stdout/stderr 句柄；权限判定改用 OpenProcessToken
+  + GetTokenInformation(TokenElevation)（更可靠且可降级：提权被拒绝时窗口仍以只读打开）；并在帮助文档中说明交互 cmd 需用
+  `start /wait app.exe ...` 才能读到退出码。
+rule:
+  pattern: use windows::Win32::UI::Shell::IsUserAnAdmin;
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.test.rs'
+- '**/*.spec.rs'
+note: 该规则捕获『GUI-subsystem 双模式 exe 仍用 Shell::IsUserAnAdmin 且未重建控制台句柄』这一具体反模式：修复后的实现改用
+  OpenProcessToken/GetTokenInformation(TokenElevation) 并删除了该 import，因此整份修复后文件 0 命中；在其他仓库中只有在引入此
+  API 时才会提示。若项目确实非 GUI-subsystem 且有意使用 IsUserAnAdmin，可按文件路径白名单豁免。
+id: r-rust-g2a9f8a
+severity: warning

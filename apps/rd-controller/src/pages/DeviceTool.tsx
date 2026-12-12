@@ -19,16 +19,19 @@ export function DeviceTool({ kind, deviceId }: { kind: Kind; deviceId?: string }
   const [shell, setShell] = useState("pwsh.exe");
   const [terminalOpen, setTerminalOpen] = useState(false);
   useEffect(() => {
+    if (deviceId) setSelected(deviceId);
+  }, [deviceId]);
+  useEffect(() => {
     let alive = true;
     const refresh = () => listDevices().then(next => {
       if (!alive) return;
-      setDevices(next); setSelected(old => next.some(d => d.id === old) ? old : next[0]?.id ?? "");
+      setDevices(next); setSelected(old => next.some(d => d.id === old) ? old : (deviceId && next.some(d => d.id === deviceId) ? deviceId : next[0]?.id ?? ""));
       setConnected(old => next.some(d => d.id === old && d.online) ? old : null);
     }).catch(e => { if (alive) setError(String(e)); }).finally(() => { if (alive) setLoading(false); });
     void refresh();
     const timer = window.setInterval(() => void refresh(), 3000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, []);
+  }, [deviceId]);
   useEffect(() => { setTerminalOpen(false); setNotice(null); setError(null); }, [selected, kind]);
   const device = devices.find(d => d.id === selected);
   const ready = connected === selected || Boolean(device?.online);

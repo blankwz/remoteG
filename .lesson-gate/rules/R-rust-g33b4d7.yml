@@ -1,0 +1,25 @@
+language: rust
+message: '`let mut builder` 的唯一可变使用点被 `#[cfg(unix)]` 隐藏：在非 unix 目标上编译时看不到任何可变使用，会报
+  unused_mut 警告。请在 `let mut` 上方加 `#[cfg_attr(not(unix), allow(unused_mut))]`，或改用非
+  cfg 依赖的跨平台写法（如 builder 方法链）让 mut 在所有 target 上都被使用。'
+rule:
+  all:
+  - pattern: let mut $B = std::fs::DirBuilder::new()
+  - inside:
+      kind: function_item
+      stopBy: end
+      not:
+        has:
+          pattern: '#[cfg_attr(not(unix), allow(unused_mut))]'
+          stopBy: end
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '匹配 `let mut $B = std::fs::DirBuilder::new()` 的 let_declaration，并要求其所在函数体内不存在
+  `#[cfg_attr(not(unix), allow(unused_mut))]` 属性，因此修复后的写法（同一 let_declaration 但已带 cfg_attr
+  属性）不会命中。属性节点是 let_declaration 的兄弟节点，所以必须借助 `inside: function_item` 的整函数视角判断属性是否存在。'
+id: r-rust-g33b4d7
+severity: warning

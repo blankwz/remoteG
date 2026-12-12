@@ -35,8 +35,13 @@ import {
 import { call, isTauriRuntime, listenStub } from "../api/bridge";
 import { isMobileOS } from "../mobile/ios";
 import { openDeviceSession } from "../ui/openSessionWindow";
+import { formatTargetWithCaret } from "../ui/smartTarget";
+import { AntiFraudModal, isAntiFraudAcked } from "../ui/AntiFraudModal";
+import { MultiHostDock } from "../ui/MultiHostDock";
+import { DeviceToolsButton } from "../ui/ToolsMenu";
 import { useDismiss } from "../ui/useDismiss";
 import { loadAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
+import { t, useLocale } from "../i18n";
 
 import { IconChevronDown, IconChevronUp, IconMore, IconPlus, IconScan } from "../ui/Icon";
 import {
@@ -172,6 +177,8 @@ export function Devices() {
   /** 配对码剩余秒数（5 分钟有效；归零置灰提示重新生成）。 */
   const [pairRemainSecs, setPairRemainSecs] = useState(0);
   const pairGeneratedAtRef = useRef(0);
+  const quickAddrRef = useRef<HTMLInputElement>(null);
+  const [antiFraudOpen, setAntiFraudOpen] = useState(false);
   useEffect(() => {
     if (pairCard === null) {
       return undefined;
@@ -187,6 +194,7 @@ export function Devices() {
   /** 正在编辑的设备（null = 添加模式）。 */
   const [editing, setEditing] = useState<DeviceDto | null>(null);
   /** 链路测试进行中的设备 id 与结果文本。 */
+  const [locale] = useLocale();
   const [linkTest, setLinkTest] = useState<{ id: string; text: string } | null>(null);
   /** 待确认删除的设备 id（二次确认层：按钮原位变「确认删除」）。 */
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
@@ -400,6 +408,15 @@ export function Devices() {
     }
   }, []);
 
+  /** 首次在真实桌面端生成配对码前，触发 3 秒反诈安全提示（借鉴 OpenUU）。 */
+  const requestGenerateCode = useCallback(() => {
+    if (isTauriRuntime() && !isAntiFraudAcked()) {
+      setAntiFraudOpen(true);
+      return;
+    }
+    void onGenerateCode();
+  }, [onGenerateCode]);
+
   const onConnect = useCallback(
     async (d: DeviceDto) => {
       setBusyId(d.id);
@@ -492,6 +509,15 @@ export function Devices() {
   const onPickDiscovered = useCallback((d: DiscoveredDeviceDto) => {
     openAddDialog({ addr: d.addr, name: d.name });
   }, [openAddDialog]);
+
+  const onDisconnectAll = useCallback(async () => {
+    const online = devices.filter((d) => d.online);
+    for (const d of online) {
+      await disconnectDevice(d.id).catch(() => undefined);
+    }
+    setNotice("已断开全部活跃远控连接");
+    await refresh();
+  }, [devices, refresh]);
 
   const onDisconnect = useCallback(
     async (d: DeviceDto) => {
@@ -779,7 +805,7 @@ export function Devices() {
         {/* ── 左侧固定面板：RustDesk 风格「你的桌面（本机被控）」（iOS/Android 纯控制端自动隐藏） ── */}
         {!hideDesktopHostPanel && (
         <aside className={styles.yourDesktop} aria-label="你的桌面与本机被控">
-          <span className={styles.eyebrow}>你的桌面 · THIS DESKTOP</span>
+          <span className={styles.eyebrow}>{t("devices.this_desktop", locale)}</span>
 
           {host === null && hostDown && (
             <div role="status" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -962,7 +988,7 @@ export function Devices() {
                     <button
                       type="button"
                       className={styles.genCodeBtn}
-                      onClick={() => void onGenerateCode()}
+                      onClick={requestGenerateCode}
                     >
                       生成配对码
                     </button>
@@ -1067,24 +1093,35 @@ export function Devices() {
             aria-label="快速连接远端设备"
           >
             <div className={styles.connectHeroHead}>
-              <h1 className={styles.connectHeroTitle}>控制远程桌面</h1>
-              <span className={styles.connectHeroBadge}>连接后直达完整桌面</span>
+              <h1 className={styles.connectHeroTitle}>{t("devices.hero_title", locale)}</h1>
+              <span className={styles.connectHeroBadge}>{t("devices.hero_badge", locale)}</span>
             </div>
             <div className={styles.connectHeroRow}>
               <input
+                ref={quickAddrRef}
                 type="text"
                 className={styles.heroInput}
                 value={quickAddr}
                 onChange={(e) => {
-                  const v = e.currentTarget.value;
-                  const parsed = parsePackedConnectText(v);
+                  const raw = e.currentTarget.value;
+                  const parsed = parsePackedConnectText(raw);
                   if (parsed) {
                     setQuickAddr(parsed.addr);
                     setQuickCode(parsed.code);
                     setNotice(`已自动识别打包内容：地址 ${parsed.addr} + 配对码 ${parsed.code}`);
                     return;
                   }
-                  setQuickAddr(v);
+                  const caret = e.currentTarget.selectionStart ?? raw.length;
+                  const formatted = formatTargetWithCaret(raw, caret);
+                  setQuickAddr(formatted.value);
+                  if (formatted.value !== raw) {
+                    window.requestAnimationFrame(() => {
+                      const el = quickAddrRef.current;
+                      if (el && document.activeElement === el) {
+                        el.setSelectionRange(formatted.caret, formatted.caret);
+                      }
+                    });
+                  }
                 }}
                 placeholder={
                   relayAddr.length > 0
@@ -1125,7 +1162,7 @@ export function Devices() {
                 className={styles.heroSubmitBtn}
                 disabled={quickBusy || busyId !== null || quickAddr.trim().length === 0}
               >
-                {quickBusy ? "连接中…" : "连接桌面"}
+                {quickBusy ? t("devices.connecting_btn", locale) : t("devices.connect_btn", locale)}
               </button>
             </div>
           </form>
@@ -1143,22 +1180,30 @@ export function Devices() {
               disabled={busyId !== null}
               title="一键回到上次使用的设备"
             >
-              <span className={styles.resumeLabel}>继续上次</span>
+              <span className={styles.resumeLabel}>{t("devices.resume_label", locale)}</span>
               <span className={styles.resumeName}>
                 <span className={styles.dot} data-online={resume.online} aria-hidden="true" />
                 {resume.name}
               </span>
-              <span className={styles.resumeGo}>进入桌面 →</span>
+              <span className={styles.resumeGo}>{t("devices.resume_go", locale)}</span>
             </button>
           )}
 
           {error !== null && <p className={styles.error}>{error}</p>}
           {notice !== null && <p className={styles.notice}>{notice}</p>}
 
+          <MultiHostDock
+            devices={devices}
+            busyId={busyId}
+            onOpenDevice={(d) => void onConnect(d)}
+            onDisconnectDevice={(d) => void onDisconnect(d)}
+            onDisconnectAll={() => void onDisconnectAll()}
+          />
+
           <div className={styles.gridToolbar}>
             <div className={styles.gridToolbarLeft}>
               <h2 className={styles.title} style={{ fontSize: "15px" }}>
-                我的设备
+                {t("devices.my_devices", locale)}
                 {devices.length > 0 && (
                   <span className={styles.titleMeta}>
                     {devices.length} 台 · {devices.filter((d) => d.online).length} 在线
@@ -1433,7 +1478,7 @@ export function Devices() {
                   <path d="M12 7.9v2.6l1.8 1.2" />
                 </svg>
               </div>
-              <p className={styles.emptyTitle}>还没有已保存的设备</p>
+              <p className={styles.emptyTitle}>{t("devices.empty_title", locale)}</p>
               <p className={styles.emptyHint}>
                 直接在上方输入对方 IP 与 6 位配对码即可连接，或点击「扫描局域网」自动发现附近电脑。
               </p>
@@ -1515,20 +1560,27 @@ export function Devices() {
                           </button>
                         </>
                       ) : (
-                        <button
-                          type="button"
-                          className={styles.cardConnectBtn}
-                          data-online={d.online}
-                          onClick={() => void onConnect(d)}
-                          disabled={busyId !== null}
-                          title={`连接 ${d.name} 完整桌面（指纹 ${d.fingerprintHex.slice(0, 16)}…）`}
-                        >
-                          {busyId === d.id
-                            ? "连接中…"
-                            : d.online
-                              ? "连接桌面"
-                              : "唤醒连接"}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className={styles.cardConnectBtn}
+                            data-online={d.online}
+                            onClick={() => void onConnect(d)}
+                            disabled={busyId !== null}
+                            title={`连接 ${d.name} 完整桌面（指纹 ${d.fingerprintHex.slice(0, 16)}…）`}
+                          >
+                            {busyId === d.id
+                              ? "连接中…"
+                              : d.online
+                                ? "连接桌面"
+                                : "唤醒连接"}
+                          </button>
+                          <DeviceToolsButton
+                            device={d}
+                            className={styles.cardToolsBtn}
+                            disabled={busyId !== null}
+                          />
+                        </>
                       )}
                     </div>
 
@@ -1689,6 +1741,14 @@ export function Devices() {
         </div>
       </div>
 
+      <AntiFraudModal
+        open={antiFraudOpen}
+        onCancel={() => setAntiFraudOpen(false)}
+        onConfirm={() => {
+          setAntiFraudOpen(false);
+          void onGenerateCode();
+        }}
+      />
       {showAdd && (
         <div
           className={styles.overlay}

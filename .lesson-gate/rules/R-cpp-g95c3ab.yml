@@ -1,0 +1,37 @@
+language: cpp
+message: 将 GetFullPathName 的 DWORD 返回值收窄到 BOOL：缓冲区不够时 API 返回'所需字符数'（非零），被当作成功，导致返回未初始化的缓冲区内容。应使用
+  DWORD 接收返回值，先判断 length == 0（失败），再判断 length >= 缓冲区大小则按所需大小分配新缓冲区重试一次。
+rule:
+  any:
+  - pattern: BOOL $OK = GetFullPathName($$$ARGS)
+  - pattern: if (!$OK) $$$BODY
+    inside:
+      kind: function_definition
+      has:
+        pattern: BOOL $OK = GetFullPathName($$$ARGS)
+        stopBy: end
+  - pattern: return $X(pathBuf)
+    inside:
+      kind: function_definition
+      has:
+        pattern: BOOL $OK = GetFullPathName($$$ARGS)
+        stopBy: end
+constraints:
+  X:
+    regex: PyWinObject_FromTCHAR|FromTCHAR
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 核心命中点是 'BOOL $OK = GetFullPathName(...)' 声明；为减少误报，额外匹配同一函数体内依赖该 BOOL 变量的 if(!ok)
+  判断与直接返回 pathBuf 的 return。修复后返回值类型为 DWORD 并带 length >= 缓冲区大小的重试分支，不会被任何子规则命中。同类模式（GetLongPathNameW、GetShortPathNameW
+  等）可把 GetFullPathName 泛化为 [GetFullPathName, GetLongPathName, GetShortPathName, GetTempPath]
+  正则，但为保证 0 误报先保持窄匹配。
+id: r-cpp-g95c3ab
+severity: warning

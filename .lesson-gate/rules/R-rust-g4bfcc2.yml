@@ -1,0 +1,17 @@
+language: rust
+message: 在回调/枚举循环/资源清理路径中对 Result 调用 expect 会把局部失败放大为 panic：跨线程回调中的 panic 用户无法捕获、循环中单个坏条目毁掉整个枚举、关闭路径
+  panic 破坏清理流程。请按失败的影响半径降级处理：回调内用 match + error! 日志并提前 return；循环内用 match + continue
+  跳过该项；清理路径用 if let Err(e) = ... { warn!(...) }。
+rule:
+  kind: call_expression
+  regex: (args\.Message|message\.Timestamp|message\.RawData|buffer\.Length|device_info\.Id)\(\)\s*\.expect\(|DataReader::FromBuffer\(&buffer\)\s*\.expect\(|\.Close\(\)\s*\.expect\(
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 只匹配本次 bug 中回调/枚举/清理三类路径上的具体 expect 调用（Message/Timestamp/RawData/Length/Id/FromBuffer/Close），刻意不匹配
+  Size、FindAllAsync、GetDeviceSelector、ReadBytes 等修复前后均保留 expect 的调用，保证修复后文件 0 命中。
+id: r-rust-g4bfcc2
+severity: warning

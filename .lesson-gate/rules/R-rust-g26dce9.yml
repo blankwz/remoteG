@@ -1,0 +1,18 @@
+language: rust
+message: 在多路分发器（fan-out 循环）中对每个消费者的 try_send 硬 unwrap()：一个满/已关闭的通道会让整个调度任务 panic，殃及所有其他消费者。共享基础设施的存活优先于单个消费者：用
+  if let Err(e) = tx.try_send(..) 隔离错误（日志 + 丢弃），把故障半径限定在出错的那一个通道。
+rule:
+  pattern: $TX.try_send(($CHAN, $DATA)).unwrap()
+files:
+- '**/socketioxide-redis/**'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意收窄：只命中形如 tx.try_send((chan, data)).unwrap() 的元组二参分发写法（即本次 bug 的 fan-out
+  场景），配合 files 限定在 socketioxide-redis crate、ignores 排除测试目录，修复后的文件 0 命中。更泛化的 '$TX.try_send($$$ARGS).unwrap()'
+  写法在其他同栈仓库误报过多，故不采用；若其他 fan-out 代码出现单参数 try_send().unwrap()，应按仓库具体情况单独评估。
+id: r-rust-g26dce9
+severity: warning

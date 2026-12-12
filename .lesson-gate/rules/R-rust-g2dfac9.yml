@@ -1,0 +1,23 @@
+language: rust
+message: SSR 404 软 404：这里渲染了 "Article not found" 回退 UI，但没有在 HTTP 层提交真实 404 状态码，框架会默认以
+  200 响应，导致爬虫把错误 URL 索引为软 404。请在返回回退 UI 前调用 set_not_found_status()（服务端 FullstackContext::commit_http_status(StatusCode::NOT_FOUND,
+  None)），并在 rsx 中加入 <document::Meta name="robots" content="noindex, nofollow" />。
+rule:
+  pattern: let Some($ARTICLE) = $LOOKUP else { $$$ELSE }
+  has:
+    pattern: '"Article not found"'
+    stopBy: end
+  not:
+    has:
+      pattern: set_not_found_status()
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 仅匹配 let-else 找不到数据时渲染 "Article not found" 回退 UI、且 else 块内没有任何 set_not_found_status()
+  提交真实 404 状态的写法。修复后的代码在 return rsx! 前调用了 set_not_found_status()，会被 not/has 子句排除，不产生误报。
+id: r-rust-g2dfac9
+severity: warning

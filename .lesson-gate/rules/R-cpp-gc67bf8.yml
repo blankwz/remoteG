@@ -1,0 +1,26 @@
+language: rust
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+message: 事务/Savepoint 的回滚清理只写在 match 的 Ok/Err 分支里：panic 展开不会经过任何 return/Err 路径，两条分支都不会执行，SAVEPOINT
+  打开的事务会泄漏到这条长生命周期的连接上。改用 RAII drop guard（如 UnwindUndo）：清理挂在 Drop 上，让语言保证它在任何 unwind
+  路径都执行，普通路径用 armed 标志 disarm。
+rule:
+  pattern: match body() { $$$ARMS }
+  inside:
+    kind: function_item
+    stopBy: end
+    has:
+      kind: identifier
+      regex: ^in_savepoint$
+  not:
+    inside:
+      kind: let_declaration
+      stopBy: end
+note: 只命中 in_savepoint 中裸露的 `match body() { ... }`（清理仅靠 Ok/Err 分支）。修复后的写法把 match 绑定到
+  `let result = match body()` 且前面已声明 armed drop guard，`not inside let_declaration`
+  保证修复后整份文件 0 命中。
+id: r-cpp-gc67bf8
+severity: warning

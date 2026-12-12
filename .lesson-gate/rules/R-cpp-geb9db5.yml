@@ -1,0 +1,23 @@
+language: cpp
+message: '不要用 #define 把 SEH 的 __try/__except 映射成 C++ try/catch(...)：SEH 捕获硬件/OS 异常（如
+  access violation），catch(...) 只捕 C++ throw 出的异常，宏兼容层只会让编译通过，防护被静默移除。应在源码层显式分叉：MSVC
+  下用 __try/__except，MinGW 下改用输入校验预防故障，并显式注明无 SEH 保护。'
+rule:
+  any:
+  - kind: identifier
+    regex: ^PYWINTYPES_(TRY|EXCEPT)$
+files:
+- '**/*.cpp'
+- '**/*.h'
+- '**/*.cxx'
+- '**/*.cc'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中任何使用 PYWINTYPES_TRY / PYWINTYPES_EXCEPT 伪构造的位置（它们被宏展开成 try/catch(...) 后不再具备
+  SEH 保护能力）。修复后的代码直接使用 __try/__except，不含这两个标识符，因此 0 命中。
+id: r-cpp-geb9db5
+severity: warning

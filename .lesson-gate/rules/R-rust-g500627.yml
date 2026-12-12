@@ -1,0 +1,18 @@
+language: rust
+message: rustc_borrowck::BodyWithBorrowckFacts 是 nightly 内部 API 的旧模块路径，nightly 升级时该路径可能被移动（如移入
+  consumers 模块）。请改为 use rustc_borrowck::consumers::BodyWithBorrowckFacts;，并确保工具链版本升级（rust-toolchain.toml）与依赖
+  rustc 内部 API 的 import 修正作为同一原子变更提交。
+rule:
+  pattern: use rustc_borrowck::BodyWithBorrowckFacts;
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只精确命中从 rustc_borrowck crate 顶层导入 BodyWithBorrowckFacts 的旧路径写法；修复后代码从 consumers
+  模块导入，不会被命中。
+id: r-rust-g500627
+severity: warning

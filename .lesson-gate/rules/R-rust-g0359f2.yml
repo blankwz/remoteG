@@ -1,0 +1,27 @@
+language: rust
+message: 用相等性判断冒充所有权证据：version 相等且 cdhash 相等不等于证明了同一个 build——两边都缺失 cdhash（Option::None
+  == None）时相等恒真，一次仅按 version 的重建会被误判为 same_build，从而 kickstart 到旧注册下的新二进制。修复：在比较时显式要求两侧
+  cdhash 均存在（self.cdhash.is_some() && self.cdhash == bundle.cdhash），即'两个缺失证明不了任何事'，任何跨等待/跨流程的比对都必须持有可比对的证据票据，而不是允许
+  None==None 通过。
+rule:
+  kind: binary_expression
+  has:
+    pattern: $A.cdhash == $B.cdhash
+    stopBy: end
+  not:
+    has:
+      pattern: $A.cdhash.is_some()
+      stopBy: end
+files:
+- '**/registration.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '命中''仅凭 cdhash 字段相等即认定同一 build、且缺失 is_some 存在性证明''的比较表达式。修复后代码的 matches 写成 self.cdhash.is_some()
+  && self.cdhash == bundle.cdhash，因 not: is_some 而不再命中；修复后文件其余新增逻辑（invalidate、untrusted
+  等）不含该比较，整文件 0 命中。stopBy: end 允许跨越 && 两侧子表达式查找。'
+id: r-rust-g0359f2
+severity: warning

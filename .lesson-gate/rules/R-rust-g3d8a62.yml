@@ -1,0 +1,20 @@
+language: rust
+message: 使用了已移除的 rustc driver / HIR 旧 API：tcx.hir()、hir.items()/hir.item()、Fn 元组式模式、hir.body_owner_def_id()、RunCompiler::new().run()
+  都是旧版本内部 API，上游升级后已不存在。请改为：tcx.hir_free_items() + tcx.hir_item()、ItemKind::Fn { body,
+  .. } 结构式匹配、tcx.hir_body_owner_def_id()、rustc_driver::run_compiler(&args, &mut callbacks)。注意
+  CI 需要编译 benches（cargo bench / cargo check --benches），否则这类残留不会被发现。
+rule:
+  any:
+  - pattern: tcx.hir()
+  - pattern: $HIR.items()
+  - pattern: hir.item($ID)
+  - pattern: $H.body_owner_def_id($B)
+  - pattern: ItemKind::Fn(_, _, $BODY)
+  - pattern: rustc_driver::RunCompiler::new($$$ARGS).run()
+files:
+- '**/benches/**'
+- '**/*.rs'
+note: 规则按经验中列出的每个已移除 API 逐一精确匹配，避免命中修复后的 hir_free_items / hir_item / hir_body_owner_def_id
+  / ItemKind::Fn { body, .. } / run_compiler 等新写法。
+severity: error
+id: r-rust-g3d8a62

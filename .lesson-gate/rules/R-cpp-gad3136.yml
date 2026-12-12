@@ -1,0 +1,21 @@
+language: cpp
+message: '这是修复前版本的遗留写法：wheelEvent 里用 qobject_cast<QValueAxis*>(host_ ? host_->price_axis_
+  : nullptr) 硬编码缩放价格轴（factor 0.9/1.1 直接写死在条件表达式里）。新版本已改为通过 TimeAxisNavigator 统一处理（普通滚轮缩放时间轴、Ctrl+滚轮才缩放价格轴），且
+  price_axis_ 不再需要 qobject_cast。请删除这段旧的 qobject_cast 缩放逻辑，改用 host_->zoom_time()/pan_time_pixels()
+  走统一的导航器。'
+rule:
+  pattern: qobject_cast<QValueAxis*>($EXPR)
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 该 pattern 只命中修复前 wheelEvent 中对价格轴做 qobject_cast 的旧缩放逻辑；修复后的代码已完全移除 qobject_cast<QValueAxis*>，在整份修复后文件中
+  0 命中，且不会在其他仓库中误报正常的 qobject_cast 用法之外的任何结构。
+id: r-cpp-gad3136
+severity: warning

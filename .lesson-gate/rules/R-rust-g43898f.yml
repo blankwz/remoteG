@@ -1,0 +1,18 @@
+language: rust
+message: '热路径里每次调用 RenderContext::new 会创建隐式线程池（vello_cpu 的 multithreading feature
+  被 cargo 全局合入时触发），且构造被逐元素调用，性能相差数量级。改为 RenderContext::new_with(..., render_settings())
+  显式指定 num_threads: 0 的执行策略，并将配置沉淀为可复用的局部封装。'
+rule:
+  pattern: vello_cpu::RenderContext::new($W, $H)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配 vello_cpu::RenderContext 的两参 new 调用（默认配置、隐藏线程池创建）。修复后的代码使用 new_with 三参构造，不会被命中；若项目里确实存在合理的非热路径用法，可按文件白名单收紧
+  files。
+id: r-rust-g43898f
+severity: warning

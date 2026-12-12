@@ -1,0 +1,12 @@
+language: rust
+message: 不要手写 noop Waker：标准库已提供 Waker::noop()，无需实现 Wake trait 再用 Arc 包装成 Waker。手写版本代码更长、依赖多余的
+  trait 实现，且容易随 API 演进失效。请改为 Waker::noop().clone()。
+rule:
+  pattern: Waker::from(Arc::new($WAKE))
+note: 通过 WAKE 标识符的 regex 限定为 noop 语义（如 NoopWake），避免把合法的 Waker::from(Arc::new(其它类型))
+  误报；修复后的代码用 Waker::noop().clone()，不含 Waker::from(Arc::new(...)) 调用，天然不会命中。
+id: r-rust-g3ff661
+severity: warning
+constraints:
+  WAKE:
+    regex: (?i)noop

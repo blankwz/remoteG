@@ -1,0 +1,23 @@
+language: rust
+message: 这里把 Plan 的原始扁平字段（build/moves/drift/not_read）直接喂给 json!，语义结构没有成为唯一事实源，展示/机器格式与数据耦合。应让
+  Plan 暴露结构化 items（step/id/under/what），json()/pretty()/text() 都从 items 派生；同时导入 Item、Step
+  以便做结构投影与排序，而不是从字段嗅探拼接。
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+rule:
+  all:
+  - kind: source_file
+  - has:
+      pattern: use ig_app::map::origin::Plan;
+      stopBy: end
+  - has:
+      pattern: 'pub fn json($P: &Plan) -> Value { $$$BODY }'
+      stopBy: end
+note: 命中『只 import Plan 并用扁平字段直接 json! 投影』的文件形态：修复后文件改用 use ...::{Item, Plan, Step}
+  且从 items 派生展示，因此整体 0 命中。规则刻意收窄到本次 bug 的写法，避免在其它仓库误报。
+id: r-rust-g4194cf
+severity: warning

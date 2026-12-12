@@ -1,0 +1,16 @@
+language: rust
+message: 对错误链做了固定次数的 downcast 解包（这里写死了两层），包装层数取决于用户的 middleware/layer 堆叠，是外部可变因素；层数一旦变多，错误会静默落入
+  UnknownBodyError 兜底分支被吞掉。应改用 loop 动态剥离所有同类型包装层，直到 downcast 失败再对根错误分类。
+rule:
+  pattern: let $V = match $V.downcast::<Error>() { Ok(err) => err.into_inner(), Err(err)
+    => err }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 只命中『同名变量被固定次数重复 downcast 解包』的写死层数形态（let $V = match $V.downcast::<Error>() …），修复后的
+  loop 循环剥离写法不含 let_declaration，天然 0 命中；首次 downcast（操作数为 err.into()，变量名不同）也不命中，规则刻意收窄到第二次写死的解包处，即
+  bug 的核心位置。
+id: r-rust-g0872c9
+severity: warning

@@ -1,0 +1,17 @@
+language: rust
+message: 在 feature-gated 代码里直接把 N::PosInt/N::NegInt 硬编码进共享逻辑：当启用 arbitrary_precision
+  时 N 的形态完全不同（内部是字符串），导致该 feature 下编译失败。应在 cfg 两个分支中分别提取表达式（cfg 差异局部化），并在 CI 中用 cargo
+  check --features arbitrary_precision（或 cargo hack --each-feature）覆盖 feature 矩阵，而不是只跑默认
+  feature。
+rule:
+  any:
+  - pattern: 'Some(Number{ n: N::$TAG($V) })'
+  - pattern: 'Some(Number{n: N::$TAG($V)})'
+constraints:
+  TAG:
+    regex: ^(PosInt|NegInt)$
+note: '命中 from_i128 中不带 cfg 分叉、直接写死 N::PosInt/N::NegInt 构造的 Some(Number { ... }) 表达式。修复后的正确写法是
+  Some(Number{ n })（n 由两个 #[cfg] 块局部定义），不匹配任何分支，因此修复后文件 0 命中。该写法仅在包含 arbitrary_precision
+  feature 的仓库（如 serde_json）中有意义，其他仓库若无 N::PosInt 定义自然不会命中。'
+id: r-rust-g41398c
+severity: warning

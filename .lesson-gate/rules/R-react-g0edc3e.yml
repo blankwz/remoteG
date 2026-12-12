@@ -1,0 +1,14 @@
+language: rust
+message: 'Chained assignment `a = b = c` overwrites `b`''s value into `a` (here `raw_handle.hinstance`
+  gets `NonZeroIsize::new(...)` instead of the intended handle value) — like re-deriving
+  a state transition from a stale/weaker key. Assign each target exactly once: `raw_handle.hinstance
+  = NonZeroIsize::new(handle.hinstance as isize);`'
+rule:
+  any:
+  - pattern: $A = $B = $C
+files:
+- '**/*.rs'
+note: Matches the double-assignment typo `raw_handle.hinstance = raw_handle.hinstance
+  = ...`. The correct code has a single assignment per target and is not matched.
+id: r-react-g0edc3e
+severity: warning

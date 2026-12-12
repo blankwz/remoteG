@@ -1,0 +1,19 @@
+language: rust
+message: mDNS 匹配谓词用 ends_with(服务类型) 做后缀匹配，粒度比搜索范围粗，网络上任何同类设备都会满足谓词，导致过度匹配。实例过滤应在 resolve
+  之后用前缀精确匹配实例名：info.get_fullname().starts_with(&format!("{identifier}."))；同时 browse
+  的 service_type 应是纯服务类型，不要把实例标识拼进去，且 ServiceDaemon 应由调用方共享并在消费 SearchStopped 后结束，而不是每次
+  new + shutdown 靠 timeout 兜底。
+rule:
+  pattern: $INFO.get_fullname().ends_with($$$TYPES)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中 get_fullname().ends_with(...) 形式的 mDNS 实例匹配谓词：后缀匹配服务类型无法区分具体设备实例，必然过度匹配；正确写法是在
+  resolve 之后用 starts_with("{identifier}.") 做前缀精确匹配实例名，browse 只传纯服务类型。
+id: r-rust-g01cdcc
+severity: warning

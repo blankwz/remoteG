@@ -1,0 +1,22 @@
+language: rust
+message: 自研 JWT 校验：直接用 Option<T> + serde 反序列化 Claims，把「字段存在但值为 null」折叠成「字段缺失」，错误 JSON
+  类型被静默接受或整颗 token 拒掉，数值比较依赖 serde_json 的具体类型（Number(7) != Number(7.0)）。应建立「缺失/合法/畸形」三态模型（如
+  enum ClaimState<T> { Missing, Valid(T), Malformed }，null 与错型都归 Malformed），数值按值（as_f64
+  归一化）比较，并对照 RFC 与参考实现（如 PyJWT）做差异测试。
+rule:
+  pattern: use serde::{Deserialize, Serialize};
+files:
+- '**/auth.rs'
+- '**/jwt*.rs'
+- '**/*token*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意收窄：命中「jwt/auth 相关文件里为 Claims 引入 derive 宏路径 serde::{Deserialize, Serialize}」这一坏味道签名（手写解析被
+  serde 的 Option 语义取代）。修复后文件已改为 use serde::Deserialize; 并手写三态反序列化，因此 0 命中。单独的 serde::{Deserialize,
+  Serialize} 导入在其他非鉴权代码中属正常用法，故用 files 过滤到 token/auth 相关模块避免乱报。
+id: r-python-g74b427
+severity: warning

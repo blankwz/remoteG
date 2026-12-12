@@ -1,0 +1,24 @@
+language: rust
+message: '`use raw_cpuid::...` 缺少按 target_arch 的 cfg 门控：raw-cpuid 仅支持 x86/x86_64，若只按
+  target_os 引入，非 x86 架构会编译失败。请给 use 加上 `#[cfg(any(target_arch = "x86", target_arch
+  = "x86_64"))]`，并在 Cargo.toml 的 target-specific dependency 中用同一组 os+arch 条件双重门控，或收敛到
+  cfg-if/feature 避免条件漂移。'
+rule:
+  all:
+  - kind: use_declaration
+  - regex: raw_cpuid
+  - not:
+      follows:
+        kind: attribute_item
+        regex: target_arch
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 命中没有 target_arch 属性保护的 raw_cpuid use 声明；修复后代码中 use_declaration 紧跟在含 target_arch
+  的 attribute_item 之后，被 follows 排除，因此修复后文件 0 命中。
+id: r-rust-g0f982b
+severity: warning

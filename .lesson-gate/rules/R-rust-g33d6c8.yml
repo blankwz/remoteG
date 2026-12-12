@@ -1,0 +1,17 @@
+language: rust
+message: pointer_mut() 只是直接透传 self.0.pointer_mut(pointer)，而配对的只读版 pointer() 已加入 '#'
+  前缀 + URI fragment percent-decode 预处理。成对 API（getter/mut setter）必须保持行为镜像对称，否则带 '#'
+  的 fragment 指针会静默返回 None。请把共享的解码预处理抽成单一入口（如 fn decode_pointer），mut 版同样调用它，并为二者写'同输入同语义'的镜像测试。
+rule:
+  pattern: self.0.pointer_mut(pointer)
+  inside:
+    kind: function_item
+    stopBy: end
+    not:
+      has:
+        pattern: $X.strip_prefix($$$)
+        stopBy: end
+note: 只命中 pointer_mut 内部对 self.0.pointer_mut(pointer) 的裸透传，且要求所在函数体内不存在 strip_prefix
+  预处理；修复后版本因含 strip_prefix('#') 分支而被排除，其他仓库中不带 '#' 解码逻辑的类似包装若确属未增强成对 API 也可能命中，请结合项目实际情况确认。
+id: r-rust-g33d6c8
+severity: warning

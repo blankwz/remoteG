@@ -1,0 +1,24 @@
+language: rust
+message: 危险端点：`POST /api/processes` 允许通过 HTTP 用任意 config(script/args) spawn 新进程，且路由未挂
+  auth layer，API 面默认开放无鉴权。修复：移除该 create/spawn 端点（只保留对已存在进程的 /api/processes/:id/start），并用
+  route_layer(AuthLayer/middleware) 为 API 路由统一加鉴权。
+rule:
+  any:
+  - kind: call_expression
+    has:
+      kind: arguments
+      has:
+        kind: identifier
+        regex: ^(create_process|start_new_process)$
+  - pattern: post(create_process)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/benches/**'
+note: 规则抓住本次 bug 的确切写法：在路由上以 post(create_process) 形式注册开放 spawn 端点。修复后的代码只保留 get(list_processes)
+  与对已存在进程的 start_process，不再出现 post(create_process)，故 0 命中。
+id: r-rust-g059785
+severity: warning

@@ -1,0 +1,13 @@
+language: bash
+message: CI 里测试 URL 用硬编码的 127.0.0.1，配合 --forbidden-ip=127.0.0.1 会把本机回环地址也禁掉，导致 should-fail
+  用例语义错乱/连接行为不可预期。请改用 localhost 或调整 forbidden-ip 列表，不要把被禁止的地址同时又作为请求目标。
+rule:
+  kind: command
+  regex: run_test .*--should-fail.*--url=\"?http://127\.0\.0\.1
+files:
+- '**/*.sh'
+note: '用 kind: command + regex 匹配整条 run_test 命令文本，只命中 --should-fail 且 URL 指向 127.0.0.1
+  的行；修复后 URL 为 localhost，不命中。bash 的 keyword/word 节点上 pattern 难以跨多个参数匹配，故采用 regex 与
+  kind 配对的稳妥写法。'
+id: r-python-g23006b
+severity: warning

@@ -1,0 +1,18 @@
+language: rust
+message: 对外部数据源的枚举/迭代不要用 `?` 直接向上传播单条条目的错误：一个坏条目（磁盘 I/O、格式不合规）会让整批操作失败。应把单条失败降级为跳过该条目（ok_or_not_found
+  + continue），只对目录本身不可读这类整体性错误才用 `?` 中止。
+rule:
+  pattern: self.next.call_async($$$ARGS)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 该写法在迭代协程/外部条目时用 `?`/错误传播把单条失败放大为整批失败；修复方式是封装为可跳过的 resume 流程（CoIter::resume +
+  TryStreamExt::try_next），单条失败返回 None/跳过，而不是让整个枚举返回 Err。规则刻意收紧到 `self.next.call_async(...)`
+  这一错误形态，保证修复后的文件 0 命中。
+id: r-go-g1098e2
+severity: warning

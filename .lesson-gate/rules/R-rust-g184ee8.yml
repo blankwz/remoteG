@@ -1,0 +1,22 @@
+language: rust
+message: CLI 数值参数入口只做 parse::<u64> 类型解析就放行，语义下界（如 >=1）全靠下游 `count - 1` 等算术隐式假设；count==0
+  时 debug 下 panic、release 下 wrap-around 静默产生错误循环次数。应在参数入口用解析即校验的 value_parser 编码下界（如
+  clap::value_parser!(u64).range(1..)），让非法值在边界被拒绝（并配套断言 exit code 2 的守卫测试），而不是靠深层代码防御。
+rule:
+  pattern: $N.parse::<u64>().map_err($$$REST)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中'parse::<u64> 后仅用 map_err 报解析错误、无任何范围校验'的入口解析形态；修复后代码改用 get_one::<u64>（由 clap
+  value_parser 范围校验）+ copied()，不含 parse::<u64>().map_err(...) 链，天然 0 命中。约束 REST 限定
+  map_err 构造的是 OptionsError::IntParsingError 这类'仅类型解析错误'，进一步收窄避免误报仓库中其他带范围检查的 parse。
+id: r-rust-g184ee8
+severity: warning
+constraints:
+  REST:
+    regex: IntParsingError|ParseIntError|OptionsError

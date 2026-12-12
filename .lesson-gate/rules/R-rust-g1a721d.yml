@@ -1,0 +1,14 @@
+language: rust
+message: '冗余的 `mut` 双重可变声明：参数类型已是 `&mut T`，参数本身就是可变引用，再加 `mut` 声明的是‘可重新赋值的引用槽位’，并非惯用写法。改为
+  `fn f(warnings: &mut Vec<Error>)`，调用处直接传 `warnings`（`&mut` 会自动隐式重借用），不要写 `&mut warnings`。仅当需要替换引用本身时才写
+  `mut x: &mut T`。'
+rule:
+  pattern:
+    context: 'fn $F(mut $P: &mut $T) {}'
+    selector: parameter
+files:
+- '**/*.rs'
+note: '只命中函数签名里 `mut $P: &mut ...` 的参数声明（修复前第 121/131/151 行），这是该 bug 的根因所在；修复后签名无
+  `mut`，0 命中。不直接匹配调用处的 `&mut warnings`，避免误伤把普通 mut 变量传 &mut 的合法代码。'
+id: r-rust-g1a721d
+severity: warning

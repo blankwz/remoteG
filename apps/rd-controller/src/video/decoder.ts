@@ -23,6 +23,78 @@ export const HEVC_CODEC = "hvc1.1.6.L153.B0";
 export const AV1_CODEC = "av01.0.12M.08";
 
 /**
+ * 从 HEVC Annex-B 关键帧中解析 SPS `profile_tier_level` 并生成精确的 WebCodecs codec 字符串
+ * （如 `hvc1.1.6.L153.B0` / `hvc1.2.4.L150.B0`），避免 Profile/Level 不匹配导致黑屏。
+ */
+export function extractHevcCodecFromAnnexB(au: Uint8Array): string | null {
+  let i = 0;
+  while (i + 4 < au.length) {
+    let startLen = 0;
+    if (au[i] === 0 && au[i + 1] === 0 && au[i + 2] === 1) {
+      startLen = 3;
+    } else if (
+      i + 4 < au.length &&
+      au[i] === 0 &&
+      au[i + 1] === 0 &&
+      au[i + 2] === 0 &&
+      au[i + 3] === 1
+    ) {
+      startLen = 4;
+    }
+    if (startLen === 0) {
+      i += 1;
+      continue;
+    }
+    const nalStart = i + startLen;
+    let nalEnd = au.length;
+    for (let j = nalStart + 2; j + 2 < au.length; j += 1) {
+      if (au[j] === 0 && au[j + 1] === 0 && (au[j + 2] === 1 || (au[j + 2] === 0 && au[j + 3] === 1))) {
+        nalEnd = j;
+        break;
+      }
+    }
+    const nalType = (au[nalStart] >> 1) & 0x3f;
+    if (nalType === 33 && nalEnd - nalStart >= 15) {
+      // 去除防竞争字节 00 00 03
+      const rbsp: number[] = [];
+      for (let k = nalStart + 2; k < nalEnd && rbsp.length < 16; k += 1) {
+        if (
+          k >= nalStart + 4 &&
+          au[k] === 0x03 &&
+          au[k - 1] === 0x00 &&
+          au[k - 2] === 0x00
+        ) {
+          continue;
+        }
+        rbsp.push(au[k]);
+      }
+      if (rbsp.length >= 13) {
+        // rbsp[0]: sps_video_parameter_set_id(4) | sps_max_sub_layers_minus1(3) | sps_temporal_id_nesting_flag(1)
+        const b1 = rbsp[1];
+        const profileSpace = (b1 >> 6) & 0x03;
+        const tierFlag = (b1 >> 5) & 0x01;
+        const profileIdc = b1 & 0x1f;
+        const compat =
+          ((rbsp[2] << 24) | (rbsp[3] << 16) | (rbsp[4] << 8) | rbsp[5]) >>> 0;
+        // 反转 32 位兼容性掩码以符合 ISO BMFF hvc1 字符串规范
+        let reversedCompat = 0;
+        for (let bit = 0; bit < 32; bit += 1) {
+          if ((compat & (1 << bit)) !== 0) {
+            reversedCompat |= 1 << (31 - bit);
+          }
+        }
+        const levelIdc = rbsp[12];
+        const spaceTag = ["", "A", "B", "C"][profileSpace] ?? "";
+        const tierChar = tierFlag === 1 ? "H" : "L";
+        return `hvc1.${spaceTag}${profileIdc}.${(reversedCompat >>> 0).toString(16)}.${tierChar}${levelIdc}.B0`;
+      }
+    }
+    i = nalEnd;
+  }
+  return null;
+}
+
+/**
  * OpenWindowAck 的 codec 枚举名 → WebCodecs codec string。
  *
  * 支持 `AV1` / `HEVC_444` / `H264_444` / `H264_420`；未知值或空值一律回退 420 Baseline。
@@ -150,6 +222,7 @@ export class H264Decoder {
   private readonly onNeedKeyframe?: () => void;
   private readonly onFrameAck?: (ack: FrameAckPayload) => void;
   private readonly onFrameDrawn?: (timing: DrawTiming) => void;
+  private readonly onCodecFallback?: (fallbackCodec: string) => void;
   private codec: string;
   private codecBoundarySeq: number | null = null;
   private newestSubmittedSeq: number | null = null;
@@ -201,6 +274,7 @@ export class H264Decoder {
     onNeedKeyframe?: () => void,
     onFrameAck?: (ack: FrameAckPayload) => void,
     onFrameDrawn?: (timing: DrawTiming) => void,
+    onCodecFallback?: (fallbackCodec: string) => void,
   ) {
     this.canvas = canvas;
     this.onStats = onStats;
@@ -208,6 +282,7 @@ export class H264Decoder {
     this.onNeedKeyframe = onNeedKeyframe;
     this.onFrameAck = onFrameAck;
     this.onFrameDrawn = onFrameDrawn;
+    this.onCodecFallback = onCodecFallback;
     this.decoder = this.createRawDecoder();
     this.configureDecoder();
     // iOS 切后台/锁屏会回收 VideoToolbox 硬件会话；回到前台自动重建解码器并请求 IDR 关键帧
@@ -289,6 +364,16 @@ export class H264Decoder {
       // 忽略已关闭状态
     }
     this.hwAccel = "no-preference";
+    // 若 HEVC / AV1 连续恢复失败 >= 2 次，自动平滑降级到 H.264 4:2:0 保底，防止永久黑屏
+    if (
+      this.recoverCount >= 2 &&
+      (this.codec.startsWith("hvc1.") ||
+        this.codec.startsWith("hev1.") ||
+        this.codec.startsWith("av01."))
+    ) {
+      this.codec = H264_CODEC_420;
+      this.onCodecFallback?.("H264_420");
+    }
     this.seenKeyframe = false;
     this.droppedBeforeKey = 0;
     this.decodeStarts.clear();
@@ -402,6 +487,17 @@ export class H264Decoder {
     }
     // 零拷贝 Uint8Array 视图直喂 EncodedVideoChunk（WebCodecs 构造器内部立即拷贝至解码队列）
     const auView = new Uint8Array(buf, auOffset, header.payloadLen);
+    if (header.keyframe && header.codec === "HEVC_444") {
+      const exactHevc = extractHevcCodecFromAnnexB(auView);
+      if (exactHevc && exactHevc !== this.codec) {
+        this.codec = exactHevc;
+        try {
+          this.decoder.configure(this.decoderConfig());
+        } catch {
+          // 忽略探测级重配失败，沿用现有配置
+        }
+      }
+    }
     const ts = Number(header.ptsUs);
     if (this.decodeStarts.size >= 64) {
       const oldest = this.decodeStarts.keys().next().value;

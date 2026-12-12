@@ -1,0 +1,19 @@
+language: rust
+message: 对'理论上不该发生'的协议状态（如 ResendRequest 对应的包已被 Ack 清理）用 expect(format!(...)) panic
+  当断言，而不是设计降级路径。丢包重排、对端重连或 Ack 清理竞争下该不变式不成立，panic 会让整条重传路径崩溃。应把'缓存缺失'当作合法状态处理：用 if
+  let Some(buf) = self.cache.get(&n) { resend(buf); } else { break; } 跳过或等待 Ack 自然纠正，而不是
+  panic。
+rule:
+  pattern: $RECV.expect(format!($$$FMT).as_str())
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.test.rs'
+- '**/*.spec.rs'
+note: 刻意收窄：只命中'用 format!().as_str() 拼消息的 expect'这一精确写法（即把 panic 当断言的 gotcha），因此不误伤代码中其它合法的
+  expect("静态字符串")（如连接丢失恢复路径），也不命中修复后改用 if let Some(buf) = ... else { break; } 的降级写法。
+id: r-rust-g02284b
+severity: warning

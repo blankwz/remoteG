@@ -1,0 +1,22 @@
+language: rust
+message: '不可条件删除的存储上用『拒绝一切移动/删除』或『先检查 etag 再无条件 delete』都会在 TOCTOU 窗口内静默丢掉并发写入的新版本（底层无
+  If-Match 删除、无版本化兜底）。正确做法：先探测 deletes_are_recoverable()，用 copy_if_none_match(If-None-Match:
+  *) 复制到目标，删除前用 delete_if_match(源 etag) 最后一刻重验，失败时保留双份对象并把 undo id 放入错误信息以便回滚。'
+rule:
+  kind: function_item
+  has:
+    field: name
+    pattern: unconditional
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中仅在不可条件删除的存储上无条件拒绝/无条件删除的旧实现（bucket.rs 中名为 unconditional 的函数及其调用点）。修复后该函数已被删除，替换为
+  recoverable() 探测 + copy If-None-Match + delete_if_match 的三层防御，修复后文件 0 命中。
+id: r-rust-g0b82e2
+severity: warning

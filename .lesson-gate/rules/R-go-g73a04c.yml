@@ -1,0 +1,26 @@
+language: bash
+message: 安装 GUI 框架（如 fyne）的系统依赖时只装了自己记得的包，漏掉了框架文档要求的全套依赖（如 xorg-dev）。本地开发机可能已装而侥幸通过，但干净容器/CI
+  构建必炸。请按框架文档显式声明全部系统依赖：apt-get install libegl1-mesa-dev libgles2-mesa-dev libx11-dev
+  xorg-dev -y，并在干净容器中完整构建一次作为验证。
+rule:
+  all:
+  - kind: command
+  - has:
+      kind: command_name
+      regex: ^apt-get$
+  - has:
+      kind: word
+      regex: ^install$
+  - has:
+      kind: word
+      regex: ^libx11-dev$
+  - not:
+      has:
+        pattern: xorg-dev
+        stopBy: end
+files:
+- '**/*.sh'
+note: 只命中安装了 libx11-dev（说明在装 GUI/X11 依赖）但缺少 xorg-dev 的 apt-get install 命令；修复后第 4 行包含
+  xorg-dev，不会被命中。
+id: r-go-g73a04c
+severity: warning

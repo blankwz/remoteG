@@ -1,0 +1,20 @@
+language: rust
+message: 硬编码 /usr/share 系统路径：FHS 只是惯例而非规范保证，XDG_DATA_DIRS 才是系统数据目录的正确来源。非 FHS 发行版、AppImage、自定义
+  prefix 环境下文件会静默读不到。请改为通过环境变量/平台 API 解析数据目录列表（如 util::system_data_dirs() / system_data_subdirs()），找不到时允许
+  None/空列表，不要伪造字面路径兜底。
+rule:
+  kind: string_literal
+  regex: ^"/usr/share
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配以 /usr/share 开头的字符串字面量（覆盖 "/usr/share"、"/usr/share/icons"、"/usr/share/pixmaps"
+  等硬编码）。修复后代码已全部改为 util::system_data_dirs()/system_data_subdirs() 解析，不再含 /usr/share
+  字面量，故 0 命中；保留的 "/usr/X11R6/lib/X11/icons" 等不以此前缀开头，不误报。
+id: r-rust-g49e75f
+severity: warning

@@ -1,0 +1,15 @@
+language: rust
+message: 这个测试把'另一个 DM 会话可作为消息来源'固化成了契约：DM 会话是共享的、对单个 agent 不可运行的上下文，回执路由到它必然失败。来源应建模为'用户可达的终端会话'：DM
+  会话永远不是来源，嵌套 DM 应通过链式继承复制外层的来源（如 web-chat/telegram 会话），并删除/替换此测试。参考修复后的 nested_dm_inherits_origin_session
+  写法。
+rule:
+  pattern: async fn test_cross_dm_source_session_recorded($$$ARGS) { $$$BODY }
+files:
+- '**/tests.rs'
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 规则刻意只命中把错误行为钉死的回归测试 test_cross_dm_source_session_recorded（#680 的黑名单式来源校验契约）。它是纯测试规则，files
+  只限定测试文件，因此不需要也不应加排除测试的 ignores；函数名唯一使该规则在其他仓库中零误报。
+id: r-rust-g41a98e
+severity: warning

@@ -15,11 +15,15 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+arboard = "3"
+base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 crossbeam-channel = "0.5"
 directories = "6"
 if-addrs = "0.13"
 igd = "0.12"
+png = "0.17"
+sha2 = "0.10"
 rd-encode = { path = "../../crates/rd-encode" }
 rd-proto = { path = "../../crates/rd-proto" }
 rd-crash = { path = "../../crates/rd-crash" }
@@ -27,6 +31,7 @@ rd-security = { path = "../../crates/rd-security" }
 rd-term = { path = "../../crates/rd-term" }
 rd-transport = { path = "../../crates/rd-transport" }
 rd-tunnel = { path = "../../crates/rd-tunnel" }
+rd-webrtc = { path = "../../crates/rd-webrtc" }
 rd-launcher = { path = "../../crates/rd-launcher" }
 rd-switch = { path = "../../crates/rd-switch" }
 switchboard-core = { path = "../../switchboard/sdk/rust/switchboard-core" }
@@ -69,6 +74,7 @@ windows = { workspace = true, features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",

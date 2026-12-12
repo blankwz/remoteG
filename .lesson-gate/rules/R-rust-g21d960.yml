@@ -1,0 +1,21 @@
+language: rust
+message: 事件回调驱动的状态修改被无条件重复执行且每个请求各起一个线程跑重试循环，会与外部进程（如 Explorer）形成反馈循环：set_state 会让目标窗口重新
+  show，show 事件又触发新的 hide 请求，线程雪崩堆积。改法：(1) read-before-write——写前先查当前状态（如 app_bar.is_auto_hide()），已是目标值就跳过副作用重的写；(2)
+  用 single-flight 合并请求（HIDE_REQUESTED flag + 单 worker 线程），不要每个请求 spawn 一个重试线程；(3)
+  写操作只作用于仍可见的目标窗口。
+rule:
+  kind: call_expression
+  pattern: std::thread::spawn(|| $$$BODY)
+  has:
+    stopBy: end
+    pattern: $BAR.set_state($$$ARGS)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 命中『在 std::thread::spawn 的闭包内部调用 set_state』的写法：即每个请求各自 spawn 线程并在重试循环里无条件写外部
+  AppBar 状态（缺 read-before-write 与 single-flight）。修复后 set_state 被移到由单 worker 执行的 run_hide_pass
+  中，且带 is_auto_hide 守卫，spawn 闭包内不再直接调用 set_state，因此整份修复后文件 0 命中。
+id: r-rust-g21d960
+severity: warning

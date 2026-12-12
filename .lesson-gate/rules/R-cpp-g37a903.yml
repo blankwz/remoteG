@@ -1,0 +1,23 @@
+language: c
+message: 结构体字段使用了自定义的小写 byte 类型，与 Win32 的 BYTE 仅大小写之差。若 byte 是 char/signed char 别名，赋值
+  >127 的数组大小时会符号回绕为负数，导致循环边界、memcpy 长度等逻辑错误。请改用 Win32 的 BYTE，或定宽类型 uint8_t（#include
+  <cstdint>），自定义类型也应加 _t 后缀避免撞名。
+rule:
+  kind: field_declaration
+  has:
+    kind: type_identifier
+    regex: ^byte$
+files:
+- '**/*.h'
+- '**/*.c'
+- '**/*.cpp'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配结构体字段声明中显式使用小写 byte 类型名的写法；修复后使用 BYTE 或 uint8_t 的字段均不会命中，也不会波及其他仓库中正常命名的类型。
+id: r-cpp-g37a903
+severity: warning

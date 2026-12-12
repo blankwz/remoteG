@@ -1,0 +1,16 @@
+language: rust
+message: 从 ratatui 导入 CrosstermBackend 依赖 ratatui 的 "crossterm" 聚合 feature，而 Cargo
+  feature 是累加的，会隐式拉入并启用 ratatui-crossterm 的默认 feature（如 underline），在旧平台上可能走不兼容的渲染路径且
+  CI 测不出来。应改为 `use ratatui_crossterm::CrosstermBackend;`，并在 Cargo.toml 中用 default-features
+  = false 显式关闭默认 feature（用 `cargo tree -f "{p} {f}"` 核对最终 feature 集）。
+rule:
+  any:
+  - pattern: use ratatui::backend::CrosstermBackend
+  - pattern: use ratatui::{$$$A, backend::CrosstermBackend, $$$B}
+  - pattern: use ratatui::backend::{$$$A, CrosstermBackend, $$$B}
+files:
+- '**/*.rs'
+note: 命中所有从 ratatui（而非 ratatui_crossterm）导入 CrosstermBackend 的写法——这正是 "crossterm"
+  聚合 feature 被迫启用、默认 feature 被隐式传递的代码层信号。修复后代码从 ratatui_crossterm 导入，不会被命中。
+id: r-rust-g4e1168
+severity: warning

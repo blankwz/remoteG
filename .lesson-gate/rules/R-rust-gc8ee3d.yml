@@ -1,0 +1,18 @@
+language: rust
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+message: 此 use 语句把 `Layout` 与 `Error` 一起从 specta_typescript 导入。这类对本地 [patch.crates-io]
+  path（如 `specta = { path = "../../specta/specta" }`）的依赖只在作者机器上能解析：manifest 里的本机相对路径会随发布传播，在他人环境构建必然失败。请把
+  patch 固定到公开可复现来源（git rev / 精确版本），并去掉多余的 `Layout` 导入：`use specta_typescript::Error;`。
+rule:
+  pattern: use specta_typescript::{Error, Layout};
+note: 根因是 Cargo.toml 的 [patch.crates-io] 写成了作者本机工作区相对路径（如 ../../specta/specta），本地构建全绿但不可移植。此规则抓住该错误配置下产生的具体代码形态：从
+  specta_typescript 导入 {Error, Layout}。修复后代码只导入 Error，不会被命中。
+id: r-rust-gc8ee3d
+severity: warning

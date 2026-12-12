@@ -1,0 +1,16 @@
+language: rust
+message: 解析失败被静默折叠成 Absent：这把「数据缺失」和「数据损坏」两种语义相反的事实压进了二值枚举。缺失时默认 required 合理，但损坏时应
+  fail closed（保持 optional）。请新增 `Unreadable(String)` 变体携带原因，解析/读取失败时返回它，并在 resolve
+  时收集 notice、采用安全默认值，而不是吞掉错误回退 Absent。
+rule:
+  pattern: let Ok($$$FRONT) = $$$EXPR else { return OptionalMark::Absent; };
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 只命中『let Ok(...) = ... else { return OptionalMark::Absent; }』这一把错误吞掉并回退默认值的写法；修复后改用
+  match 并返回 OptionalMark::Unreadable，故 0 命中。
+id: r-rust-g044101
+severity: warning

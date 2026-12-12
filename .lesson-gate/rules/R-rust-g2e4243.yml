@@ -1,0 +1,21 @@
+language: rust
+message: '名称提取硬编码 `child.kind() == "identifier" || child.kind() == "type_identifier"`，是按已见过的语言样例外推的白名单：tree-sitter
+  各语言命名节点不统一（Go 方法名是 field_identifier，JS/TS 属性是 property_identifier），漏掉的变体不会报错，只是查询静默匹配不到、返回
+  None。请先对照目标语言 tree-sitter node-types 导出全部 name 节点，把白名单集中成常量（如 NAME_NODE_KINDS: &[&str]，包含
+  field_identifier、property_identifier 等），用 NAME_NODE_KINDS.contains(&child.kind())
+  判断，并为每种语言补一个带方法（如 Go: func (r *T) M() 必须提取出 "M"）的 guard-test。'
+rule:
+  kind: if_expression
+  has:
+    pattern: $C.kind() == "identifier" || $C.kind() == "type_identifier"
+    stopBy: neighbor
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 该规则命中『名称提取只认 identifier/type_identifier』的硬编码 if 条件（本 bug 的核心错误写法），不会命中修复后的 NAME_NODE_KINDS.contains(&child.kind())
+  白名单写法，也不会命中查询字符串常量（raw string 内容不是 Rust AST 节点，无法用 pattern 匹配，也不应误伤）。
+id: r-rust-g2e4243
+severity: warning

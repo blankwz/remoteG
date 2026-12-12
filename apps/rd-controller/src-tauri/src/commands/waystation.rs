@@ -15,7 +15,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::commands::devices::{
     DeviceDto, connect_by_relay_id, easytier_detect_status, easytier_join_invite,
@@ -796,6 +796,24 @@ pub async fn waystation_sync(
     let parsed: WireSyncResp =
         serde_json::from_str(&text).map_err(|e| format!("解析空间站数据失败: {e}"))?;
 
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        let agent_state = app
+            .try_state::<std::sync::Arc<rd_agent::AgentState>>()
+            .map(|s| std::sync::Arc::clone(s.inner()));
+        rd_agent::webrtc_host::sync_waystation_binding(
+            rd_agent::webrtc_host::WaystationSignalConfig {
+                server_base_url: base_url.clone(),
+                room_id: parsed.room_id.clone(),
+                peer_id: parsed.self_peer_id.clone(),
+                room_secret: req.room_secret.clone().unwrap_or_default(),
+                waystation_token: req.token.clone(),
+                use_system_proxy: req.use_system_proxy,
+            },
+            agent_state,
+        );
+    }
+
     Ok(WaystationRoomSnapshotDto {
         ok: parsed.ok,
         server_url: base_url,
@@ -842,6 +860,8 @@ pub async fn waystation_leave(
         rb = rb.header("X-Waystation-Token", tok);
     }
     let _ = rb.send().await;
+    #[cfg(any(windows, target_os = "macos"))]
+    rd_agent::webrtc_host::clear_waystation_binding();
     Ok(())
 }
 

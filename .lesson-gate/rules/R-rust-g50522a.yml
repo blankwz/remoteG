@@ -1,0 +1,14 @@
+language: rust
+message: 复制 v1 路径代码到 v0.8 路径时变量名已改为 min，但字段仍是 max_properties——多版本兼容层的平行实现容易只改一半。修复前先
+  grep 该逻辑的所有拷贝，逐一核对；变量绑定为 min/min_ 却操作 max_properties 字段是明显的复制粘贴遗漏。
+rule:
+  pattern: if let Some($MIN) = &mut object.max_properties { $$$ }
+files:
+- '**/schemars_0_8/**'
+- '**/*schemars_0_8*'
+note: 该 bug 源于同一逻辑在 v0.8 与 v1 两份实现中的单点修复遗漏；命中点表示 min 相关变量绑定错误地解构了 max_properties 字段。
+id: r-rust-g50522a
+severity: warning
+constraints:
+  MIN:
+    regex: ^min

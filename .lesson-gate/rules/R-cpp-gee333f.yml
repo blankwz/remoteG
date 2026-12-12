@@ -1,0 +1,28 @@
+language: cpp
+message: 统计白名单(如 DefaultOutboundAPIConfig 的协议列表)是硬编码的事实源，与核心协议支持列表分散维护；新增协议时若忘记在此同步添加，该协议的统计数据会被静默丢弃、速度恒为
+  0 且无任何报错。请改为单一事实源：将白名单由 constexpr 枚举/常量表派生(如 makeList(ALL_PROXY_PROTOCOLS))，或取消按协议名过滤、改按
+  outbound tag/角色过滤，使新增协议天然被统计层覆盖。
+rule:
+  kind: initializer_list
+  not:
+    has:
+      kind: string_literal
+      regex: '"trojan"'
+  has:
+    kind: string_literal
+    regex: '"vless"'
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.hpp'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则匹配『只含字符串字面量、不含嵌套列表、且包含 "vless" 但不包含 "trojan"』的最内层初始化列表，即缺 trojan 的出站代理统计白名单。修复后列表含
+  "trojan" 不再命中；外层配置列表因含嵌套 initializer_list 也被排除，避免误报。若项目后续新增更多协议，建议彻底改为由常量表派生，此规则可删除。
+id: r-cpp-gee333f
+severity: warning

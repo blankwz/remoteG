@@ -1,0 +1,19 @@
+language: cpp
+message: 不要把指针/句柄类型的 StoreProvider 强转成整数 (ULONG_PTR) 再 switch/case 比较：指针与整数的混比依赖隐式转换语义，在不同编译器（64
+  位/严格类型检查）下诊断不一致甚至报错。应直接用指针自身类型比较，如 `StoreProvider == CERT_STORE_PROV_MEMORY`；确需数值化时使用显式类型转换的常量。
+rule:
+  pattern: switch ((ULONG_PTR)$PROV) { $$$ }
+files:
+- '**/*.cpp'
+- '**/*.c'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 修复后的代码把 switch 改成了 if/else 的 `StoreProvider == CERT_STORE_PROV_*` 指针等值比较，不再包含
+  `(ULONG_PTR)StoreProvider` 强转，因此本规则在修复后文件 0 命中。
+id: r-cpp-gabaea1
+severity: warning

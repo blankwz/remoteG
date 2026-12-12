@@ -1,0 +1,13 @@
+language: rust
+message: GPU 选择 fallback 被硬编码成 position().unwrap_or(0)：Option 语义丢失，0 被当成合法 GPU 序号但可能不满足任何策略条件，且两个分支各自为政，优先级链无法在类型上表达。应抽成显式回退链的函数返回
+  Option<usize>（preferred > discrete > non-default > default，用 or_else 串联），比较处用 Some(i)
+  == idx 而非裸 ==，并与 libcosmic 同名逻辑对齐处加注释锚点。
+rule:
+  pattern: let $IDX = if $C { $A.iter().position($P1).unwrap_or(0) } else { $A.iter().position($P2).unwrap_or(0)
+    };
+files:
+- '**/*.rs'
+note: 只命中'两个分支都以 iter().position(...).unwrap_or(0) 结尾的 if-else let 声明'这一精确形态。修复后的代码把回退链抽成返回
+  Option<usize> 的 preferred_gpu_idx 函数，且比较处为 Some(i) == default_idx，均不含该结构，故 0 命中。
+id: r-rust-g34d714
+severity: warning

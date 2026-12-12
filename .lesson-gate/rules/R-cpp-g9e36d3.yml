@@ -1,0 +1,24 @@
+language: c
+message: lParam 布尔极性疑似写反：把'非零'翻译成 FALSE、'零'翻译成 TRUE，若发送方约定为'非零=已取消'，这会导致取消时反而执行收尾逻辑。请用具名常量（如
+  FLAG_CANCELLED）与发送方在一处约定极性，写成 BOOL cancelled = (lParam != 0); 并在注释里写明约定，禁止用裸三目魔法值编码标志位。
+rule:
+  pattern: 'BOOL $V = (lParam != 0) ? FALSE : TRUE;'
+files:
+- '**/*.h'
+- '**/*.cpp'
+- '**/*.c'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '刻意窄匹配：只命中''对 lParam 非零判断做 FALSE:TRUE 反向三目、且变量名含 cancelled 语义''的写法，避免把极性正确的
+  (lParam != 0) ? TRUE : FALSE 误报。'
+id: r-cpp-g9e36d3
+severity: warning
+constraints:
+  V:
+    regex: ^(cancelled|bCancelled|isCancelled|fCancelled)$

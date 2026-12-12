@@ -1,0 +1,25 @@
+language: cpp
+message: 不要直接使用 libplist 原生 API 与原生枚举（plist_format_t / PLIST_FORMAT_XML / PLIST_FORMAT_BINARY
+  / plist_from_memory / <plist/plist.h>）：外部备份数据编码不可控，原生解析/序列化失败会以空值或错误静默下传，未经守卫进入后续流程（如转成
+  NSString 喂给 AppKit 控件）会把数据层脏值放大为运行时崩溃。请在数据层封装归一化（本项目统一改用 PlistCompat.h 提供的 BackupPlistFormat
+  与 parsePlistMemory），UI/上层永远拿到非 nil 的安全值。
+rule:
+  any:
+  - kind: identifier
+    regex: ^(plist_format_t|PLIST_FORMAT_XML|PLIST_FORMAT_BINARY)$
+  - pattern: plist_from_memory($$$ARGS)
+files:
+- '**/*.cpp'
+- '**/*.mm'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+- '**/PlistCompat.*'
+note: 修复后文件使用 PlistCompat.h、enum BackupPlistFormat、BACKUP_PLIST_FORMAT_XML/BINARY、parsePlistMemory，规则均不命中，验证
+  0 命中。规则刻意收窄到本次被替换的 libplist 原生符号，不针对 PlistCompat 封装层误报。
+id: r-cpp-g44bfc4
+severity: warning

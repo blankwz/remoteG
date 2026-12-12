@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>remoteG 独立窗口</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">RD</span>
+        <span id="popupTitle">远端独立窗口</span>
+      </div>
+      <span class="pill" id="popupSize">同步尺寸中…</span>
+    </header>
+    <div class="canvas-host" style="height: calc(100% - var(--bar-h));">
+      <canvas id="popupCanvas" tabindex="0"></canvas>
+    </div>
+    <script type="module">
+      import { mapCanvasPoint } from "./protocol.js";
+
+      const canvas = document.getElementById("popupCanvas");
+      const ctx = canvas.getContext("2d");
+      const sizeEl = document.getElementById("popupSize");
+
+      function postToOpener(message) {
+        window.opener?.postMessage(message, window.location.origin);
+      }
+
+      // 主工作台零拷贝同步绘制 VideoFrame 入口
+      window.__rdDrawFrame = function (videoFrame) {
+        if (canvas.width !== videoFrame.displayWidth || canvas.height !== videoFrame.displayHeight) {
+          canvas.width = videoFrame.displayWidth;
+          canvas.height = videoFrame.displayHeight;
+          sizeEl.textContent = `${canvas.width}×${canvas.height}`;
+        }
+        ctx.drawImage(videoFrame, 0, 0, canvas.width, canvas.height);
+      };
+
+      function canvasCoords(ev) {
+        const rect = canvas.getBoundingClientRect();
+        return mapCanvasPoint(ev.clientX, ev.clientY, rect, canvas.width || 1920, canvas.height || 1080);
+      }
+
+      function forwardInput(payload) {
+        postToOpener({ type: "rd:popup-input", payload });
+      }
+
+      canvas.addEventListener("pointermove", (ev) => {
+        const pt = canvasCoords(ev);
+        if (pt) forwardInput({ type: "mouse_move", ...pt });
+      });
+
+      canvas.addEventListener("pointerdown", (ev) => {
+        canvas.focus();
+        const pt = canvasCoords(ev);
+        if (pt) forwardInput({ type: "mouse_button", ...pt, button: ev.button, down: true });
+      });
+
+      canvas.addEventListener("pointerup", (ev) => {
+        const pt = canvasCoords(ev);
+        if (pt) forwardInput({ type: "mouse_button", ...pt, button: ev.button, down: false });
+      });
+
+      canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+      canvas.addEventListener(
+        "wheel",
+        (ev) => {
+          ev.preventDefault();
+          const pt = canvasCoords(ev);
+          if (pt) forwardInput({ type: "mouse_wheel", ...pt, dx: ev.deltaX, dy: ev.deltaY });
+        },
+        { passive: false },
+      );
+
+      canvas.addEventListener("keydown", (ev) => {
+        if (ev.isComposing) return;
+        ev.preventDefault();
+        forwardInput({
+          type: "key_event",
+          code: ev.code,
+          key: ev.key,
+          down: true,
+          ctrl: ev.ctrlKey,
+          alt: ev.altKey,
+          shift: ev.shiftKey,
+          meta: ev.metaKey,
+        });
+      });
+
+      canvas.addEventListener("keyup", (ev) => {
+        if (ev.isComposing) return;
+        ev.preventDefault();
+        forwardInput({
+          type: "key_event",
+          code: ev.code,
+          key: ev.key,
+          down: false,
+          ctrl: ev.ctrlKey,
+          alt: ev.altKey,
+          shift: ev.shiftKey,
+          meta: ev.metaKey,
+        });
+      });
+
+      let resizeTimer = null;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          postToOpener({
+            type: "rd:popup-resize",
+            width: window.innerWidth,
+            height: window.innerHeight,
+          });
+        }, 120);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+language: rust
+message: Entry::key 在 Occupied 分支误用了 value 的句柄：entry.handle 存的是值而不是 key，as_str().unwrap()
+  会把非字符串值变成运行时 panic。OccupiedEntry 本身已保存查找时的 key，应直接返回 entry.key，与 Vacant 分支对称。
+rule:
+  pattern: $E.handle.as_str().unwrap()
+files:
+- '**/*.rs'
+note: 窄匹配：只命中『把 handle 当作 key 来源并 coerce+unwrap』这一形态；修复后的 `entry.key` 与正常 `.as_str().unwrap()`
+  用法（存在非 Option/None 语义的外层数据）均不命中。泛化提醒：实现 getter 时必须返回语义上对应的字段/方法，不得为凑类型而 coerce+unwrap；且
+  match 的每个分支（尤其 Occupied/Vacant）都要有独立断言。
+id: r-rust-g32a091
+severity: warning

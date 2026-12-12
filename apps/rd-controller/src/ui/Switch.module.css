@@ -20,9 +20,9 @@
   width: 40px;
   height: 22px;
   padding: 2px;
-  border: 1px solid var(--rd-border-strong);
+  border: 1px solid var(--rd-switch-off-border, var(--rd-border-strong));
   border-radius: 999px;
-  background: var(--rd-bg-deep);
+  background: var(--rd-switch-off-bg, var(--rd-bg-deep));
   transition:
     background var(--rd-dur-fast) var(--rd-ease),
     border-color var(--rd-dur-fast) var(--rd-ease);
@@ -32,7 +32,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--rd-text-faint);
+  background: var(--rd-switch-thumb, var(--rd-text-faint));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
   transition:
     transform var(--rd-dur-fast) var(--rd-ease),
     background var(--rd-dur-fast) var(--rd-ease);

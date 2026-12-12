@@ -1,0 +1,14 @@
+language: rust
+message: 位置参数（用户/任务内容）直接跟在选项后面拼接：一旦内容以 '-' 开头就会被当成 flag。选项结束后必须显式加 '--' 终止符，把位置参数统一放在其后，例如
+  cmd.args(["--skip-git-repo-check", "--", &prompt])，并用测试固定 '--' 的位置。
+rule:
+  pattern: $CMD.args(["--skip-git-repo-check", $ARG])
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 故意写得窄：只命中本次 bug 的确切形态——args 列表里选项后紧跟一个可变参数且没有 '--' 终止符（修复后的写法是三项列表，pattern 为两项，天然不命中）。该规则面向生产代码，排除测试目录。
+id: r-rust-g301367
+severity: warning

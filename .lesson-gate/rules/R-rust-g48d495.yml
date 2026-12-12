@@ -1,0 +1,20 @@
+language: rust
+message: 不要把 cfg 平台判断写进 build.rs / 对始终需要编译的依赖做 target-gate：#[cfg(...)] 在 build.rs
+  里按构建宿主求值而不是目标平台，Cargo.toml 的 [target.'cfg(...)'.dependencies] 会令 CI/docs 等场景整包不可解析。build.rs
+  中应改用 std::env::var_os("CARGO_CFG_TARGET_OS") / "CARGO_CFG_WINDOWS" 等运行时环境变量判断目标平台；依赖保持非
+  target-gated。同理，代码中不要对 get_defaults 的参数多余地取引用 '&default_settings'，直接传值以匹配签名（否则在目标平台上无法编译）。
+rule:
+  pattern: get_defaults::<$T>(&default_settings, $$$REST)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 本次实测差异点是：错误写法对 get_defaults 的前两个参数额外加了 '&'（&default_settings, &legacy_default_settings），修复后直接传值。规则用
+  pattern 结构匹配该调用形式，命中所有按旧写法调用的分支（Enumeration/Percentage/IntRange/FloatRange/Boolean/Group），修复后文件
+  0 命中。若仓库中确实存在签名为引用的 get_defaults 变体，请按项目实际情况调整。
+id: r-rust-g48d495
+severity: warning

@@ -1,0 +1,18 @@
+language: rust
+message: 分发条件只逐一列举了已知失败模式（这里只写了 fail_print_after_status），新增的失败模式（如 fail_print_after_absent）没有被纳入，属于逐点打补丁式的错误分发：没有统一的分类入口，漏分支编译器和现有测试都不会报错。应把错误/失败分类收敛为一个
+  enum + 单一 classify 函数，所有分发点走同一入口，由编译器做穷尽性检查；新增失败模式时在唯一的映射点补齐。
+rule:
+  pattern: if $C { $$$ }
+  has:
+    pattern: $S.fail_print_after_status
+    stopBy: end
+  not:
+    has:
+      pattern: $S2.fail_print_after_absent
+      stopBy: end
+files:
+- '**/*.rs'
+note: 只命中枚举失败条件时引用了 fail_print_after_status 却没有包含 fail_print_after_absent 的 if 分支，即逐点补丁遗漏新失败模式的分发点；修复后该条件已包含
+  fail_print_after_absent，结构体字段声明与 Default 初始化处因不在 if 条件内不会命中。
+id: r-rust-g33df3b
+severity: warning

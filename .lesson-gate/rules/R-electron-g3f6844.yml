@@ -1,0 +1,27 @@
+language: rust
+message: 不要在同步（UI 执行器）上下文用 block_on 等待合成器 IPC 往返（如 WindowIdentifier::from_wayland）：block_on
+  会阻塞持有 UI 锁/事件循环的执行器，卡死渲染与输入，且只在真实 Wayland 环境复现，本地 CI 测不出。改为拆分『同步捕获 / 异步解析』：同步函数只捕获句柄/资源返回
+  pending 状态，另建 async 函数用 .await 等待 IPC 结果，调用点写 let p = sync_capture(...)?; let v
+  = resolve(p).await;
+rule:
+  any:
+  - pattern: cx.background_executor().block_on($FUT)
+  - pattern: $E.block_on($FUT)
+    inside:
+      kind: function_item
+      has:
+        kind: function_item
+        pattern: fn $NAME($$$) -> $$$
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中同步函数中对 executor/block_on 的调用（修复前第 29 行）；修复后使用 async fn + .await，不含任何 block_on，0
+  命中。规则聚焦本次 bug：UI executor 上的 block_on。
+id: r-electron-g3f6844
+severity: warning

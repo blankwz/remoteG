@@ -1,0 +1,26 @@
+language: rust
+message: '启动来源判断依赖当前进程的 env::args()，读的是主进程自己的参数；而真正需要判断的是单实例回调转发进来的第二实例 argv。请把判断抽成对显式入参的纯函数（如
+  is_autostart_launch(args: &[String])），并在 single-instance 回调里用 argv 先分类：自启动拉起的第二实例静默退出，不要对所有二次启动执行面向用户的副作用。'
+rule:
+  kind: function_item
+  all:
+  - has:
+      kind: identifier
+      regex: ^launched_via_autostart$
+  - has:
+      kind: call_expression
+      has:
+        kind: identifier
+        regex: ^args$
+        stopBy: end
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: '只命中签名形如 launched_via_autostart() 且函数体里调用 env::args() 的函数定义——即用主进程全局参数判断启动来源的旧实现。修复后的
+  is_autostart_launch(args: &[String]) 对入参判断、测试模块里也不含该函数名，均不会命中。'
+id: r-electron-gad1897
+severity: warning

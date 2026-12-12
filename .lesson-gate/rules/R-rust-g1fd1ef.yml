@@ -1,0 +1,19 @@
+language: rust
+message: 为需要 Range/seek 的二进制媒体流构建 HTTP client 时，不能直接使用默认 builder：reqwest 启用 gzip/brotli
+  feature 后会自动发送 Accept-Encoding，反向代理压缩响应后会改为 chunked 传输，Content-Length 与 Accept-Ranges
+  头消失，读取路径会静默回退到不可 seek 的流式 reader（且本地无代理环境无法复现）。请收敛到显式的 client builder 工厂并显式调用 .no_gzip().no_brotli()
+  关闭内容协商（例如 audio_http_client_builder），并用 mock server 断言请求头不携带 accept-encoding。
+rule:
+  pattern: reqwest::Client::builder().timeout($T).use_rustls_tls().user_agent($UA).build()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 规则刻意写得窄：只命中'reqwest::Client::builder().timeout(...).use_rustls_tls().user_agent(...).build()'这条精确的
+  builder 链（本次 bug 的复制粘贴写法）。修复后的代码因在 build 前插入了 .no_gzip().no_brotli()，或改用 audio_http_client_builder
+  工厂，链式形状不同，不会命中。若项目里 builder 链参数不同，可按同样的'精确链 + build 前无 no_gzip/no_brotli'思路派生变体规则。
+id: r-rust-g1fd1ef
+severity: warning

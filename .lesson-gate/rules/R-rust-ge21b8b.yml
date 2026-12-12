@@ -1,0 +1,26 @@
+language: rust
+message: open_file/file_taken 直接把裸的 OpenFile 值交给调用方：描述符的句柄被复制出去后，缓存无法追踪使用者，后续的逐出/退休（retire）无法保证该描述符不再被引用，导致
+  silly-name/Commit 的关闭批次出现 use-after-close 或过早 close。改为返回一个借用缓存的 FileClaim（如 FileClaim::acquire(self,
+  serial, held)），把打开/缓存逻辑收敛到统一的 cache_file(...)，并让 close_file 返回 Result<(), ServiceError>
+  而不是静默吞掉错误。
+rule:
+  any:
+  - pattern: 'pub(crate) fn open_file(&self, serial: u64, writable: bool) -> Result<OpenFile,
+      $E> { $$$B }'
+  - pattern: 'fn open_file(&self, serial: u64, writable: bool) -> Result<OpenFile,
+      $E> { $$$B }'
+  - pattern: 'pub(crate) fn file_taken(&self, serial: u64, handle: u64, stat: &ViewStat,
+      writable: bool) -> OpenFile { $$$B }'
+  - pattern: 'fn file_taken(&self, serial: u64, handle: u64, stat: &ViewStat, writable:
+      bool) -> OpenFile { $$$B }'
+  - pattern: 'pub(crate) fn close_file(&self, serial: u64, handle: u64) { $$$B }'
+  - pattern: 'fn close_file(&self, serial: u64, handle: u64) { $$$B }'
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 只针对这一类错误：函数签名直接暴露 owned 的 OpenFile（或静默吞错的 close_file）。修复后的代码 open_file 返回 FileClaim、file_taken
+  返回 ()、close_file 返回 Result，均不命中。
+id: r-rust-ge21b8b
+severity: warning

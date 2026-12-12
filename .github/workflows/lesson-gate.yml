@@ -1,0 +1,14 @@
+name: lesson-gate
+on: [push, pull_request]
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: npm i -g @ast-grep/cli
+      - run: pip install lesson-gate
+      - name: lesson-gate check
+        run: lesson-gate check --all --strict --waive-range "${{ github.event.before || 'HEAD~1' }}..HEAD"

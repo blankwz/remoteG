@@ -1,0 +1,12 @@
+language: rust
+message: 手写的 use 列表顺序与 rustfmt 的确定性排序不一致（Deserialize 应排在 Serialize 前），会导致 CI 上 `cargo
+  fmt --check` 失败。格式问题应交给工具：本地运行 `cargo fmt`（或 pre-commit 钩子跑 `cargo fmt --check`）后再提交。
+rule:
+  pattern: use serde::{Serialize, Deserialize};
+files:
+- '**/*.rs'
+note: 该规则精确匹配 serde 导入的手写错误顺序：`Serialize` 在 `Deserialize` 前。rustfmt 的固定排序要求 `Deserialize`
+  在前，因此修复后的正确写法 `use serde::{Deserialize, Serialize};` 不会被命中。此规则本身覆盖不了所有格式问题——真正的根治手段是在
+  pre-commit / CI 中运行 `cargo fmt --check`，把格式判定 100% 交给工具而不是人眼。
+id: r-rust-g98d841
+severity: warning

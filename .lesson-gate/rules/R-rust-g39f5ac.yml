@@ -1,0 +1,15 @@
+language: rust
+message: '宏变量 #regex 在 quote! 中被直接拼进更大的表达式 #regex.to_string()。宏输入的 expr 元变量可能含前缀运算符（如
+  *FOO），token 拼接不做语法边界保证，会解析错误。应写成 (#regex).to_string()，为嵌入的用户表达式加括号建立明确边界。'
+rule:
+  kind: token_tree
+  regex: '#\s*regex\s*\.to_string\s*\(\s*\)'
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 'quote! 的 token_tree 节点文本中直接检测未加括号的 #regex.to_string()；正则限定为该具体变量，避免误报修复文件中仍存在的
+  #contains.to_string() 等其他变量。'
+id: r-rust-g39f5ac
+severity: warning

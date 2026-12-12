@@ -1,0 +1,15 @@
+language: rust
+message: easing 公式括号层级抄错：sqrt 只覆盖了 (2. - t)，t 被提到乘法外面。数学上 sqrt 应作用于整个乘积 ((2. - t)
+  * t)。这个错误在 t=0/1 处仍正确且全程落在 [0,1]，端点/值域测试无法发现，中段最大偏差 0.25。请照抄权威来源（如 easings.net）的完整括号结构：((2.
+  - t) * t).sqrt()，并补一条对照参考实现逐点比对的采样测试。
+rule:
+  pattern: $X.sqrt() * $T
+files:
+- '**/*.rs'
+note: 刻意收窄：只命中本次 bug 的确切形状 `sqrt 只包住 (2. - t) 再乘 t`。修复后的正确写法 ((2. - t) * t).sqrt()
+  结构不同（sqrt 包含乘积），不会被命中。
+id: r-rust-g136792
+severity: warning
+constraints:
+  X:
+    pattern: (2. - t)

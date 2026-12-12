@@ -1,0 +1,12 @@
+language: rust
+message: '环境变量名硬编码为混合大小写字面量 `summer_ENV`，且散落在代码/测试/文档中，Unix 惯例是全大写且跨平台大小写行为不一致。请定义单一常量
+  `pub const ENV_VAR_NAME: &str = "SUMMER_ENV";` 并在所有引用处（包括 doc comment 与测试）使用该常量。'
+rule:
+  kind: string_literal
+  regex: '"summer_ENV"'
+files:
+- '**/*.rs'
+note: regex 区分大小写，只命中混合大小写的 "summer_ENV" 字面量，不会命中修复后的 "SUMMER_ENV"；doc comment 中的
+  `summer_ENV` 需要额外用文档侧检查（ast-grep 不覆盖 comment 内文本），CI 可配合 grep 校验注释与文档。
+id: r-rust-g402cbc
+severity: warning

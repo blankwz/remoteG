@@ -1,0 +1,17 @@
+language: rust
+message: '为含借用字段（&''a str / &[u8]）的类型实现 Deserialize 时，把输入缓冲区生命周期 ''de 与结构体借用生命周期合并为同一个
+  ''de 是对 serde 生命周期模型的误解：编译器在定义处不报错，但产生过度约束，调用方在其它上下文使用时才会编译失败。应按 serde lifetimes
+  指南拆分为两个生命周期并加约束：impl<''de: ''a, ''a, ...> Deserialize<''de> for Type<''a, ...>。拥有数据（String/Vec）的字段则用
+  Deserialize<''de> for Type<''static> 或无生命周期版本。'
+rule:
+  pattern: impl<'de, $$$REST> Deserialize<'de> for $TYPE<'de, $$$ARGS> { $$$BODY }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/test/**'
+note: '仅命中把单一生命周期 ''de 同时用作 Deserialize 的输入生命周期和 Self 类型借用参数的 impl 块；修复后写法（''de: ''a,
+  ''a 且类型用 ''a）不会命中。'
+id: r-rust-g045ea2
+severity: warning

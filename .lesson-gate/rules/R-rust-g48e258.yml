@@ -1,0 +1,18 @@
+language: rust
+message: 直接使用 axum::serve 的默认入口：hyper 默认把客户端 FIN（POLLHUP/读方向 EOF）当作连接中止，会取消 in-flight
+  future，导致半关闭客户端（curl 经代理、沙箱转发后 shutdown 写端）收不到慢请求的响应。请改为自持连接循环：用 hyper::server::conn::http1::Builder::new().half_close(true).serve_connection(io,
+  service) 显式声明客户端 FIN 不算断开、响应写完才关连接，并在外层保留 graceful shutdown 与超时排水。
+rule:
+  pattern: axum::serve($$$ARGS)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中任何对 axum::serve 的直接调用（无论是否链式 with_graceful_shutdown），因为默认入口本身不控制半关闭语义。修复后的写法改为自持
+  hyper http1 Builder 连接循环，不再出现 axum::serve 调用，因此 0 命中；规则窄且不含 regex，可安全跨仓库使用。
+id: r-rust-g48e258
+severity: warning

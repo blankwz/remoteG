@@ -1,0 +1,27 @@
+language: rust
+message: 不要把 io::ErrorKind::TimedOut 与 ConnectionRefused/NotFound 混入同一个跨平台『stale socket』错误集合。TimedOut
+  在 Unix 上只表示对端存在但未按时完成（可能只是负载高/握手慢），并不能证明无人监听，误判会清掉正在工作但响应慢的连接。只有 ConnectionRefused/NotFound
+  这类能证明『无监听者』的错误才可无条件视为 stale；平台相关的模糊错误码（Windows named pipe 的 TimedOut/WouldBlock）必须放在独立的
+  cfg!(windows) 门控分支并写明理由。
+rule:
+  any:
+  - all:
+    - kind: macro_invocation
+      regex: ^matches!$
+    - has:
+        pattern: io::ErrorKind::TimedOut
+        stopBy: end
+    - has:
+        pattern: io::ErrorKind::ConnectionRefused
+        stopBy: end
+  - pattern: assert!(stale_socket_connect_error(io::ErrorKind::TimedOut))
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 规则通过『同一个 matches! 里同时出现 ConnectionRefused 与 TimedOut』这一结构特征区分错误写法：修复后 TimedOut
+  与 WouldBlock 位于单独的 matches! 分支且被 cfg!(windows) 门控，与 ConnectionRefused 的 matches!
+  不再共处同一宏调用，因此不会命中；第二个分支额外抓住直接断言 stale_socket_connect_error(TimedOut) 为真的测试写法（修复后改为
+  assert_eq! 依赖 cfg!(windows)，不受影响）。
+id: r-rust-g106e92
+severity: warning

@@ -7,11 +7,185 @@
 //! 日志只记录操作与字节数,**绝不记录剪贴板内容**(DoD 同按键纪律)。
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(any(windows, target_os = "macos"))]
 use std::time::Duration;
 
 /// 最近一次由本程序写入剪贴板后的系统序号（用于自动同步防回环）。
 static LAST_WRITTEN_SEQ: AtomicU32 = AtomicU32::new(0);
+
+#[derive(Default)]
+struct EchoState {
+    last_written_text_hash: String,
+    last_written_img_hash: String,
+}
+
+fn echo_state() -> &'static Mutex<EchoState> {
+    static STATE: OnceLock<Mutex<EchoState>> = OnceLock::new();
+    STATE.get_or_init(|| Mutex::new(EchoState::default()))
+}
+
+fn record_remote_written_text(text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let hash = sha256_hex(text.as_bytes());
+    let mut guard = echo_state().lock().expect("clipboard echo 锁中毒");
+    guard.last_written_text_hash = hash;
+}
+
+fn record_remote_written_image(png_bytes: &[u8]) {
+    if png_bytes.is_empty() {
+        return;
+    }
+    let hash = sha256_hex(png_bytes);
+    let mut guard = echo_state().lock().expect("clipboard echo 锁中毒");
+    guard.last_written_img_hash = hash;
+}
+
+/// 比较当前剪贴板摘要与上次已见值及远端回写值；仅本地真实变更时返回 `true`。
+#[cfg(any(target_os = "macos", test))]
+fn should_push_hash(last_seen: &mut String, remote_written: &str, current_hash: &str) -> bool {
+    if current_hash.is_empty() || current_hash == *last_seen {
+        return false;
+    }
+    *last_seen = current_hash.to_string();
+    if !remote_written.is_empty() && current_hash == remote_written {
+        return false;
+    }
+    true
+}
+
+/// 剪贴板图片传输上限（8 MiB）。
+pub const MAX_CLIPBOARD_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+/// 剪贴板自动推送图片上限（4 MiB，控制流量）。
+#[cfg(any(windows, target_os = "macos"))]
+const MAX_AUTO_PUSH_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+/// 剪贴板图片宽高安全上限，防恶意超大图 OOM。
+const MAX_CLIPBOARD_IMAGE_DIM: u32 = 8192;
+
+/// 计算字节切片的 SHA-256 十六进制摘要（用于剪贴板图片去重）。
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    hex
+}
+
+/// 将 RGBA 像素缓冲编码为 PNG 字节流。
+pub fn encode_rgba_to_png(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    if width == 0
+        || height == 0
+        || width > MAX_CLIPBOARD_IMAGE_DIM
+        || height > MAX_CLIPBOARD_IMAGE_DIM
+    {
+        return None;
+    }
+    let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    if rgba.len() != expected {
+        return None;
+    }
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(rgba).ok()?;
+    }
+    if out.len() > MAX_CLIPBOARD_IMAGE_BYTES {
+        return None;
+    }
+    Some(out)
+}
+
+/// 将 PNG 字节流解码为 `(width, height, rgba8)`（自动处理 RGB / Grayscale / Indexed 等色彩格式）。
+pub fn decode_png_to_rgba(png_bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    if png_bytes.is_empty() || png_bytes.len() > MAX_CLIPBOARD_IMAGE_BYTES {
+        return None;
+    }
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().ok()?;
+    let info = reader.info();
+    if info.width == 0
+        || info.height == 0
+        || info.width > MAX_CLIPBOARD_IMAGE_DIM
+        || info.height > MAX_CLIPBOARD_IMAGE_DIM
+    {
+        return None;
+    }
+    let buf_size = reader.output_buffer_size();
+    if buf_size == 0 || buf_size > (MAX_CLIPBOARD_IMAGE_DIM as usize) * (MAX_CLIPBOARD_IMAGE_DIM as usize) * 4 {
+        return None;
+    }
+    let mut buf = vec![0u8; buf_size];
+    let frame = reader.next_frame(&mut buf).ok()?;
+    let data = &buf[..frame.buffer_size()];
+    let rgba = match frame.color_type {
+        png::ColorType::Rgba => data.to_vec(),
+        png::ColorType::Rgb => {
+            let mut out = Vec::with_capacity((frame.width * frame.height * 4) as usize);
+            for px in data.chunks_exact(3) {
+                out.extend_from_slice(&[px[0], px[1], px[2], 255]);
+            }
+            out
+        }
+        png::ColorType::GrayscaleAlpha => {
+            let mut out = Vec::with_capacity((frame.width * frame.height * 4) as usize);
+            for px in data.chunks_exact(2) {
+                out.extend_from_slice(&[px[0], px[0], px[0], px[1]]);
+            }
+            out
+        }
+        png::ColorType::Grayscale => {
+            let mut out = Vec::with_capacity((frame.width * frame.height * 4) as usize);
+            for &g in data {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+            out
+        }
+        png::ColorType::Indexed => return None,
+    };
+    Some((frame.width, frame.height, rgba))
+}
+
+/// 读取本机剪贴板图片并编码为 PNG（基于跨平台 `arboard`）。
+pub fn read_image_png() -> Option<Vec<u8>> {
+    let mut cb = arboard::Clipboard::new().ok()?;
+    let img = cb.get_image().ok()?;
+    let width = u32::try_from(img.width).ok()?;
+    let height = u32::try_from(img.height).ok()?;
+    encode_rgba_to_png(width, height, img.bytes.as_ref())
+}
+
+/// 将 PNG 图片写入本机剪贴板（基于跨平台 `arboard`；Windows 上记录序号防自同步回环）。
+pub fn write_image_png(png_bytes: &[u8]) -> bool {
+    let Some((width, height, rgba)) = decode_png_to_rgba(png_bytes) else {
+        return false;
+    };
+    let Ok(mut cb) = arboard::Clipboard::new() else {
+        return false;
+    };
+    let ok = cb
+        .set_image(arboard::ImageData {
+            width: width as usize,
+            height: height as usize,
+            bytes: std::borrow::Cow::Owned(rgba),
+        })
+        .is_ok();
+    if ok {
+        LAST_WRITTEN_SEQ.store(sequence_number(), Ordering::Relaxed);
+        record_remote_written_image(png_bytes);
+    }
+    ok
+}
 
 /// 查询系统剪贴板版本号（Windows 纳秒级无锁整数查询；变更即递增）。
 #[cfg(windows)]
@@ -25,19 +199,107 @@ pub fn sequence_number() -> u32 {
     0
 }
 
-/// 启动被控端剪贴板变更自动推送任务（每 400ms 检查序号，仅真实变化且非本端写入时推送文本）。
+/// 启动被控端剪贴板变更自动推送任务（Windows 依赖系统序号，macOS 轮询并带 SHA-256 防回环守卫）。
 pub fn spawn_auto_sync(
     ctx: Arc<crate::session::SessionCtx>,
     cancel: tokio_util::sync::CancellationToken,
 ) {
-    #[cfg(not(windows))]
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = (ctx, cancel);
         return;
     }
+    #[cfg(target_os = "macos")]
+    tokio::spawn(async move {
+        let mut initialized = false;
+        let mut last_text_hash = String::new();
+        let mut last_img_hash = String::new();
+        let mut ticker = tokio::time::interval(Duration::from_millis(700));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => break,
+                _ = ticker.tick() => {}
+            }
+
+            let text_opt = tokio::task::spawn_blocking(read_text).await.ok().flatten();
+            if !initialized {
+                initialized = true;
+                if let Some(ref txt) = text_opt {
+                    if !txt.is_empty() && txt.len() <= 256 * 1024 {
+                        last_text_hash = sha256_hex(txt.as_bytes());
+                    }
+                } else if let Some(img) = tokio::task::spawn_blocking(read_image_png).await.ok().flatten() {
+                    if !img.is_empty() && img.len() <= MAX_AUTO_PUSH_IMAGE_BYTES {
+                        last_img_hash = sha256_hex(&img);
+                    }
+                }
+                continue;
+            }
+
+            if let Some(text) = text_opt {
+                if !text.is_empty() && text.len() <= 256 * 1024 {
+                    let hash = sha256_hex(text.as_bytes());
+                    let remote_written = echo_state()
+                        .lock()
+                        .expect("clipboard echo 锁中毒")
+                        .last_written_text_hash
+                        .clone();
+                    if should_push_hash(&mut last_text_hash, &remote_written, &hash) {
+                        if ctx
+                            .send(
+                                rd_proto::v0::envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
+                                    write: false,
+                                    text,
+                                    ..Default::default()
+                                }),
+                                0,
+                            )
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            if let Some(image_png) = tokio::task::spawn_blocking(read_image_png).await.ok().flatten() {
+                if !image_png.is_empty() && image_png.len() <= MAX_AUTO_PUSH_IMAGE_BYTES {
+                    let hash = sha256_hex(&image_png);
+                    let remote_written = echo_state()
+                        .lock()
+                        .expect("clipboard echo 锁中毒")
+                        .last_written_img_hash
+                        .clone();
+                    if should_push_hash(&mut last_img_hash, &remote_written, &hash) {
+                        if ctx
+                            .send(
+                                rd_proto::v0::envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
+                                    write: false,
+                                    text: String::new(),
+                                    image_png,
+                                    mime_type: "image/png".to_string(),
+                                    content_hash: hash,
+                                }),
+                                0,
+                            )
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    });
     #[cfg(windows)]
     tokio::spawn(async move {
         let mut last_seq = sequence_number();
+        let mut last_img_hash = String::new();
         let mut ticker = tokio::time::interval(Duration::from_millis(400));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -62,6 +324,7 @@ pub fn spawn_auto_sync(
                             rd_proto::v0::envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
                                 write: false,
                                 text,
+                                ..Default::default()
                             }),
                             0,
                         )
@@ -69,6 +332,35 @@ pub fn spawn_auto_sync(
                         .is_err()
                     {
                         break;
+                    }
+                    continue;
+                }
+            }
+            // 无文本时尝试读取图片（<= 4 MiB 且 SHA-256 变化才推送）
+            if let Some(image_png) = tokio::task::spawn_blocking(read_image_png).await.ok().flatten()
+            {
+                if !image_png.is_empty() && image_png.len() <= MAX_AUTO_PUSH_IMAGE_BYTES {
+                    let hash = sha256_hex(&image_png);
+                    if hash != last_img_hash {
+                        last_img_hash = hash.clone();
+                        if ctx
+                            .send(
+                                rd_proto::v0::envelope::Msg::Clipboard(
+                                    rd_proto::v0::ClipboardData {
+                                        write: false,
+                                        text: String::new(),
+                                        image_png,
+                                        mime_type: "image/png".to_string(),
+                                        content_hash: hash,
+                                    },
+                                ),
+                                0,
+                            )
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -191,7 +483,11 @@ pub fn write_text(text: &str) -> bool {
             return false;
         }
     }
-    child.wait().is_ok_and(|s| s.success())
+    let ok = child.wait().is_ok_and(|s| s.success());
+    if ok {
+        record_remote_written_text(text);
+    }
+    ok
 }
 
 #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -202,4 +498,56 @@ pub fn read_text() -> Option<String> {
 #[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn write_text(_text: &str) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn png_roundtrip_and_hash_work() {
+        let rgba = vec![
+            255, 0, 0, 255, // red
+            0, 255, 0, 255, // green
+            0, 0, 255, 255, // blue
+            255, 255, 255, 128, // translucent white
+        ];
+        let png_bytes = encode_rgba_to_png(2, 2, &rgba).expect("encode 2x2 png");
+        assert!(!png_bytes.is_empty());
+        let h1 = sha256_hex(&png_bytes);
+        let h2 = sha256_hex(&png_bytes);
+        assert_eq!(h1.len(), 64);
+        assert_eq!(h1, h2);
+
+        let (w, h, decoded) = decode_png_to_rgba(&png_bytes).expect("decode 2x2 png");
+        assert_eq!((w, h), (2, 2));
+        assert_eq!(decoded, rgba);
+    }
+
+    #[test]
+    fn reject_invalid_or_oversized_png_inputs() {
+        assert!(encode_rgba_to_png(0, 10, &[]).is_none());
+        assert!(encode_rgba_to_png(9000, 10, &[]).is_none());
+        assert!(encode_rgba_to_png(2, 2, &[0u8; 4]).is_none());
+        assert!(decode_png_to_rgba(b"not a png").is_none());
+        assert!(decode_png_to_rgba(&[]).is_none());
+    }
+
+    #[test]
+    fn echo_guard_suppresses_remote_writes_and_emits_local_changes() {
+        let mut last_seen = String::from("h0");
+        assert!(!should_push_hash(&mut last_seen, "", ""));
+        assert!(!should_push_hash(&mut last_seen, "", "h0"));
+
+        // 远端刚刚写入的摘要不应再次回推给控制端
+        assert!(!should_push_hash(&mut last_seen, "remote-h1", "remote-h1"));
+        assert_eq!(last_seen, "remote-h1");
+
+        // 同一内容轮询不重复触发
+        assert!(!should_push_hash(&mut last_seen, "remote-h1", "remote-h1"));
+
+        // 本机用户在主机侧新复制了内容时立即推送
+        assert!(should_push_hash(&mut last_seen, "remote-h1", "local-h2"));
+        assert_eq!(last_seen, "local-h2");
+    }
 }

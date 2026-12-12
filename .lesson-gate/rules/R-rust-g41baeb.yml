@@ -1,0 +1,19 @@
+language: rust
+message: 在字段遍历的 try_for_each 闭包里用当前字段推导的类型渲染了本应每个 struct 只输出一次的全局产物（Reviver/Replacer），并用
+  self.is_bytes = false 做'只消费一次'的 hack 状态。这样一旦 fields 为空或提前 return，输出就会丢失，且对生成类型名做
+  instanceof 依赖了不稳定的运行时构造器。请把这份输出移到循环外，先在结构体级别判断 is_bytes，模板中使用内建类型（Uint8Array）而不是
+  {typescript_type}。
+rule:
+  pattern: $X.iter().try_for_each(|$F| $$$BODY)
+  has:
+    pattern: $S.is_bytes = false
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 匹配'在 iter().try_for_each 闭包内部通过 self.is_bytes = false 消费一次全局 flag'的写法。修复后代码里
+  is_bytes 判断与赋值位于顶层 if 而不在任何 try_for_each 闭包内，因此 0 命中。
+id: r-rust-g41baeb
+severity: warning

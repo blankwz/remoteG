@@ -1,0 +1,27 @@
+language: rust
+message: '对随编译器/API 演化的 enum 做 match 时，不要依赖通配符 `_ => unreachable!()`/`unimplemented!()`
+  兜底：新增变体会被通配符静默吞掉，直到运行期才 panic，且不带 payload 的 panic 丢失了「哪个分支、什么输入」的诊断信息。这里手动解构 `flags`
+  并拼装返回值，正是随 rustc_plugin API 升级而碎掉的写法。请改为穷举式 match，或至少把实际值打进 panic 消息（如 `panic!("unhandled
+  variant: {v:?}")`），升级后让编译器穷举检查帮你发现遗漏分支。'
+rule:
+  kind: match_arm
+  all:
+  - has:
+      kind: tuple_expression
+  - has:
+      kind: identifier
+      regex: ^flags$
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则抓取『match 分支解构出 flags 并返回 tuple』的 match_arm：这是修复前 plugin.rs 手动搬运 flags 的旧写法特征。修复后版本分支只绑定
+  file（`Spans { file, .. } => file`），既无 tuple_expression 也无 flags 标识符，因此 0 命中；同时不会误报穷举
+  match 或带 payload 的 panic。
+id: r-rust-g1ff60d
+severity: warning

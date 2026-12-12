@@ -1,0 +1,17 @@
+language: rust
+message: 用固定 1 字节切分 str（split_at(1)）：分隔符来自按 char 工作的匹配（如 is_whitespace / find），非 ASCII
+  空白（如 U+00A0）占多字节，切分点会落在 UTF-8 字符中间并 panic。应先取实际字符按 len_utf8() 切分：let sep_len = rest.chars().next().expect("matched").len_utf8();
+  let (sep, rest) = rest.split_at(sep_len); 或改用 char_indices() 遍历直接拿到 char 和偏移。
+rule:
+  all:
+  - pattern: let ($A, $B) = $X.split_at(1);
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 只命中硬编码字节数 split_at(1) 的写法；修复后版本使用 chars().next().len_utf8() 计算长度，不会被命中。若切分长度来自其他
+  char 语义 API 的常量，请人工排查。
+id: r-rust-g62dd7c
+severity: warning

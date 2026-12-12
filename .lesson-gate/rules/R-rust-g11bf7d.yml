@@ -1,0 +1,22 @@
+language: rust
+message: pname_ppath() 零参数调用：平台相关（#[cfg(windows)]）分支只在目标平台编译，Linux/macOS CI 不会类型检查这里，签名不匹配的错误会静默积累。请核对函数签名补全参数（如
+  e.insert(pname_ppath(pid))），并在 CI 中对所有编译目标执行 cargo check --target <windows/apple
+  目标>，让平台分支也参与类型检查。
+rule:
+  pattern: pname_ppath()
+  kind: call_expression
+  inside:
+    kind: call_expression
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中零参数的 pname_ppath() 调用；修复后的 pname_ppath(pid) 带参数，不匹配。放在平台目录下的文件尤其可疑，建议 CI
+  增加 cargo check --target x86_64-pc-windows-gnu 等交叉检查根治此类问题。
+severity: warning
+id: r-rust-g11bf7d

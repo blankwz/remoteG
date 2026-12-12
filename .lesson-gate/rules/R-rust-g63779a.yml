@@ -1,0 +1,18 @@
+language: rust
+message: println! 的输出文本用了 '|{} Results|' 这种调试风格的分隔符边框（常见于手写脚本/生成式工具逐行打印的临时代码）。正式输出应去掉多余的
+  '|' 装饰符，改为干净的 'println!("{{}} Results", alg_name)'，或用统一的表格表头（如下一行已有的 'ID | Start
+  | ...'）来对齐数据。
+rule:
+  pattern: println!("|{} Results|", $$$ARGS)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意收窄为精确命中带 '|...|' 边框的 Results 打印语句：修复后的写法 'println!("{} Results", alg_name)'
+  与新增的 '_' 分隔线都不会被命中，从而保证修复后文件 0 命中，也不在其他仓库误报正常的 println! 调用。
+id: r-rust-g63779a
+severity: warning

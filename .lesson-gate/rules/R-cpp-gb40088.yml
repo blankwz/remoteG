@@ -1,0 +1,22 @@
+language: c
+message: PushReplyStr 被用 StrLen（不含结尾 null）整块一次 WriteFifo 写入，超过对端控制消息缓冲上限会被静默丢弃，且长度计算丢失终止符。应改为按协议上限（如
+  OPENVPN_PUSH_REPLY_MAX_SIZE）按 option 边界分片，每片追加 push-continuation 并独立成帧发送（参考 OvsSendPushReply），长度用
+  StrSize。
+rule:
+  pattern: WriteFifo($FIFO, $OBJ->$FIELD, StrLen($OBJ->$FIELD))
+files:
+- '**/*.c'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中『整块发送 PushReplyStr 且用不带 null 的 StrLen』这一具体错误写法：修复后的代码改为 OvsSendPushReply
+  调用，另一处 WriteFifo(option_str,...) 用的是 StrSize，均不会命中。
+id: r-cpp-gb40088
+severity: warning
+constraints:
+  FIELD:
+    regex: ^PushReplyStr$

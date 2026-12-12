@@ -1,0 +1,29 @@
+language: rust
+message: PubSubProducer::new 只接收了 project_id 与 endpoint，没有传递 credentials，producer
+  内部 lazy 创建的 publisher 将回退到默认凭据（配置『半程传递』）。应把完整配置传给所有间接构造的子组件：先解析 creds，再将 credentials（Option）作为参数传入
+  PubSubProducer::new，例如 `let creds_opt = config.credentials.as_ref().map(|p| credentials_from_file(p)).transpose()?;`
+  然后 `PubSubProducer::new(config.project_id.clone(), config.endpoint.clone(), creds_opt)`。
+rule:
+  any:
+  - pattern: PubSubProducer::new($A, $B)
+  - pattern: let $N = stream.next().await;
+    inside:
+      kind: block
+      inside:
+        kind: loop_expression
+        stopBy: end
+        has:
+          pattern: tokio::select! { $$$ }
+          stopBy: end
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 核心命中点是两参数的 PubSubProducer::new 调用：修复后改为三参数（携带 creds_opt），因此 pattern `PubSubProducer::new($A,
+  $B)` 不会命中修复后的代码。附带分支捕获 loop 内直接 `stream.next().await` 且同层无 select 生命信号的结构——为保持极窄，循环分支要求同一
+  loop 体内存在 tokio::select!（有 select 才可能正确处理 shutdown），若无需此分支可删除 any 的第二项，仅保留 credentials
+  缺参检测。
+id: r-rust-g32296b
+severity: warning

@@ -1,0 +1,18 @@
+language: rust
+message: objc2 平台专属 API 已演进：setAccessibilityDescription 已改名（应使用 setAccessibilityLabel），setAccessibilityValue
+  在新版本 objc2 中是 unsafe fn，必须包在 unsafe 块里。此错误在非 macOS 平台的默认 cargo check 中不会被发现，会静默积累到
+  macOS release CI 才爆出。请修正 API 名称并补上 unsafe，同时在 CI 中对该目标平台执行 cargo check --target。
+rule:
+  any:
+  - pattern: $OBJ.setAccessibilityDescription($$$ARGS)
+  - all:
+    - pattern: $OBJ.setAccessibilityValue($$$ARGS)
+    - not:
+        inside:
+          kind: unsafe_block
+          stopBy: end
+note: 命中两类平台 API 演进破坏：1) 已改名的 setAccessibilityDescription（修复后不存在任何调用）；2) 未包在 unsafe
+  块中的 setAccessibilityValue（修复后所有调用都在 unsafe {} 内，not inside unsafe_block 使其 0 命中）。setAccessibilityLabel
+  不匹配，因此修复后第 142 行的 setAccessibilityLabel 调用不受影响。
+id: r-rust-g5b1cdf
+severity: warning

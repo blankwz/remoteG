@@ -1,0 +1,20 @@
+language: rust
+message: 多余的 Ok(expr?)：expr 本身已是 Result<T, E>，先 map_err 适配错误类型后用 ? 再用 Ok 包回去是无意义的展开/重包，与直接返回
+  expr 等价。直接把表达式作为尾表达式返回即可。
+rule:
+  pattern: Ok($EXPR?)
+  has:
+    stopBy: end
+    pattern: $X.map_err($$$ARGS)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中 Ok(...? ) 且内部链式调用含 .map_err 的冗余传播写法；不含 map_err 的合法 Ok(x?) 不会命中，因此修复后的直接返回写法
+  0 命中。
+id: r-rust-g2ccb6b
+severity: warning

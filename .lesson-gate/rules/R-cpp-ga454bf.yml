@@ -1,0 +1,21 @@
+language: swift
+files:
+- '**/Package.swift'
+message: '在某个构建清单（Package.swift）里定义了 REANIMATED_FEATURE_FLAGS 却缺少配套的必需宏 WORKLETS_STABLE_API_TARGET。C++
+  预处理器宏的『必需性』只在使用点（#error / static_assert）才暴露，声明点在各构建系统里；SPM 的 cSettings/cxxSettings
+  这类次要 manifest 最容易被漏改，且语法检查/单元测试不可见，只有 SPM 集成编译路径才会炸。请逐个检查所有构建清单（Package.swift /
+  podspec / CMakeLists / build.gradle），在每个 settings 块中补上 .define("WORKLETS_STABLE_API_TARGET",
+  to: "\"0.14.0\"")，并在 CI 里 grep 所有 manifest 确认必需宏一一对应。'
+rule:
+  all:
+  - pattern: '.define("REANIMATED_FEATURE_FLAGS", to: featureFlags)'
+  - not:
+      inside:
+        stopBy: end
+        has:
+          pattern: '.define("WORKLETS_STABLE_API_TARGET", to: $$$V)'
+          stopBy: end
+note: 命中『定义了 FEATURE_FLAGS 但其所在文件/settings 链中不存在 WORKLETS_STABLE_API_TARGET 定义』的写法。修复后两处
+  settings 数组都补了 WORKLETS 宏，因此整份修复后文件 0 命中；规则限定 Package.swift 场景，避免在无关仓库乱报。
+id: r-cpp-ga454bf
+severity: warning

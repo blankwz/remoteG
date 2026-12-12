@@ -1,0 +1,22 @@
+language: rust
+message: 内存缓存是“先插入后清理”：insert 之后才检查 len() 超限，再用 TTL retain 被动回收。攻击者用全新 key 快速写入时所有条目都是新鲜的，retain
+  清不掉任何东西，insert 仍执行，内存随请求速率线性增长直至 OOM。必须改为“插入前判满”：if !map.contains_key(&key) && map.len()
+  >= MAX { map.retain(...); if map.len() >= MAX { return false; } } map.insert(...)，即先尝试回收过期项，仍满则拒绝写入（或按
+  LRU 逐出）。
+rule:
+  pattern: if $M.len() > $N { $M.retain(|_, $K| $C); }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.test.rs'
+- '**/*.spec.rs'
+constraints:
+  M:
+    regex: ^self\.
+note: 只命中“if map.len() > N { map.retain(...) }”这种写入后被动清理的形态；修复后的正确写法是 len() >= MAX
+  在 insert 之前、retain 位于 contains_key 判空的分支内且其后还有拒绝返回，结构不同故 0 命中。
+id: r-rust-g339e4d
+severity: warning

@@ -56,3 +56,43 @@ export async function openDeviceSession(
     window.location.hash = hash;
   }
 }
+
+/**
+ * 将会话内的单个应用窗口标签拆出为独立的无边框操作系统窗口（借鉴 OpenUU 独立 Window 体验）。
+ * 返回 `true` 表示已在 Tauri 桌面端成功拉起或聚焦独立窗口，调用方可以安全关闭原窗口内的对应标签。
+ */
+export async function openWindowTabPopout(
+  deviceId: string,
+  windowId: string,
+  windowTitle: string,
+  deviceName?: string,
+): Promise<boolean> {
+  const isMobileTarget = isMobileOS() || detectMobileViewport();
+  if (!isTauriRuntime() || isMobileTarget) {
+    return false;
+  }
+  try {
+    const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+    const safeDev = deviceId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 18) || "remote";
+    const safeWin = windowId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "win";
+    const label = `session-${safeDev}-w-${safeWin}`;
+    const existing = await WebviewWindow.getByLabel(label);
+    if (existing) {
+      await existing.setDecorations(false).catch(() => undefined);
+      await existing.setFocus();
+      return true;
+    }
+    const hash = `#/session/${encodeURIComponent(deviceId)}?open=${encodeURIComponent(windowId)}&popout=1`;
+    new WebviewWindow(label, {
+      url: `index.html${hash}`,
+      title: deviceName ? `${windowTitle} — ${deviceName}` : windowTitle,
+      width: 1080,
+      height: 740,
+      center: true,
+      decorations: false,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

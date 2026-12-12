@@ -1,0 +1,21 @@
+language: rust
+message: 把 window message 的 wparam（攻击者可控的 unmarshalled 整数）直接 cast 成裸指针再 Box::from_raw，等于把伪造整数变成任意
+  free / type-confusion 原语；且手动 FFI 资源管理中 `?`/early-return 会跳过 ReleaseDC/DeleteObject/ImageList_Destroy
+  等清理。请改为进程内 slab 存放 payload、消息只传不可伪造的 token（msg_slab::stash / take），错误路径先绑定结果再统一清理，或改用
+  RAII guard。
+rule:
+  pattern:
+    context: let $RAW = wparam.0 as *mut $T;
+    selector: let_declaration
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 匹配『wparam.0 as *mut T』这一不可信整数转指针的关键语句（let_declaration），命中修复前所有 4 处接收端；修复后文件已全部改用
+  msg_slab::take，0 命中。刻意不匹配 Box::from_raw 本身，避免对进程内合法 from_raw 误报。
+id: r-cpp-gf997f7
+severity: warning

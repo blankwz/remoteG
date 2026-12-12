@@ -1,0 +1,16 @@
+[package]
+name = "rd-webrtc"
+version.workspace = true
+edition.workspace = true
+description = "Isolated WebRTC DataChannel framing, signaling state machine, and pure-Rust host engine for browser Web client P2P connection"
+
+[dependencies]
+anyhow = { workspace = true }
+bytes = { workspace = true }
+rd-proto = { path = "../rd-proto" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror.workspace = true
+tokio = { workspace = true }
+tracing = { workspace = true }
+webrtc = "0.17"

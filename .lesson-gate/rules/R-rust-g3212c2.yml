@@ -1,0 +1,28 @@
+language: rust
+message: 不要把带容量限制的信号通道的 try_send 失败直接映射为协议级致命错误（如 HeartbeatTimeout）。通道 Full 恰恰说明已有一个未消费的存活信号在排队，证明对端是活的；try_send
+  的错误只表达通道状态（Full/Closed），不应赋予'对端失活'的协议含义。对幂等/可合并的确认信号（alive/ack/pong），Full 应直接吞掉：用
+  `try_send(()).ok()`，只对 Closed 上报真正的错误；或改用 watch/AtomicBool 等状态型原语。
+rule:
+  any:
+  - pattern: $TX.try_send(()).map_err(|_| $ERR)
+  - kind: call_expression
+    has:
+      kind: field_expression
+      has:
+        kind: call_expression
+        has:
+          kind: field_expression
+          regex: try_send$
+    regex: map_err$
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '规则同时用精确 pattern（与修复前写法逐点对应）和结构规则（call_expression: 内层 try_send、外层 map_err）捕获同形写法；修复后代码用
+  `.ok()` 而非 map_err，且分支体为块表达式，两条子规则均不会命中，可保证修复后文件 0 命中。'
+id: r-rust-g3212c2
+severity: warning

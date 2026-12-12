@@ -1,0 +1,18 @@
+language: rust
+message: 配置加载失败被静默降级为默认值（eprintln + default），这会悄悄削弱认证姿态：认证决策被拆散在多个入口时，类似的静默失败正是撤销查询（token
+  revocation）被遗漏的根源。修复方式：把加载错误通过 record_startup_error 记录并由 try_build/bind/serve 拒绝启动（fail
+  loud / fail closed），同时为所有入口安装单一的共享撤销检查（with_token_revocation / TokenRevocation），而不是每个入口各自复制签名校验。
+rule:
+  pattern: 'eprintln!("Warning: Failed to load config: {}, using defaults", $E)'
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 规则刻意收窄到本次 bug 的具体写法：配置加载失败时用 eprintln 静默回退到默认值（修复后改为 record_startup_error 记录启动错误并拒绝降级）。它只命中修复前第
+  799 行，不会命中修复后的任何一行，也不会在其它仓库的正常 eprintln 调用上误报。要覆盖根因（认证决策点未集中、撤销检查缺失），应配合人工审查：所有
+  HTTP/gRPC 入口必须走同一个 authenticate 决策函数并强制查询撤销状态（不可用时 fail closed）；API key 校验应使用 keyed
+  快速哈希（BLAKE3 + pepper）而非 Argon2id 慢拉伸。
+id: r-rust-g175899
+severity: warning

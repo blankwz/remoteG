@@ -1,0 +1,12 @@
+language: rust
+message: 轮询等待使用了递减计数器（fuse）作为熔断：迭代次数与真实耗时不成比例，且循环体不让出 CPU，会忙等打满处理器并放大假阴性。应改用墙钟 deadline（Instant::now()
+  + Duration），每次迭代 assert 未超时并 sleep/yield 让出调度。
+rule:
+  pattern: let mut fuse = $VAL
+note: 命中'递减计数器熔断'的初始化行：以数字字面量初始化的 `let mut fuse`。修复后的代码用 Instant deadline，不含该写法，0
+  命中。
+id: r-go-g240d5a
+severity: warning
+constraints:
+  VAL:
+    regex: ^[0-9_]+$

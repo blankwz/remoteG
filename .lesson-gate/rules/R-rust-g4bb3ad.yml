@@ -1,0 +1,25 @@
+language: rust
+message: try_send 到有界 channel 时丢弃 Full 错误会把'状态同步指令'静默吞掉：丢一条 Full 会导致 UI 与后台 worker
+  状态永久分叉，且没有任何后续触发点能弥补。不要用 `let _ = ...inspect_err(|e| if matches!(e, Disconnected))`
+  只处理 Disconnected；改为 match try_send 的结果，Full 时设置 pending 标记并在事件循环每 tick 重试（用当前状态重新构造命令重发，而非缓存旧消息），Disconnected
+  才视为致命提示。
+rule:
+  pattern: let _ = $TX.try_send($CMD).inspect_err(|$E| { $$$BODY });
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中'丢弃 try_send 错误且错误处理器只看 Disconnected、完全没有 Full 分支'的写法；修复后的 match 写法（Ok/Full/Disconnected
+  全覆盖、无 let _ =）不会被命中。
+id: r-rust-g4bb3ad
+severity: warning
+constraints:
+  BODY:
+    not:
+      has:
+        pattern: $ANY::Full($_)
+        stopBy: end

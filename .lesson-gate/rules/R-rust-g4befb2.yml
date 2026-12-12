@@ -1,0 +1,18 @@
+language: rust
+message: '对 clippy::result_large_err 直接写死 #[expect(...)] 是把『某一 CI 配置下 lint 会触发』误当成无条件事实：lint
+  触发取决于目标平台类型布局与 feature 集合，一旦实际不触发，expect 的强断言语义会直接让编译失败。应改为 #[cfg_attr(all(target_pointer_width
+  = "64", feature = "cache"), expect(clippy::result_large_err))]，用条件编译把断言限定到使其成立的配置，并让
+  CI 矩阵覆盖所有 target/feature 组合跑 clippy -D warnings。'
+rule:
+  kind: attribute_item
+  regex: ^#\s*\[\s*expect\s*\(\s*clippy::result_large_err\s*\)\s*\]$
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/benches/**'
+- '**/examples/**'
+note: '规则只匹配『顶层裸写的 #[expect(clippy::result_large_err)]』这一种形态：修复后的正确写法里 expect 被包在
+  cfg_attr 内部，不再是独立的 attribute_item 节点，因此不会被命中。用 regex 限定 lint 名，避免误报其他 expect。'
+id: r-rust-g4befb2
+severity: warning

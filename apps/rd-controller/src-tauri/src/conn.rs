@@ -1627,6 +1627,21 @@ impl ConnManager {
                                 serde_json::json!({ "deviceId": ev_dev_id, "text": cb.text }),
                             );
                         }
+                        Some(envelope::Msg::Clipboard(cb))
+                            if env.req_id == 0 && !cb.write && !cb.image_png.is_empty() =>
+                        {
+                            use base64::Engine as _;
+                            let png_b64 = base64::engine::general_purpose::STANDARD.encode(&cb.image_png);
+                            let _ = ev_app.emit(
+                                "remote-clipboard-image-push",
+                                serde_json::json!({
+                                    "deviceId": ev_dev_id,
+                                    "mimeType": cb.mime_type,
+                                    "contentHash": cb.content_hash,
+                                    "pngBase64": png_b64,
+                                }),
+                            );
+                        }
                         Some(envelope::Msg::AudioFrame(af)) => {
                             let _ = ev_app.emit(
                                 "remote-audio-frame",
@@ -1636,6 +1651,29 @@ impl ConnManager {
                                     "channels": af.channels,
                                     "codec": af.codec,
                                     "data": af.data,
+                                }),
+                            );
+                        }
+                        Some(envelope::Msg::Notification(n)) => {
+                            let _ = ev_app.emit(
+                                "remote-notification",
+                                serde_json::json!({
+                                    "deviceId": ev_dev_id,
+                                    "appId": n.app_id,
+                                    "title": n.title,
+                                    "subtitle": n.subtitle,
+                                    "body": n.body,
+                                    "timestampMs": n.timestamp_ms,
+                                }),
+                            );
+                        }
+                        Some(envelope::Msg::BadgeUpdate(b)) => {
+                            let _ = ev_app.emit(
+                                "remote-badge-update",
+                                serde_json::json!({
+                                    "deviceId": ev_dev_id,
+                                    "appId": b.app_id,
+                                    "badgeText": b.badge_text,
                                 }),
                             );
                         }

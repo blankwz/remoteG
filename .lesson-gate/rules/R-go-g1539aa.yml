@@ -1,0 +1,13 @@
+language: bash
+message: 镜像 tag 硬编码为旧版本 1.4.0：镜像内二进制依赖上游源码构建，间接依赖漏洞需显式修补后重建，镜像/客户端默认值必须一次性同步 bump
+  tag（1.4.0 -> 1.4.1），避免多处各自维护、版本漂移或滞留旧版。
+rule:
+  kind: variable_assignment
+  regex: STRIX_IMAGE\s*=\s*["'].*strix-sandbox:1\.4\.0["']
+files:
+- '**/*.sh'
+- install.sh
+note: 只命中硬编码旧镜像 tag ghcr.io/usestrix/strix-sandbox:1.4.0 的变量赋值；修复后 tag 为 1.4.1 不会被命中。若其他仓库存在同名变量且确实已是新
+  tag，不会误报。
+id: r-go-g1539aa
+severity: warning

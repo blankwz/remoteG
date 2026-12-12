@@ -1,0 +1,16 @@
+language: rust
+message: REQUIRED_WATCHER_SCHEMA 必须随 install.sh 根侧脚本的特权动作变更同步递增；值仍为 1 意味着旧的错误版本比较逻辑会被视为已修复。把它提升到当前要求的
+  schema 版本（本例应为 2），并按 CLAUDE.md 约定在脚本真正变更时手动 bump。
+rule:
+  pattern: 'pub const REQUIRED_WATCHER_SCHEMA: u32 = 1'
+files:
+- '**/security.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意收窄到 REQUIRED_WATCHER_SCHEMA 常量且值为字面量 1 的精确 pattern；修复后该常量为 2，不再命中。若未来合法值继续递增，需同步更新此规则的期望值或改用约束排除合法值。
+id: r-python-g8c0757
+severity: warning

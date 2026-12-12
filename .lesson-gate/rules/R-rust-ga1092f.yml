@@ -1,0 +1,12 @@
+language: rust
+message: 导入了 encode_credit 但整个测试文件中没有使用，clippy 的 unused_imports（CI deny）会直接拒绝合并。请按实际使用最小化导入：只保留测试体真正引用的项，后续需要时再加导入。
+rule:
+  pattern: use crate::datapipe::{decode_one, encode_credit, encode_data, Decoded,
+    Record};
+files:
+- '**/*_tests.rs'
+- '**/tests/**/*.rs'
+severity: warning
+note: 规则刻意写成窄匹配：只命中同时导入 encode_credit 的 crate::datapipe use 声明（即修复前的写法）。修复后文件中该 use
+  声明不含 encode_credit，因此 0 命中。若其他仓库想复用，可把 pattern 换成对应模块的完整导入串。
+id: r-rust-ga1092f

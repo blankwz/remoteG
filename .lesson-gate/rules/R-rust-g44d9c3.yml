@@ -1,0 +1,19 @@
+language: rust
+message: 把服务器侧的 CLI 可执行路径直接透传给 runner：服务器路径 ≠ 引擎路径，且错误沿路径链被吞掉。应改为按用途分别建模路径（ServerPath
+  ≠ EnginePath），把已配置好的 Command 作为参数传入（或至少去掉 '&' 直接传所有权值），并让 runner 自己解析同级的 xazz-exec，同时用
+  env_remove 剥离仅属于 CLI 的覆盖变量。
+rule:
+  pattern: Command::new(&$P)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 规则刻意收窄：只命中『对 exe_path/server_path 这类 CLI 侧路径取引用后直接 Command::new』的写法。修复后代码改为
+  Command::new(exe_path)（无 &，路径语义交由调用方/Command 分层）或直接传入构造好的 command，均不命中；测试夹具通过 ignores
+  排除。
+id: r-rust-g44d9c3
+severity: warning
+constraints:
+  P:
+    regex: ^(exe_path|server_path|cli_path|server_cli)$

@@ -1,0 +1,21 @@
+language: rust
+message: catch_unwind 只保护了个别入口（index_only 包装器），而这里直接 indexed::open_fresh(o) 打开索引，并在后续
+  names_with_tokens/fuzzy_names 等路径上直接读索引：一旦索引 panic 过一次，没有全局 PANICKED 状态门禁，降级路径再次触碰坏索引会导致整个进程崩溃（exit
+  101）。正确做法：把资源访问统一包进 indexed::or_on_panic（内部用 catch_unwind + 进程级 '资源已 panic' 标志，入口先检查标志再降级），如
+  `let names = indexed::or_on_panic(o, None, || { ... open_fresh ... });`，门禁划在资源状态上而不是逐个调用点。
+rule:
+  pattern: if let Ok(Some($OP)) = indexed::open_fresh($$$ARGS) && $$$REST { $$$BODY
+    }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 规则刻意收窄：只命中『直接用 if let Ok(Some(op)) = indexed::open_fresh(...) 解包并续接 let-chain，后续直接读索引』这种逐点无
+  panic 门禁的写法。修复后代码用 indexed::or_on_panic 包裹、open_fresh 走 .ok().flatten().filter()，不再出现
+  if let Ok(Some(..)) = indexed::open_fresh 的 let-chain 结构，因此 0 命中。pattern 带上 if 语句体（$$$BODY）保证整段解析为单个
+  if_let 节点，避免上一版 'Multiple AST nodes' 报错。
+id: r-rust-g162098
+severity: warning

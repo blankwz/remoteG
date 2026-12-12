@@ -1,0 +1,19 @@
+language: rust
+message: 'select_sandbox_type 没有接收 strict 参数且直接返回 tuple（无法在降级时报错）：安全开关 strict 定义后未接入运行时决策，静默走宽松路径。修复：为
+  select_sandbox_type 增加 strict: bool 参数，返回 Result，在 strict 且无法满足要求时 bail! 显式报错，并在调用处传入该
+  flag（如 select_sandbox_type(strict)?）。'
+rule:
+  kind: function_item
+  regex: fn\s+select_sandbox_type\s*\(\s*\)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '通过函数签名（零参数）区分修复前后：修复后的签名是 select_sandbox_type(strict: bool) -> Result<...>，不会被零参
+  regex 命中。'
+id: r-rust-gab3376
+severity: warning

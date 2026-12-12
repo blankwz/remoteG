@@ -1,0 +1,22 @@
+language: c
+message: 该头文件名使用了 CamelCase（Win32app.h），与其所在目录 pythonwin 的文件命名约定（小写为主）不一致。这种大小写漂移在大小写不敏感文件系统（Windows/macOS）上构建能通过，但在大小写敏感文件系统或
+  MinGW 等大小写敏感工具链上，include 与构建清单按字面匹配会找不到文件。请把文件名改为与目录既有约定一致（如 win32app.h），纯大小写改名必须设置
+  git config core.ignorecase false 并用 git mv --force（或两次 mv 经临时名）让 git 真正感知；构建清单建议用脚本从磁盘
+  glob 生成而不是手写。
+rule:
+  all:
+  - pattern: MAKE_PY_CTOR($C)
+files:
+- '**/Win32*.h'
+- '**/Python*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则本体用 MAKE_PY_CTOR($C) 这一该类文件特有的宏引用作为锚点（结构匹配，不猜 kind），再用 files 过滤把命中范围限定在大小写风格异常的
+  CamelCase 头文件路径（**/Win32*.h 等）。修复后 win32app.h 路径不再匹配 files 过滤，整个文件 0 命中；其他仓库中只有同时具备
+  CamelCase 头文件路径且包含 MAKE_PY_CTOR 的文件才会命中，不会乱报。
+id: r-cpp-g6bfc79
+severity: warning

@@ -41,6 +41,7 @@ import {
   IconSidebar,
 } from "../ui/Icon";
 import styles from "./FloatingToolbar.module.css";
+import { KeycapShortcutBar } from "./KeycapShortcutBar";
 import {
   PHRASE_DEFAULTS,
   PHRASES_MAX,
@@ -966,6 +967,7 @@ function VirtualKeysPanel({
           </button>
         ))}
       </div>
+      <KeycapShortcutBar onSendCombo={(keys) => onCombo(keys)} />
       <button
         type="button"
         className={styles.closeRow}

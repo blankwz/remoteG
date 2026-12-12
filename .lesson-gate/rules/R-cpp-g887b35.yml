@@ -1,0 +1,24 @@
+language: cpp
+message: 赋值语句放在了条件分支外的公共路径上，但该路径被提前 return 短路：成功路径没有对 *Value 赋值，这行赋值要么永远执行不到、要么只覆盖某一条路径。请把赋值移进成功分支内（如
+  else *Value = ...;），保证每个 return 前输出参数都已被赋值。
+rule:
+  pattern:
+    context: '*$P = $E;'
+    selector: expression_statement
+  precedes:
+    pattern: return false;
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配『紧跟在 return false; 之前的裸表达式赋值语句』。修复后的正确代码中赋值被移入 else 分支（else_clause 内部，不是
+  return false 的兄弟节点），且紧跟 return true;，因此 0 命中；修复前的 `*Value = Variable.ValueDec;`
+  后紧跟 return false;，命中 1 处。precedes 是兄弟节点关系，天然排除了分支内部的赋值。
+id: r-cpp-g887b35
+severity: warning

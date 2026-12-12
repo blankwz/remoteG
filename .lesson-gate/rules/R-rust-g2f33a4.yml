@@ -1,0 +1,19 @@
+language: rust
+message: 对可恢复的解析错误使用 .expect() 会把输入问题变成不可恢复的 panic。库代码中 parse/decode 失败是输入常态而非程序 bug，函数已处于
+  Result 上下文时应用 ? 向上传播错误，而不是 panic。
+rule:
+  pattern: $X.parse().expect($MSG)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 匹配对 parse() 结果直接调用 expect() 的写法；修复后代码已改为 ? 传播，不再命中。
+id: r-rust-g2f33a4
+severity: warning
+constraints:
+  MSG:
+    regex: (?i)(fail|error|parse|invalid)

@@ -1,0 +1,24 @@
+language: rust
+files:
+- '**/receive.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+rule:
+  pattern: fn message_of($$$ARGS) -> Option<&str> { $$$BODY }
+  not:
+    has:
+      pattern: $X.filter($$$F)
+      stopBy: end
+constraints: {}
+message: message_of 直接把外部传入的 preview.as_deref() 当作消息判据返回，没有任何大小上限：对端可以用超大 preview
+  塞满渲染路径，或用小 preview 夹带大文件绕过语义分类。修复：在协议边界用 MAX_MESSAGE_BYTES 同时校验 file.size 与 preview
+  长度（如 `if file.size > MAX_MESSAGE_BYTES as u64 { return None; }` 加 `.filter(|p| p.len()
+  <= MAX_MESSAGE_BYTES)`），让'是否为消息'的判定只看结构（单文件+文本类型），预览只是超限即 null 的派生字段。
+note: 规则刻意绑定 message_of 这一形态：命中'返回 Option<&str> 的消息分类函数体内不存在任何 .filter 截断'的组合。修复后的版本因含
+  `.filter(|preview| preview.len() <= MAX_MESSAGE_BYTES)` 而不会命中。若函数改名，请同步调整 pattern。
+id: r-dart-g302bd4
+severity: warning

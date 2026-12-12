@@ -1,0 +1,21 @@
+language: cpp
+message: 不要在构造函数成员初始化列表里用 std::bind 把 this 回调直接绑定给 LauncherUIHelper：此时对象尚未完全构造、helper
+  也没有被安全发布，UI 进程一旦提前回调就会踩到未初始化/正在析构的状态；析构函数里直接 reset() 还会在 UI/IPC 仍在运行时销毁回调目标。应当像修复版一样：先构造
+  helper（回调为空），在构造函数体内加锁发布 helper 后再 SetCallback，把停止逻辑抽成 Stop() 并用 wil::scope_exit
+  保证异常路径也执行，析构只调用 Stop()。
+rule:
+  pattern: std::make_unique<LauncherUIHelper>(std::bind($$$CB), $$$REST)
+files:
+- '**/*.cpp'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意收窄：只命中『在 std::make_unique<LauncherUIHelper> 的第一个实参位置直接用 std::bind 绑定 this
+  成员回调』这一错误写法。修复后的代码第一实参是 nullptr、回调改由 SetCallback 在锁保护下安装，因此不会命中。如果项目中该 helper 被重命名，请同步更新
+  pattern。
+id: r-cpp-g871e7c
+severity: warning

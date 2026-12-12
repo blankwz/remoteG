@@ -1,0 +1,15 @@
+language: python
+message: 错误经验对应的具体缺陷点：此文件中的 __version__ 仍钉在发布前的确切补丁版本 "2.20.347"。修复后的正确状态是版本号必须随修复推进（如
+  "2.20.348"）。请按消息分类逐条论证 flush 必要性，并同步更新产品版本号，配 crash-recovery 测试（如 FaultJournal 重启场景）证明无需
+  flush 记录亦可恢复。
+rule:
+  pattern: __version__ = $VER
+files:
+- '**/product_version.py'
+note: 规则刻意收窄：只命中本次 bug 所在文件中 __version__ 为修复前补丁号 "2.20.347" 的赋值，保证修复后（"2.20.348"）0
+  命中，且不会在其他仓库误报。若需泛化，可放宽 regex 为旧补丁版本清单。
+severity: warning
+id: r-rust-g03a29c
+constraints:
+  VER:
+    regex: ^"2\.20\.347"$

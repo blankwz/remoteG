@@ -57,7 +57,97 @@ pub fn production_factory() -> DisplayFactory {
     Arc::new(|fit| VDisplay::open(fit).map(|vd| Box::new(vd) as Box<dyn DisplayHandle>))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+struct MacVirtualDisplayHandle {
+    fit: ScreenFit,
+    mgr: rd_mac::virtual_display::VirtualDisplayManager,
+    width: u32,
+    height: u32,
+}
+
+#[cfg(target_os = "macos")]
+impl MacVirtualDisplayHandle {
+    fn open(fit: ScreenFit) -> Result<Self, rd_vdisplay::Error> {
+        let mut mgr = rd_mac::virtual_display::VirtualDisplayManager::new();
+        let w = fit.base_width;
+        let (logical_width, logical_height) = fit.size(w);
+        let cfg = rd_mac::virtual_display::VirtualDisplayConfig {
+            name: "remoteG Virtual Display".to_string(),
+            max_pixels_wide: (logical_width * 2).max(3840),
+            max_pixels_high: (logical_height * 2).max(2400),
+            logical_width,
+            logical_height,
+            hi_dpi: true,
+            refresh_hz: f64::from(fit.refresh_rate_hz),
+        };
+        mgr.ensure_active(&cfg)
+            .map_err(|e| rd_vdisplay::Error::DriverUnavailable(e.to_string()))?;
+        Ok(Self {
+            fit,
+            mgr,
+            width: logical_width,
+            height: logical_height,
+        })
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl DisplayHandle for MacVirtualDisplayHandle {
+    fn set_width(&mut self, width: u32) -> Result<(), rd_vdisplay::Error> {
+        if !self.fit.contains(width) {
+            return Err(rd_vdisplay::Error::InvalidOptions(format!(
+                "档位 {width} 不在已登记列表 {:?}",
+                self.fit.widths
+            )));
+        }
+        let (w, h) = self.fit.size(width);
+        self.mgr.destroy();
+        let cfg = rd_mac::virtual_display::VirtualDisplayConfig {
+            name: "remoteG Virtual Display".to_string(),
+            max_pixels_wide: (w * 2).max(3840),
+            max_pixels_high: (h * 2).max(2400),
+            logical_width: w,
+            logical_height: h,
+            hi_dpi: true,
+            refresh_hz: f64::from(self.fit.refresh_rate_hz),
+        };
+        self.mgr
+            .ensure_active(&cfg)
+            .map_err(|e| rd_vdisplay::Error::DriverUnavailable(e.to_string()))?;
+        self.width = w;
+        self.height = h;
+        Ok(())
+    }
+
+    fn close(&mut self) -> Result<(), rd_vdisplay::Error> {
+        self.mgr.destroy();
+        Ok(())
+    }
+
+    fn info(&self) -> DisplayInfo {
+        let bounds = self.mgr.display_bounds();
+        let position = bounds.map(|b| (b.0, b.1)).unwrap_or((0, 0));
+        let (w, h) = bounds.map(|b| (b.2, b.3)).unwrap_or((self.width, self.height));
+        let id = self.mgr.display_id().unwrap_or(0);
+        DisplayInfo {
+            device_name: format!("mac-cgvd-{id}"),
+            adapter: "Virtual Display".to_string(),
+            position,
+            width: w,
+            height: h,
+            refresh_rate_hz: Some(self.fit.refresh_rate_hz),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn production_factory() -> DisplayFactory {
+    Arc::new(|fit| {
+        MacVirtualDisplayHandle::open(fit).map(|vd| Box::new(vd) as Box<dyn DisplayHandle>)
+    })
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn production_factory() -> DisplayFactory {
     Arc::new(|_fit| {
         Err(rd_vdisplay::Error::DriverUnavailable(

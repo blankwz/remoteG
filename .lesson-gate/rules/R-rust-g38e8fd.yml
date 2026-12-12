@@ -1,0 +1,11 @@
+language: rust
+message: 测试模块从 crate 整包导入了多个类型，其中包含未被测试代码引用的死导入（如实现重命名/合并后遗留）。请只保留测试代码实际使用的类型逐个导入，并依赖
+  `cargo clippy -- -D warnings` 在 CI 中拦截 unused_imports 回归。
+rule:
+  pattern: use crate::{AuthUser, SqliteStore, SqlxStore};
+files:
+- '**/*.rs'
+note: 规则刻意写死这条具体的死导入语句：只有结构上完全一致（AuthUser、SqliteStore、SqlxStore 三项整包导入）才命中，修复后只剩两项、或其他仓库的正常导入均不会命中。真正通用的死导入检测交给
+  rustc/clippy 的 unused_imports，配合 CI 的 -D warnings 兜底。
+id: r-rust-g38e8fd
+severity: warning

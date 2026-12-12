@@ -1,0 +1,32 @@
+language: rust
+message: close_file 的结果被 drop 直接丢弃，调用方无法感知关闭失败：缓存驱逐 ≠ 描述符已无人使用，需要引用计数（claim）且 close
+  应返回 Result 并向上传播错误。改为让 close_file 返回 Result<(), ServiceError>，由 retire/claim 决定最后一个使用者何时真正关闭，错误通过
+  map_err 阻断依赖它的后续阶段（如 commit drain）。
+rule:
+  any:
+  - pattern: drop(wait(services.close_file($$$ARGS)))
+  - kind: function_item
+    has:
+      stopBy: end
+      kind: function_item
+      regex: ^pub\(crate\) fn close_file
+      has:
+        stopBy: end
+        pattern: fn close_file(&self, $$$) { $$$ }
+        constraints: {}
+  - kind: call_expression
+    regex: ^self\.close_file$
+files:
+- '**/descriptors.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+constraints: {}
+note: 核心命中点为 drop(wait(services.close_file(...))) 这一 fire-and-forget 关闭（结果被丢弃、调用方拿不到失败）。修复后的
+  close_file 返回 Result 并使用 wait(...).map(drop)（没有 drop(wait(...)) 包裹），因此 0 命中；close_directory
+  未在本规则范围内，避免误报。
+id: r-rust-g2f6126
+severity: warning

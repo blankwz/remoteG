@@ -1,0 +1,24 @@
+language: rust
+message: 注册到系统/外部宿主（OLE RegisterDragDrop 等）的回调被 Rc 强引用持有，且注册只记了 IDropTarget 没记 HWND、也没有配对的注销路径。RevokeDragDrop
+  一旦失败（如 DRAGDROP_E_NOTREGISTERED），系统→target→handler→捕获 就形成无法打破的引用环，反复 create/destroy
+  后泄漏。改法：回调字段用 Weak<dyn Fn ...>（owner 独占唯一强引用，emit 时 upgrade）；注册时记录 (HWND, IDropTarget)，在宿主销毁前（WM_DESTROY
+  兜底）逐个校验 IsChild 后 RevokeDragDrop。
+rule:
+  any:
+  - kind: field_declaration
+    regex: ^\s*listener\s*:\s*Rc<
+  - kind: field_declaration
+    regex: ^\s*drop_targets\s*:\s*Vec<IDropTarget>\s*,?\s*$
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只抓两个最小可判定的错误特征：listener 字段用 Rc 强引用（修复后是 Weak），以及 drop_targets 只存 IDropTarget
+  不带 HWND（修复后是 Vec<(HWND, IDropTarget)>）。修复后的 DragDropController::handler 字段用 Rc 是正确的
+  owner 独占强引用，字段名不同不会命中；其他仓库中若同名字段为合法用途可按需加 constraints 收窄。
+id: r-cpp-gf91ba0
+severity: warning

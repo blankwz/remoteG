@@ -1,0 +1,16 @@
+language: cpp
+message: 不要把 string_view::data() 直接传给 std::stoll 等 C 风格 API：string_view 不保证 null 结尾（data()
+  只是 指针+长度 中的指针），遇到 substr 切片或非 null 结尾缓冲区时会越界读取（UB）。请先物化为 null 结尾的字符串（如 std::wstring(sv)），或改用
+  from_chars(ptr, ptr+size, ...) 等以长度为界的 API。
+rule:
+  pattern: std::stoll($OBJ.data(), $$$)
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配以 <成员>.data() 作为 std::stoll 第一个实参的写法；修复后代码传入 std::wstring(sv)（构造调用而非 data()
+  成员访问）或 from_chars，均不会命中。已排除测试目录，避免在测试夹具中乱报。
+id: r-cpp-g77890e
+severity: warning

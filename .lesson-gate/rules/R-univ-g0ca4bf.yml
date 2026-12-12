@@ -1,0 +1,16 @@
+language: bash
+message: 发布版本号被硬编码为字面量（TAG="v1.8.0"）。同一事实被复制为多份字面量散落在脚本/测试/文档中，发布时只能人肉逐处替换，漏改概率随副本数线性增长，且副本漂移时没有任何机制报错。改为单一事实源：从仓库根目录
+  VERSION 文件读取，如 TAG="$(cat VERSION)"，测试与文档也读同一来源，另加守卫测试校验 README 徽章中的版本与 VERSION
+  一致。
+rule:
+  kind: variable_assignment
+  has:
+    field: value
+    regex: v1\.8\.0
+files:
+- '**/*.sh'
+- install.sh
+note: 刻意收窄到 TAG="v1.8.0" 这一处硬编码：修复后文件中版本为 v1.8.1，本规则 0 命中。若想推广为通用的『版本号不得硬编码』规则，可把
+  value 的 regex 放宽为 ^"?v\d+\.\d+\.\d+"?$，但那样会连带命中修复后文件中的任意版本字面量，需要配合更完整的单一事实源改造再启用。
+id: r-univ-g0ca4bf
+severity: warning

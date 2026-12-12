@@ -1,6 +1,42 @@
 /* 1:1 精修复刻网易 UU 远程 iOS 官方截图视觉体系（零 Emoji · SF Pro 排版 · 浅灰白底色） */
 
 .shell {
+  color-scheme: light;
+  --rd-bg: #f5f6f8;
+  --rd-bg-deep: #f2f3f5;
+  --rd-panel: #ffffff;
+  --rd-card: #ffffff;
+  --rd-card-hover: #f7f8fa;
+  --rd-border: #e5e7eb;
+  --rd-border-strong: #d1d5db;
+  --rd-divider: #eef0f3;
+  --rd-surface-subtle: #f7f8fa;
+  --rd-input-bg: #f7f8fa;
+  --rd-card-shadow: 0 2px 10px rgb(15 23 42 / 4%);
+  --rd-text: #1d2129;
+  --rd-text-dim: #4e5969;
+  --rd-text-faint: #86909c;
+  --rd-accent: #2b6ef5;
+  --rd-accent-strong: #1d5de0;
+  --rd-accent-soft: rgb(43 110 245 / 10%);
+  --rd-accent-border: rgb(43 110 245 / 30%);
+  --rd-accent-text: #165dff;
+  --rd-hover: rgb(15 23 42 / 5%);
+  --rd-ok: #16a34a;
+  --rd-ok-bg: rgb(22 163 74 / 10%);
+  --rd-ok-border: rgb(22 163 74 / 28%);
+  --rd-warn: #d97706;
+  --rd-err: #dc2626;
+  --rd-err-bg: rgb(220 38 38 / 8%);
+  --rd-err-border: rgb(220 38 38 / 25%);
+  --rd-switch-off-bg: #e5e7eb;
+  --rd-switch-off-border: #d1d5db;
+  --rd-switch-thumb: #ffffff;
+  --rd-shadow: 0 2px 12px rgb(15 23 42 / 6%);
+  --rd-shadow-pop: 0 8px 28px rgb(15 23 42 / 12%);
+  --text-primary: #1d2129;
+  --surface-2: #f7f8fa;
+  --border: #d1d5db;
   display: flex;
   flex-direction: column;
   height: 100vh;

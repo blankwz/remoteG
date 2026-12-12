@@ -1,0 +1,20 @@
+language: rust
+message: Windows 上 rename-over 不可移植：MoveFile/NTFS 在目标只读或被无 FILE_SHARE_DELETE 打开时返回
+  Access Denied，且失败发生在流程最后一步。不要写 `Ok(retry_transient(|| fs::rename(part, dest))?)`
+  这种“重试后一刀切硬失败”的覆盖 rename；应先识别挡路者（目录/只读/无 delete-sharing，见 symlink_metadata + readonly
+  + DELETE access_mode 探测），可降级时用 create_new 抢占并 rename 到第一个空闲名，只对真正不可降级的错误（如 .part
+  自身被占用）硬失败。
+rule:
+  pattern: Ok(retry_transient(|| fs::rename($PART, $DEST))?)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+severity: warning
+note: 只命中“把覆盖 rename 包在 retry_transient+Ok(..)? 里直接硬失败”的错误写法；修复后 place_archive 中的
+  rename 要么不套 Ok(..)?（match 分支），要么目标是空闲新名，均不匹配。
+id: r-rust-g1084da

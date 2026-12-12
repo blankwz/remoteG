@@ -1,0 +1,24 @@
+language: rust
+message: 解析不可信输入时不要假定固定长度结构完整、也不要信任链式指针必然终止：1) chunks(N) 不保证最后一个块完整，直接固定偏移索引（如 chunk[116..120]）会在短尾块上
+  panic——应先 filter(|c| c.len() == N) 或显式返回 Err(Truncated)；2) 沿链式指针遍历时用 pop().unwrap()
+  且无步数上界，攻击者控制的指针可导致 panic 或无限循环/OOM——应改用 ok_or(Eof)? 并绑定步数上限（如 steps > max_entries
+  时报错）。
+rule:
+  any:
+  - pattern: $X.chunks($N).map($$$REST)
+  - pattern: $ID = $V.pop().unwrap()
+constraints:
+  V:
+    regex: ^(difat|table)$
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 两个分支分别抓两类根因：1) $X.chunks($N).map($$$) 只命中缺失完整性校验的链；修复后写法是 .chunks(128).filter(|c|
+  c.len() == 128).map(...)，map 的 receiver 是 filter 调用而非 chunks 调用，因此该 pattern 天然不命中修复后代码。2)
+  $ID = $V.pop().unwrap() 结合 constraints 限定链式扇区/表遍历变量名（difat/table），避开其他业务里对已知非空集合的正常
+  unwrap；修复后使用 pop().ok_or(...)?，不会被命中。
+id: r-rust-g08e4e0
+severity: warning

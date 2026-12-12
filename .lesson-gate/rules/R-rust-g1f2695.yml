@@ -1,0 +1,11 @@
+language: rust
+message: FFI 回调中直接 `slice::from_raw_parts(argv, argc as usize)` 未处理 len<=0 与 NULL
+  指针组合：argc==0 时 C 端允许传任意（含 NULL）指针，会触发 UB/panic；argc<0 时 `as usize` 回绕成巨大长度导致越界。请封装统一入口，把
+  len<=0 归一化为空切片（`if len > 0 { unsafe { std::slice::from_raw_parts(data, len as usize)
+  } } else { &[] }`），所有 FFI 边界构造切片都走该包装，不要直接调用 std::slice::from_raw_parts。
+rule:
+  pattern: slice::from_raw_parts($PTR, $LEN as usize)
+note: '只命中『slice::from_raw_parts + c_int 长度 as usize 强转』这一未防护写法；修复后改用包装函数 from_raw_parts(argv,
+  argc)（无 as usize、无 slice:: 前缀），不会命中。'
+id: r-rust-g1f2695
+severity: warning

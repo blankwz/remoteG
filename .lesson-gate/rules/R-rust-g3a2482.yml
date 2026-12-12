@@ -1,0 +1,16 @@
+language: rust
+message: 这一行常量数组没有被 rustfmt 格式化（超长单行数组）。这通常说明 CI 里 clippy/rustfmt 组件装错——例如把工具链版本号误写到
+  dtolnay/rust-toolchain 的 git ref 位置（@1.100.1），导致 rustfmt 实际没生效。请把 uses 改为 dtolnay/rust-toolchain@master
+  并用 with.toolchain 传版本，然后运行 cargo fmt 使代码按 rustfmt 默认风格换行。
+rule:
+  kind: array_expression
+  regex: ^\[[^\n]{150,}\]$
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/benches/**'
+note: 命中特征：单个 array_expression 的源码文本在 150+ 字符内不含换行（即整个数组挤在一行）。修复后的代码数组被 rustfmt 拆成多行，文本含
+  \n，正则 [^\n] 无法跨越，因此 0 命中；对正常短数组也不会误报。
+id: r-rust-g3a2482
+severity: warning

@@ -1,0 +1,13 @@
+language: rust
+message: 手动逐条添加 use（如 use std::sync::Arc; 与 use std::sync::OnceLock; 分开写）与项目 rustfmt
+  的 import 分组/合并配置不一致，提交前缺少 cargo fmt --check 门禁。请改为 use std::sync::{Arc, OnceLock};
+  并在 CI/提交前运行 cargo fmt --all -- --check。
+rule:
+  any:
+  - pattern: use std::sync::Arc;
+  - pattern: use std::sync::OnceLock;
+note: 刻意收窄：只针对本次从 std::sync 单独引入 Arc/OnceLock 的未合并写法。修复后的合并写法 use std::sync::{Arc,
+  OnceLock}; 不会命中，use std::sync::atomic::*; 等其他前缀也不命中。根因治理需在 CI 加 cargo fmt --all
+  -- --check（imports_granularity/group_imports）。
+id: r-rust-g2536e7
+severity: warning

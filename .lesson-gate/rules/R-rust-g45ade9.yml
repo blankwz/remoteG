@@ -1,0 +1,16 @@
+language: rust
+message: '领域/队列层错误被压成裸字符串（''merge rejected for push_queue id …: …''），错误类别隐含在人类可读文案里，HTTP
+  边界只能靠字符串嗅探猜测分类，文案一改分类即失效、CI 拒绝被误映射成 500。应在错误产生处携带结构化类别（如 MergeGateError::CiRejected），边界处按类型映射状态码，文案只用于展示。'
+rule:
+  pattern: 'return Err(GitError::CustomError(format!("merge rejected for push_queue
+    id {id}: {message}")))'
+files:
+- '**/merge.rs'
+note: '规则刻意收窄到本次 bug 的精确写法：`return Err(GitError::CustomError(format!("merge rejected
+  for push_queue id …")))` 这个直通形式。修复后的代码虽然也拼同样的文案，但它被包裹在 `let err_msg = if is_ci_merge_gate_rejection(...)
+  { … } else { format!(…) };` 之后以 `return Err(GitError::CustomError(err_msg))` 返回，变量名是
+  err_msg 而非内联 format!，因此不会命中；行 202/205/261 等其他 CustomError 写法也不匹配此 pattern。metavariable
+  $id/$message 与字面量 {id}/{message} 同形，若后续想放宽可改用 kind: call_expression + regex，但当前窄匹配已满足''修复后
+  0 命中''的要求。'
+id: r-rust-g45ade9
+severity: warning

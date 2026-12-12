@@ -1,0 +1,21 @@
+language: rust
+message: 在 format_args! 中使用位置占位符 "{}" 且参数在本地作用域内：这是 clippy 新 lint (uninlined_format_args)
+  的目标写法，工具链升级后该 lint 不会在 CI 中触发（CI 只 cargo build 不跑 clippy -D warnings）。请内联变量写成 format_args!("{B}
+  ") 这样的形式，并在 CI 固定执行 cargo clippy --all-targets -- -D warnings。
+rule:
+  pattern: $F.write_fmt(format_args!("{} ", $B))?
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配本地变量被 "{} " 占位的 write_fmt(format_args!) 调用，即 uninlined_format_args 场景；修复后的内联写法
+  "{b} " 不会命中。若 CI 已有 clippy -D warnings，此写法会被 lint 直接报错。
+id: r-rust-g12b802
+severity: warning
+constraints:
+  B:
+    regex: ^[a-z_][a-z0-9_]*$

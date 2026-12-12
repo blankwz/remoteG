@@ -1,0 +1,31 @@
+language: rust
+message: 'Windows 专有函数（内部调用 crate::registry::transaction::run_cursor_transaction /
+  WinRoleStore）缺少 #[cfg(windows)] 门控，在 Linux/macOS target 下会成为 unresolved/未定义项导致编译失败。请为该函数加上
+  #[cfg(windows)]，并补一个互斥完备的 #[cfg(not(windows))] 存根（返回 AppError::UnsupportedPlatform）。'
+rule:
+  all:
+  - pattern: pub fn $NAME($$$ARGS) -> AppResult<()> { $$$BODY }
+  - has:
+      pattern: crate::registry::transaction::run_cursor_transaction(&WinRoleStore,
+        $$$)
+      stopBy: end
+  - not:
+      follows:
+        kind: attribute_item
+        stopBy: neighbor
+constraints:
+  NAME:
+    regex: ^(apply_cursors|reset_to_windows_default|restore_from_initial_snapshot|apply_windows_scheme)$
+files:
+- '**/registry/**'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '核心判据：函数体内实际引用 Windows 专有的 run_cursor_transaction/WinRoleStore，且其紧邻前驱不是任何 attribute_item（即没有
+  #[cfg(...)] 门控）。修复后文件中每个同名函数都紧跟 #[cfg(windows)] 或 #[cfg(not(windows))] 属性，因此 0 命中；未修复文件中
+  4 个无 cfg 的 Windows 函数全部命中。'
+id: r-rust-g0076f0
+severity: warning

@@ -1,0 +1,13 @@
+language: rust
+message: '基准测试里 `const ...: &[u8] = [原始字节]` 是旧写法：const 不能直接把数组字面量强制成切片类型，且这类 benches
+  代码不在 `cargo test` 编译范围内，API/语法变更后不会被发现，导致 benches 编译失败。改为带显式长度和类型的数组 `const NAME:
+  [u8; N] = [...]`，并在 CI 中加入 `cargo check --all-targets` / `cargo bench --no-run`
+  把 benches 纳入编译检查。'
+rule:
+  pattern: 'const $NAME: &[u8] = [$$$]'
+files:
+- benches/**
+- '**/benches/**'
+note: 命中 benches 中 const 切片类型配数组字面量的旧签名写法；修复后代码使用 `[u8; 137]` 显式数组类型，不会被命中。
+id: r-rust-g999ccf
+severity: warning

@@ -1,0 +1,17 @@
+language: rust
+message: 为防抢焦点把窗口 focusable=false 一刀切关死，并只搭 OS 钩子+合成导航键事件桥：窗口内还有隐式消费者②——原生文本输入/IME，它必须窗口真正获得焦点，合成事件桥永远顶替不了，任何带输入框的
+  UI 进入该窗口即静默失效。禁用共享能力前必须枚举全部依赖方；被禁用的能力要做成显式'编辑模式'：进入时保存被让路方（前台窗口）、停拦截、恢复 focusable
+  并 set_focus，退出时成对还原（校验存活后 SetForegroundWindow），而不是把'焦点不可用'当终态。
+rule:
+  kind: line_comment
+  regex: clipboard 不调 set_focus|不调 set_focus|focusable=false 下
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 抓取'把焦点不可用当终态、从不为文本输入建模恢复路径'的标志性注释/文档（如 'clipboard 不调 set_focus：focusable=false
+  下也会失败/无效'）。结构性写法（clipboard 分支走钩子、else 才 set_focus）在修复后的代码中同样存在，无法作为区分信号；注释签名在修复后文件为
+  0 命中，且含中文领域词，在其他仓库几乎不会误报。
+id: r-react-g2569cd
+severity: warning

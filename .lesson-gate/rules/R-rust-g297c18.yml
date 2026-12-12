@@ -1,0 +1,15 @@
+language: rust
+message: 会话初始化参数（post_connect_command）由调用点各自解析、手工传参：每新增一条路径（如 reconnect）就可能静默漏传可选参数（Option
+  传 None 合法，编译器不拦截）。应收敛为单一 resolver（如 self.ssh_node_post_connect_command），所有进入路径都通过它取值，禁止在调用点各自构造或硬编码
+  None。
+rule:
+  pattern: sidebar_terminal_post_connect_command($$$ARGS)
+files:
+- '**/sessions.rs'
+ignores:
+- '**/tests/**'
+note: 精确命中旧的手工解析函数名 sidebar_terminal_post_connect_command 的所有调用（含测试）。修复后该函数已重命名为 resolve_ssh_node_post_connect_command
+  且调用点统一走 self.ssh_node_post_connect_command，故修复后文件 0 命中。若在其他仓库误报，可收紧 files 或改用 constraints
+  将 $$$ARGS 限定为 3 个参数。
+id: r-rust-g297c18
+severity: warning

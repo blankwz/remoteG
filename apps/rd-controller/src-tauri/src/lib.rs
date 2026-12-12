@@ -98,7 +98,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(commands::network::init());
+    let builder = builder
+        .plugin(commands::network::init())
+        .plugin(commands::android_host::init());
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = {
@@ -189,6 +191,7 @@ pub fn run() {
             commands::devices::list_devices,
             commands::devices::discover_devices,
             commands::network::network_access,
+            commands::android_host::android_host_action,
             commands::preferences::get_advanced_mode,
             commands::preferences::set_advanced_mode,
             commands::devices::pair_device,
@@ -199,8 +202,11 @@ pub fn run() {
             commands::devices::set_decode_caps,
             commands::devices::send_clipboard,
             commands::devices::request_clipboard,
+            commands::devices::send_clipboard_image,
+            commands::devices::request_clipboard_image,
             commands::devices::local_clipboard_read,
             commands::devices::local_clipboard_write,
+            commands::devices::local_clipboard_write_image,
             commands::devices::set_remote_audio,
             commands::devices::win_service_status,
             commands::devices::win_service_install,

@@ -1,0 +1,24 @@
+language: c
+message: 块作用域内新声明的 CW2A 变量与外层同名（名字遮蔽），且其初始化参数又引用了同名变量——实际引用的是正在声明的这个局部变量自己/遮蔽后的对象，转换结果的生命周期与语义都偏离了作者意图（CW2A
+  是栈上临时转换类，缓冲区仅在该作用域内有效）。请为转换结果使用不同的、带语义后缀的变量名（如 backupDirU8 / ansi / copied），并开启
+  -Wshadow 等编译警告。
+rule:
+  pattern: $T $VAR(CT2W($VAR), $CP)
+files:
+- '**/*.c'
+- '**/*.cc'
+- '**/*.cpp'
+- '**/*.cxx'
+- '**/*.h'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 利用 ast-grep 元变量在 pattern 中出现两次必须文本一致的特性：$T $VAR(CT2W($VAR), $CP) 只命中'新声明变量名与其初始化参数里引用的变量名完全相同'的自遮蔽写法。修复后代码里声明名为
+  backupDirU8，而 CT2W 的实参是外层的 backupDir/lastBackupDir，两者名字不同（且 \b 边界上 backupDirU8 不等于
+  backupDir），因此修复后的 4 行均不命中；修复前第 231/238 行的自遮蔽声明则被捕获。无需手写 kind，纯 pattern 结构匹配。
+id: r-cpp-g5523b9
+severity: warning

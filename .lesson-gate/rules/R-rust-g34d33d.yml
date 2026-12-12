@@ -1,0 +1,17 @@
+language: rust
+message: fs::metadata() 会跟随符号链接（stat 语义），对路径本身做类型/属性判断时会被链接目标误导。判断路径自身请改用 fs::symlink_metadata()（lstat
+  语义）；如需链接目标信息再单独调用 fs::metadata()。
+rule:
+  pattern: if let Ok($META) = fs::metadata($ARG) { $$$ }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中 `if let Ok(..) = fs::metadata(..)` 这种典型的取元数据做判断写法；不命中裸调用表达式，避免在其他仓库中把合法用途（如明确想跟随链接的场景）误报。修复后代码已全部改为
+  fs::symlink_metadata，0 命中。
+id: r-rust-g34d33d
+severity: warning

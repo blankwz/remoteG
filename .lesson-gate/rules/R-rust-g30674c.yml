@@ -1,0 +1,18 @@
+language: rust
+message: 检测到拼写错误的标识符 `PermissonDenied`（正确拼写为 PermissionDenied，缺失 'i'）。跨 crate/FFI
+  边界的公共枚举变体被多处复制引用时，禁止手工 sed/查找替换做全库重命名——机械替换容易在嵌套括号上下文中破坏语法，且平台特定代码（如 windows target）在
+  CI 中不被编译，语法错误会随提交进入主干。请改用编译器驱动的工具完成重命名（IDE Rename / cargo check --all-targets），或在
+  CI 中对 `cargo check --target x86_64-pc-windows-msvc` 做全 target 编译门禁。
+rule:
+  kind: identifier
+  regex: ^PermissonDenied$
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意只命中拼写错误的变体名 PermissonDenied，不命中修复后的 PermissionDenied。如需扩展检测其他常见拼写错误的标识符，可在
+  regex 中追加候选；根治手段是用 IDE rename/cargo fix 做编译器驱动的重命名，并让 CI 覆盖所有平台 target 的编译检查。
+id: r-rust-g30674c
+severity: warning

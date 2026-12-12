@@ -9,6 +9,7 @@
 
 pub mod audio_loopback;
 pub mod audit;
+pub mod badge_watch;
 pub mod clipboard;
 pub mod config;
 pub mod cursor_watch;
@@ -20,6 +21,7 @@ pub mod host_activity;
 pub mod input_handler;
 pub mod launcher_handler;
 pub mod netinfo;
+pub mod pair_guard;
 pub mod power;
 pub mod privacy;
 pub mod punch_candidates;
@@ -28,6 +30,7 @@ pub mod session;
 pub mod term_handler;
 pub mod updater;
 pub mod vdisplay;
+pub mod webrtc_host;
 pub mod win_service;
 pub mod window_session;
 

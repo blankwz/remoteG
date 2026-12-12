@@ -1,0 +1,24 @@
+language: rust
+message: 错误分类器脱钩/白名单遗漏：1) 错误构造路径只调用了 is_retryable_status，没有 OR 聚合 is_retryable_400
+  等其它判定函数，导致私有判定函数成为 dead code（编译器只发 dead_code 警告，测试全绿）；2) matches! 白名单只照抄 HTTP 标准码，遗漏了生态约定的非标准码（如
+  529 overloaded_error）。修复：消费点写成 `is_retryable_status(status) || is_retryable_400(status,
+  &body)`，白名单补上 529 并配穷举测试和来源注释。
+rule:
+  any:
+  - kind: let_declaration
+    pattern: let retryable = is_retryable_status($STATUS)
+    has:
+      field: value
+      pattern: is_retryable_status($STATUS)
+  - kind: macro_invocation
+    pattern: matches!(status.as_u16(), 408 | 409 | 429 | 500 | 502 | 503 | 504)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 第一条只匹配赋值右侧恰好是单个 is_retryable_status 调用的 let 声明，修复后因追加了 `|| is_retryable_400(...)`
+  而不命中；第二条精确匹配缺少 529 的白名单字面量，修复后 matches! 因参数被 rustfmt 换行且包含 529 而不命中。
+id: r-rust-g1ecd45
+severity: warning

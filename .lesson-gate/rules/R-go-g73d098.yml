@@ -1,0 +1,27 @@
+language: rust
+message: 用 tokio::fs::write 就地截断写共享状态文件（配置/元数据）是非原子操作：先 truncate 为 0 再逐块写入，多个写者交错时产生「短文档
+  + 长文档尾部」的损坏字节流，崩溃时还可能留下空文件。请改为原子保存：写同目录唯一 staging 文件 → flush + sync_all → rename
+  覆盖目标 → 失败清理 staging → 最后 sync 父目录。
+rule:
+  kind: call_expression
+  has:
+    field: function
+    pattern: tokio::fs::write
+  inside:
+    stopBy: end
+    has:
+      pattern: serde_json::to_string_pretty($OBJ)
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 通过『同一函数体内既有 serde_json::to_string_pretty 又调用 tokio::fs::write』这一组合收窄范围：只有把 serde_json
+  序列化结果就地截断写盘的场景才命中，避免对普通 tokio::fs::write（写日志、二进制等）误报。修复后的 save() 用 File::create
+  + write_all + rename，不含 tokio::fs::write，故 0 命中。
+id: r-go-g73d098
+severity: warning

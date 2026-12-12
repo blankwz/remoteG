@@ -1,0 +1,13 @@
+language: rust
+message: rustc_driver::Callbacks 的 after_parsing 方法名已随上游版本漂移（现为 after_crate_root_parsing）。benches/examples
+  不在 cargo test / cargo build 的编译范围内，CI 全绿不代表这段代码能编译。请将方法名改为上游当前签名，并在 CI 使用 `cargo
+  test --all-targets` / `cargo check --all-targets` 覆盖所有编译目标。
+rule:
+  pattern: fn after_parsing<'tcx>(&mut self, $$$ARGS) -> rustc_driver::Compilation
+    { $$$BODY }
+files:
+- '**/*.rs'
+note: 规则刻意只匹配 trait 回调方法名 `after_parsing`（上游已改名），修复后的 `after_crate_root_parsing` 不会命中。如需泛化，可扩展为检查
+  impl rustc_driver::Callbacks 中所有已废弃方法名。
+id: r-rust-g164598
+severity: warning

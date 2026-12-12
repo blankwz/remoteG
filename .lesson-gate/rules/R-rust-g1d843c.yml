@@ -1,0 +1,21 @@
+language: rust
+message: 恢复路径里用 .expect() 假设缓存中必然还有未 ACK 的包：网络恢复是罕见路径，超时与 ACK 之间存在竞态窗口，包已被 ACK 后缓存条目会被删除，此时
+  .expect() 会直接 panic 而不是优雅降级。请改用 if let Some(buf) = ... else { break/continue }，把'状态缺失'当作合法分支处理。
+rule:
+  pattern: $MAP.get($K).expect($MSG)
+  has:
+    kind: field_expression
+    regex: get
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意收窄为「.get().expect() 链式写法」：修复后的正确写法是 if let Some(buf) = self.last_transmitted.get(&idn)，其中没有
+  expect 调用，因此整份修复后文件 0 命中。不建议扩展到所有 expect()，否则会大量误报测试与初始化代码。
+id: r-rust-g1d843c
+severity: warning

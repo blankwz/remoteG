@@ -1,0 +1,25 @@
+language: rust
+message: 用 from_secs(分钟 * 60) 手工换算分钟，说明实际依赖了新版 std 才有的 from_mins 语义——这正是 MSRV 声明与
+  pinned toolchain 脱节的典型写法。请改用语义清晰的写法（如 Duration::from_mins($M)），并确认 Cargo.toml 的
+  rust-version 经过了真正用声明版本编译的 MSRV job 验证，不要只靠 rust-toolchain.toml 的 pinned toolchain。
+rule:
+  pattern: Duration::from_secs($A)
+  inside:
+    kind: const_item
+    stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中 const 声明里用 秒*60 表达分钟的写法（修复前的 from_secs(15 * 60)），不会命中修复后语义化的 Duration::from_mins(15)
+  或普通 from_secs(10)。真正的修复是把 MSRV 当被验证的事实：CI 中用 rust-version 声明的版本真实编译（cargo +MSRV
+  check），避免声明与 pinned toolchain 分叉。
+id: r-rust-gac7b3f
+severity: warning
+constraints:
+  A:
+    regex: \*\s*60|60\s*\*

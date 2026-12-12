@@ -1,0 +1,21 @@
+language: rust
+message: 不必要的 mut 声明：绑定加了 mut 却从未重新赋值。`let mut x = &mut y;` 与 `let x = &mut y;` 语义几乎相同——mut
+  修饰的是绑定能否被重新赋值，不是数据能否被改变；通过不可变绑定解引用出的 &mut 依然是可变借用。请去掉 mut：`let x = &mut y;`，等编译器报
+  'cannot borrow as mutable' 或确需重新赋值时再加。
+rule:
+  kind: let_declaration
+  has:
+    kind: mutable_specifier
+    precedence:
+      kind: identifier
+  regex: ^let\s+mut\s+[A-Za-z_]\w*\s*=\s*&mut\b
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: 只命中『let mut x = &mut ...』这一类冗余 mut 绑定：绑定从未重新赋值，mut 是预防性误加。修复后的 `let inner =
+  &mut *record.0;` 不会被命中。
+id: r-rust-g0df4d2
+severity: warning

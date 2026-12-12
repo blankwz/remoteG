@@ -1,0 +1,20 @@
+language: rust
+message: 基础层（Android dispatch/MainPipe）用 expect 硬编码 panic：『进程存活 ⇒ 至少有一个 activity』这一不变量并不成立——activity
+  可在进程退出前被销毁。资源（activity id）可缺失时应降级为可传播的错误路径（如 unwrap_or_default 或 Result），让上层/管道按普通错误处理，而不是在后台线程
+  panic。改为 first_activity_id().unwrap_or_default()（或返回 Result 由调用方处理）。
+rule:
+  pattern: $ACT.expect($MSG)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 窄匹配：只抓 first_activity_id().expect(...) 且 panic 消息为 no available activity，不命中修复后的
+  unwrap_or_default，也不会在其他仓库乱报。
+id: r-kotlin-gbe5f23
+severity: warning
+constraints:
+  MSG:
+    regex: no available activity
+  ACT:
+    regex: first_activity_id

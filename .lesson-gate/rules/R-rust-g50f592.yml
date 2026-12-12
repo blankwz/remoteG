@@ -1,0 +1,15 @@
+language: rust
+message: 依赖升级后 System::new_all 已从直接返回值改为返回 Result，这里仍按旧签名直接绑定，错误被静默忽略。请用 let-else
+  显式处理：let Ok(mut system) = System::new_all() else { return false; };
+rule:
+  pattern: let mut $SYS = System::new_all()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.spec.rs'
+note: 只命中按旧签名直接绑定的写法；修复后的 let Ok(...) = System::new_all() else {...} 不会被命中。
+id: r-rust-g50f592
+severity: warning

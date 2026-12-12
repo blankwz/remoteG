@@ -1,0 +1,18 @@
+language: rust
+message: 用容量（capacity）而不是有效长度（Length）构造切片：GetBuffer 只暴露容量，用容量 from_raw_parts 会把未写入的垃圾内存当作有效数据，还绕过了
+  IBuffer 自带的长度元数据，存在越界/悬垂指针风险。应留在安全抽象层：先取 buffer.Length()，再用 DataReader::FromBuffer
+  + ReadBytes 按长度拷贝。
+rule:
+  pattern: std::slice::from_raw_parts($PTR, $CAP as usize)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意窄化为『from_raw_parts(ptr, capacity as usize)』这一具体错误模式：修复后代码完全不再出现 from_raw_parts，因此
+  0 命中；其他仓库中若有人以同样方式把 FFI 返回的 capacity 直接喂给 from_raw_parts 也会被命中（同一类容量/长度混用错误）。
+id: r-cpp-gbfadd7
+severity: warning

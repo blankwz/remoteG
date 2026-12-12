@@ -1,0 +1,21 @@
+language: rust
+message: 用 `.iter().nth(n)` 隐式依赖迭代顺序/位置来定位元素，等价于把'同一个逻辑元素只存在一份、位置稳定'当作判等依据；迭代顺序未定义或容器重建后身份即脱钩。应改为按索引直接取值：`slice.get(n)`，或给元素携带显式
+  id 并按 id 查找。
+rule:
+  pattern: $C.iter().nth($N)
+  any:
+  - inside:
+      kind: function_item
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 命中修复前第 277 行 `grains.iter().nth(half_way)`；修复后已改为 `grains.get(half_way)`（且第
+  285 行不在迭代器上调 nth），对修复后的文件 0 命中。规则刻意收窄到调用链 `.iter().nth(...)`，不会在正常使用迭代器 nth 的其他仓库误报为本错误——如需进一步降误报，可在
+  constraints 中限定接收者为局部变量并检查其后续是否存在按键查找重建。
+id: r-react-ge08d96
+severity: warning

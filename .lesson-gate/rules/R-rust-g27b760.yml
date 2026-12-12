@@ -1,0 +1,11 @@
+language: rust
+message: rustdoc 内链使用了过时的 HTML 文件名语法（`trait.Xxx.html`）。HTML 文件名是 rustdoc 的实现细节，随模块重组而变化，链接必然脆断。应改为
+  item path（如 `crate::module::Trait`），由 rustdoc 解析。
+rule:
+  kind: line_comment
+  regex: ^///\s*\[`[^`]+`\]:\s*(trait|struct|enum|mod|type|fn|macro)\.[^\s]+\.html\s*$
+files:
+- '**/*.rs'
+note: '仅命中手写 rustdoc HTML 链接定义（`/// [`Xxx`]: trait.Xxx.html`）；正确写法用 item path，不含 `.html`，不会命中。'
+id: r-rust-g27b760
+severity: warning

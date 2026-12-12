@@ -1,0 +1,17 @@
+language: rust
+message: API key 是 192+ bit 高熵凭证，不需要（也不应该）用 Argon2id 等密码 stretching 算法：慢哈希对高熵 token
+  无安全增益，却让认证前的校验路径每次消耗大量内存/时间，且可被无凭证反复触发。同时用 .expect() 吞掉哈希错误会变成请求路径上的 panic。正确做法：高熵
+  token 用 keyed fast hash（如 BLAKE3 keyed）+ 服务端 pepper + 常量时间比较，返回 Result 并显式处理错误；Argon2id
+  只留给低熵的人类密码。
+rule:
+  pattern: $HASHER.hash($KEY).expect($$$MSG)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 窄匹配：只命中对哈希结果直接 .expect() 的写法（本次 bug 的核心形态：infallible 假象 + stretch 算法处理高熵凭证）。修复后代码用
+  blake3::keyed_hash 产生带版本前缀的摘要且不再有 expect 链，不会命中。
+id: r-rust-g22d046
+severity: warning

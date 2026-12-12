@@ -1,0 +1,16 @@
+language: rust
+message: '在 feed() 里每次新建解析器（AnsiParser::new()）等于在每个 chunk 边界隐式 reset，跨块的 CSI/OSC/DCS/UTF-8
+  部分序列状态全部丢失，整串测试全绿但真实流式输入即炸。应把解析器作为字段持久持有（parser: Parser），reset 时统一清理，feed 里直接 self.parser.feed(&mut
+  self.inner, data)。'
+rule:
+  pattern: let mut parser = AnsiParser::new()
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: '规则刻意收窄到『在函数体内 let mut 新建 AnsiParser』这一错误形态：修复后的代码只有字段声明 parser: Parser 和初始化器
+  Parser::new()，不存在局部 let AnsiParser::new()，因此修复后文件 0 命中。'
+id: r-python-gaee4fb
+severity: warning

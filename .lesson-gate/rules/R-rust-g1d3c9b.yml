@@ -1,0 +1,17 @@
+language: rust
+message: 子解析器（RangeMapAccess / RangeFromMapAccess / RangeToMapAccess / NumberDeserializer）构造时没有传入
+  extensions 配置：`forward_to_deserialize_any!` 会把 `deserialize_newtype_struct` 降级为
+  `deserialize_any`，导致 UNWRAP_NEWTYPES 等扩展标志被静默丢弃。请把配置串进每个子对象，例如在调用处追加 `self.parser.exts`
+  参数，并在子反序列化器里实现带扩展检查的 `deserialize_newtype_struct`。
+rule:
+  any:
+  - pattern: RangeMapAccess::new($A, $B, $C)
+  - pattern: RangeFromMapAccess::new($A)
+  - pattern: RangeToMapAccess::new($A, $B)
+  - pattern: NumberDeserializer($A)
+files:
+- '**/*.rs'
+note: 错误写法的特征是这些子解析器构造函数实参个数不含 exts：RangeMapAccess::new 3 参、RangeFromMapAccess::new
+  1 参、RangeToMapAccess::new 2 参、NumberDeserializer 元组构造 1 参。修复后调用均为多一个 exts 参数的多参版本（含多行展开形式），不会被命中。
+id: r-rust-g1d3c9b
+severity: warning

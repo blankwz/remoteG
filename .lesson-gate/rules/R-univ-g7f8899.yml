@@ -1,0 +1,15 @@
+language: bash
+message: Fork 仓库后硬编码了上游作者 (cx9208) 的 raw.githubusercontent.com 资源 URL，静默依赖上游地址：上游一旦删除或改名，wget
+  会在用户机器上直接 404。请全局搜索并替换上游仓库标识，或将来源收敛到单一变量并加注释标明所有权（如 github="raw.githubusercontent.com/${GITHUB_OWNER:-你的用户名}/Linux-NetSpeed/master"）。
+rule:
+  kind: variable_assignment
+  regex: raw\.githubusercontent\.com/cx9208/
+note: 规则刻意收窄到指向 cx9208 上游仓库的硬编码变量赋值：只命中修复前第 14 行，对修复后指向 chiakge 的同构赋值 0 命中，也不会误报其他仓库中指向用户自己仓库的资源变量。
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+id: r-univ-g7f8899
+severity: warning

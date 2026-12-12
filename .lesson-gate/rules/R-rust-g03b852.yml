@@ -1,0 +1,19 @@
+language: bash
+message: 文档检查被禁用或未固定在 nightly/docsrs 环境下：docs.rs 默认用 stable 编译，nightly-only 属性（如 doc_cfg）和互斥
+  feature 全开会直接编译失败。请用 env RUSTDOCFLAGS='--cfg=docsrs' cargo +nightly doc ... 运行文档检查，不要注释掉该步骤，也不要裸跑
+  cargo doc。
+rule:
+  any:
+  - all:
+    - kind: comment
+    - regex: RUSTDOCFLAGS.*cargo\s+doc
+  - all:
+    - kind: command
+    - regex: ^cargo\s+doc
+files:
+- '**/*.sh'
+note: 第一支规则抓住『正确的 doc 命令被注释掉（文档检查被禁用）』这一核心 bug：修复前第 28 行是带 RUSTDOCFLAGS 的 cargo doc
+  注释，修复后无此注释；第二支规则抓裸 `cargo doc`（未加 +nightly）——修复后第 38 行是 `cargo +nightly doc ...`，正则
+  `^cargo\s+doc` 因命令名不同而不命中，从而保证修复后文件 0 命中。
+id: r-rust-g03b852
+severity: warning

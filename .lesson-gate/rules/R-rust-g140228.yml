@@ -1,0 +1,18 @@
+language: rust
+message: '`.lock().ok()` 会在 Mutex poison 时静默映射为 None，把 panic 造成的共享状态不一致伪装成''无事待处理''，导致数据丢失。不要吞掉
+  PoisonError：改用 `match m.lock() { Ok(g) => g, Err(p) => p.into_inner() }`（lock_or_recover）恢复
+  inner guard，poison ≠ 数据损坏，链路仍可安全继续。'
+rule:
+  pattern: $OBJ.lock().ok()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 精确匹配 method chain `.lock().ok()`；修复后的代码使用 lock_or_recover / try_take，不包含该链式调用，0
+  命中。
+id: r-rust-g140228
+severity: warning

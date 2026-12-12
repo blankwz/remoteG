@@ -1,0 +1,16 @@
+language: rust
+message: 持久化状态文件不能裸用 postcard::from_bytes(...).unwrap_or_default() 加载：反序列化成功不代表数据可信，postcard
+  对任意/截断字节常能解出部分合法 map，unwrap_or_default 又把错误静默降级为空，无法区分'这是我的格式写的'和'碰巧能解的字节'。请为持久化格式加上含版本号的固定
+  header，读侧用 strip_prefix 校验 header、写侧统一 prepend，header 不匹配时按首次运行处理（加载为空，不删除任何东西）。
+rule:
+  pattern: postcard::from_bytes($BYTES).unwrap_or_default()
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_tests.rs'
+- '**/*_test.rs'
+note: 只命中'裸反序列化 + 静默默认值'这一具体写法；修复后代码中的 to_allocvec、strip_prefix、ok() 链均不会命中。若解码侧改用
+  .ok() 之类显式处理也不误报，规则刻意收窄到 unwrap_or_default 这一静默降级点。
+id: r-rust-g41586c
+severity: warning

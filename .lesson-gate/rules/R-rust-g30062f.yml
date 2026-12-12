@@ -1,0 +1,25 @@
+language: rust
+message: 调用了不存在的库 API（凭旧版习惯'脑补'的签名）：WfpEngine::new 不接受 name/desc/timeout 参数；FilterBuilder
+  没有 new 构造函数，add_filter/delete_filter 是关联函数（FilterBuilder::add_filter(&engine, &rule)），不是
+  builder 实例方法；windows crate 新版中 TOKEN_ELEVATION.TokenIsElevated 是 u32，不是 BOOL，没有
+  as_bool() 方法。写任何对库 crate 的调用前，先查 lib.rs/文档确认真实签名，并以 cargo check 作为最低验证门槛。
+rule:
+  any:
+  - pattern: WfpEngine::new($A, $B, $C)
+  - pattern: WfpEngine::new($A, $B)
+  - pattern: FilterBuilder::new($$$A)
+  - pattern: $BUILDER.add_filter($$$A)
+  - pattern: $BUILDER.delete_filter($$$A)
+  - pattern: $E.TokenIsElevated.as_bool()
+  - pattern: 'TOKEN_ELEVATION { TokenIsElevated: BOOL($$) }'
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: '本规则只针对这次''脑补 API''的具体形态：带参的 WfpEngine::new、FilterBuilder::new、builder 风格的 add_filter/delete_filter
+  实例方法调用、以及对 TokenIsElevated 的 BOOL(0) 初始化和 as_bool() 调用。修复后的写法（WfpEngine::new()、FilterBuilder::add_filter(&engine,
+  …)、TokenIsElevated: 0、!= 0 比较）均不会被命中。'
+id: r-rust-g30062f
+severity: warning

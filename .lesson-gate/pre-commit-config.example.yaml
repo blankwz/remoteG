@@ -1,0 +1,9 @@
+# 供 pre-commit 框架使用（可选，与 .git/hooks 二选一）
+repos:
+  - repo: local
+    hooks:
+      - id: lesson-gate
+        name: lesson-gate check
+        entry: lesson-gate check --files
+        language: system
+        pass_filenames: true

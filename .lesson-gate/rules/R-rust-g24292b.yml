@@ -1,0 +1,19 @@
+language: rust
+message: 'try_init_sqlite_backend() 不带参数、内部自行调用 get_user_data_dir() 推断持久化路径，切断了配置的单一来源：所有通过
+  config.data_dir 自定义路径的用户会静默落到错误目录。请把配置显式传入：函数签名改为 fn try_init_sqlite_backend(config_data_dir:
+  Option<&Path>)，内部 Some(d) 时用 d、None 时才 fallback 到 get_user_data_dir()，调用处改为 Self::try_init_sqlite_backend(config.data_dir.as_deref())。'
+rule:
+  pattern: Self::try_init_sqlite_backend()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只抓零参数调用 Self::try_init_sqlite_backend()：修复后调用带 config.data_dir.as_deref() 参数、且函数定义也带参数，均不命中。修复后的
+  fn 定义（Option<&Path> 参数）也不符合零参 pattern，保证整份修复后文件 0 命中。若想同时覆盖定义处，可再加一条 pattern 'fn
+  try_init_sqlite_backend() -> $$$ { $$$ }'。
+id: r-rust-g24292b
+severity: warning

@@ -1,0 +1,26 @@
+language: cpp
+message: 返回类型为 DWORD（无符号）的函数里 return -1：-1 会隐式转换成 0xFFFFFFFF，调用方的范围检查/缓冲区计算会把它当成超大长度或索引，边界失败路径因此失真。无符号返回值没有错误码空间，应改用
+  out 参数 + bool/status 返回（如 bool GetLine(..., DWORD *outLen)），或把返回类型改为有符号整型（SSize_t/long）后再使用
+  -1。
+rule:
+  pattern: return -1
+  inside:
+    kind: function_definition
+    regex: ^DWORD
+    stopBy: end
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.h'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 仅命中返回类型为 DWORD（无符号）的函数内的 `return -1;`（如 INI_FILE::GetFileStringFromNum 的两处边界失败路径），不会命中修复后的
+  `return 0;`，也不会对返回有符号类型的函数误报（那里 return -1 是合法的错误哨兵）。
+id: r-cpp-g4dc5b6
+severity: warning

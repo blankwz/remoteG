@@ -1,0 +1,21 @@
+language: rust
+message: 'Future 等来自 futures 的 trait 被 #[cfg(feature = ...)] 条件编译 gate 掉了，但该 trait
+  在同一文件的非条件代码中也被使用：关闭该 feature（如 --no-default-features）时这条编译路径会因导入缺失而报 unresolved。请把不依赖
+  feature 的 trait 改为无条件导入（如 use std::future::Future;），只让真正 feature 专属的项留在 gate 内，并保证被
+  gate 的导入只在被 gate 的代码中使用。'
+rule:
+  kind: use_declaration
+  regex: ^use\s+futures::(Future|Stream|Sink|AsyncRead|AsyncWrite|AsyncBufRead|AsyncExtend|LocalFutureObj|FutureObj)\s*;
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: tree-sitter 中 cfg 属性是 use_declaration 的兄弟节点（attribute_item），pattern 无法把 gate
+  条件与 use 绑定匹配，因此退而匹配『从 futures 导入的异步 trait』这一特征：本 bug 中该导入总是伴随 feature gate 出现且 trait
+  应改用 std 等价物无条件导入。修复后的文件已改为 use std::{..., future::Future}，不再命中。
+id: r-rust-g2b84c1
+severity: warning

@@ -1,0 +1,13 @@
+language: bash
+message: 错误：用 `grep -oE | sed | wc -l | tail` 管道拆解属性列表来做位置配对/计数，等价于把成对的规则拆成笛卡尔积处理：空匹配时
+  `$(...| wc -l)`/`tail -1` 会静默产生空值，导致 fail-open（如 block 规则被跳过），且无法携带位置语义。改用 bash
+  原生 `[[ $line =~ $re ]]` + `BASH_REMATCH` 循环逐条提取、显式 count 计数，配对用位置 zip（保留短列表末元素），并按
+  action 语义决定 match-all 时跳过还是保留。
+rule:
+  pattern: grep -oE $REGEX
+files:
+- '**/*.sh'
+note: 窄规则：只命中 `grep -oE` 提取-计数管道这种脆弱解析写法。修复后的代码已全部改用 `[[ $line =~ $re ]]` + BASH_REMATCH，不再出现
+  grep -oE（shasum|awk 管道不在本规则范围），因此 0 命中。
+id: r-python-ge93836
+severity: warning

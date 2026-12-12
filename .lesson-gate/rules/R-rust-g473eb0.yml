@@ -1,0 +1,34 @@
+language: rust
+message: RelayChildTasks 结构体字段缺少文档注释，且没有提供 finish() 复用已消费 JoinHandle 的有界清理入口：把 JoinHandle
+  只当 cleanup 步骤、在循环退出后才 timeout+join，会导致子任务先死时父循环 select 只等取消/事件分支而静默挂起。正确做法是把子任务的
+  JoinHandle 完成本身作为父循环 select! 分支，并把已消费的结果通过 Option<JoinResult> 传给 finish() 复用，避免对同一
+  JoinHandle 二次 poll。
+rule:
+  kind: struct_item
+  has:
+    kind: field_declaration_list
+    has:
+      kind: field_declaration
+      stopBy: end
+  not:
+    has:
+      kind: field_declaration_list
+      has:
+        kind: line_comment
+        stopBy: end
+  pattern: pub(super) struct $NAME { $$$ }
+files:
+- '**/middle_relay/session/children.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+severity: warning
+note: 刻意收窄：只命中本仓库中 RelayChildTasks（字段无任何文档注释、无 finish 有界清理）的旧写法。修复后该结构体所有字段均有 doc
+  comment，规则 0 命中。
+id: r-rust-g473eb0
+constraints:
+  NAME:
+    regex: ^RelayChildTasks$

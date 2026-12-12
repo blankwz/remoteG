@@ -236,6 +236,12 @@ export class ShortCodeIndex extends DurableObject<Env> {
           updated_at_ms INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_short_codes_updated ON short_codes(updated_at_ms);
+        CREATE TABLE IF NOT EXISTS code_attempts (
+          caller_key TEXT PRIMARY KEY,
+          failures INTEGER NOT NULL,
+          window_start_ms INTEGER NOT NULL,
+          blocked_until_ms INTEGER NOT NULL
+        );
       `);
       ensureColumn(this.ctx.storage.sql, "short_codes", "secret_hash", "TEXT NOT NULL DEFAULT ''");
     });
@@ -337,13 +343,58 @@ export class ShortCodeIndex extends DurableObject<Env> {
   }
 
   /** 根据 9 位数字短码解析目标连接方式（若所属房间启用了口令，则强制校验口令）。 */
+  private recordCodeFailure(callerKey: string, now: number): boolean {
+    if (!callerKey) return false;
+    const windowMs = 5 * 60_000;
+    const rows = this.ctx.storage.sql
+      .exec<{ failures: number; window_start_ms: number }>(
+        "SELECT failures, window_start_ms FROM code_attempts WHERE caller_key = ?",
+        callerKey,
+      )
+      .toArray();
+    const prev = rows[0];
+    const failures =
+      prev && now - prev.window_start_ms <= windowMs ? prev.failures + 1 : 1;
+    const windowStart =
+      prev && now - prev.window_start_ms <= windowMs ? prev.window_start_ms : now;
+    const blockedUntil = failures >= 8 ? now + windowMs : 0;
+    this.ctx.storage.sql.exec(
+      `INSERT INTO code_attempts (caller_key, failures, window_start_ms, blocked_until_ms)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(caller_key) DO UPDATE SET
+         failures = excluded.failures,
+         window_start_ms = excluded.window_start_ms,
+         blocked_until_ms = excluded.blocked_until_ms`,
+      callerKey,
+      failures,
+      windowStart,
+      blockedUntil,
+    );
+    return blockedUntil > 0;
+  }
+
   async resolveCode(
     rawCode: string,
     roomSecret?: string,
+    callerKey?: string,
   ): Promise<
     | { ok: true; entry: ShortCodeResolution }
     | { ok: false; status: number; error: string }
   > {
+    const now = Date.now();
+    const safeCaller = sanitizeText(callerKey, 80);
+    if (safeCaller) {
+      const blocked = this.ctx.storage.sql
+        .exec<{ blocked_until_ms: number }>(
+          "SELECT blocked_until_ms FROM code_attempts WHERE caller_key = ?",
+          safeCaller,
+        )
+        .toArray()[0]?.blocked_until_ms;
+      if (blocked && blocked > now) {
+        return { ok: false, status: 429, error: "尝试次数过多，请稍后再试" };
+      }
+    }
+
     const code9 = normalizeCode9(rawCode);
     if (!code9) {
       return { ok: false, status: 400, error: "短码格式无效（应为 9 位数字）" };
@@ -367,9 +418,12 @@ export class ShortCodeIndex extends DurableObject<Env> {
 
     const row = rows[0];
     if (!row) {
+      if (this.recordCodeFailure(safeCaller, now)) {
+        return { ok: false, status: 429, error: "尝试次数过多，请稍后再试" };
+      }
       return { ok: false, status: 404, error: "未找到该 9 位短码或已过期" };
     }
-    if (Date.now() - row.updated_at_ms > STALE_PRUNE_MS) {
+    if (now - row.updated_at_ms > STALE_PRUNE_MS) {
       this.ctx.storage.sql.exec("DELETE FROM short_codes WHERE code9 = ?", code9);
       return { ok: false, status: 404, error: "该 9 位短码已过期" };
     }
@@ -385,8 +439,15 @@ export class ShortCodeIndex extends DurableObject<Env> {
       }
       const hash = await sha256Hex(provided);
       if (!constantTimeEquals(row.secret_hash, hash)) {
+        if (this.recordCodeFailure(safeCaller, now)) {
+          return { ok: false, status: 429, error: "尝试次数过多，请稍后再试" };
+        }
         return { ok: false, status: 403, error: "房间口令不正确，拒绝解析该 9 位短码" };
       }
+    }
+
+    if (safeCaller) {
+      this.ctx.storage.sql.exec("DELETE FROM code_attempts WHERE caller_key = ?", safeCaller);
     }
 
     let meta: Record<string, string> = {};
@@ -442,6 +503,15 @@ export class WaystationRoom extends DurableObject<Env> {
           last_seen_ms INTEGER NOT NULL,
           explicit_offline INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS webrtc_signals (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          from_peer TEXT NOT NULL,
+          to_peer TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          created_at_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_webrtc_signals_to ON webrtc_signals(to_peer, seq);
       `);
       ensureColumn(this.ctx.storage.sql, "members", "endpoints_hash", "TEXT NOT NULL DEFAULT ''");
       ensureColumn(
@@ -727,6 +797,81 @@ export class WaystationRoom extends DurableObject<Env> {
       };
     });
   }
+
+  /** 投递 WebRTC SDP / ICE 信令消息（用于无公网端口节点与浏览器客户端配对直连）。 */
+  async postSignal(body: {
+    roomSecret?: string;
+    fromPeer?: string;
+    toPeer?: string;
+    kind?: string;
+    payload?: string;
+  }): Promise<{ ok: true; seq: number } | { ok: false; status: number; error: string }> {
+    const { ok: secretOk } = await this.verifyRoomSecret(body.roomSecret);
+    if (!secretOk) {
+      return { ok: false, status: 403, error: "房间口令不正确" };
+    }
+    const fromPeer = sanitizeText(body.fromPeer, 80);
+    const toPeer = sanitizeText(body.toPeer, 80);
+    const kind = sanitizeText(body.kind, 32);
+    const payload = typeof body.payload === "string" ? body.payload.slice(0, 32 * 1024) : "";
+    if (!fromPeer || !toPeer || !kind || !payload) {
+      return { ok: false, status: 400, error: "信令参数不完整" };
+    }
+    const now = Date.now();
+    this.ctx.storage.sql.exec("DELETE FROM webrtc_signals WHERE created_at_ms < ?", now - 120_000);
+    this.ctx.storage.sql.exec(
+      "INSERT INTO webrtc_signals (from_peer, to_peer, kind, payload, created_at_ms) VALUES (?, ?, ?, ?, ?)",
+      fromPeer,
+      toPeer,
+      kind,
+      payload,
+      now,
+    );
+    const seqRow = this.ctx.storage.sql
+      .exec<{ seq: number }>("SELECT last_insert_rowid() AS seq")
+      .toArray()[0];
+    return { ok: true, seq: seqRow?.seq ?? 0 };
+  }
+
+  /** 拉取发往指定 peer 的增量 WebRTC 信令。 */
+  async pollSignals(
+    toPeer: string,
+    sinceSeq: number,
+    roomSecret?: string,
+  ): Promise<
+    | {
+        ok: true;
+        signals: Array<{ seq: number; fromPeer: string; kind: string; payload: string }>;
+      }
+    | { ok: false; status: number; error: string }
+  > {
+    const { ok: secretOk } = await this.verifyRoomSecret(roomSecret);
+    if (!secretOk) {
+      return { ok: false, status: 403, error: "房间口令不正确" };
+    }
+    const target = sanitizeText(toPeer, 80);
+    if (!target) {
+      return { ok: false, status: 400, error: "缺少目标 peerId" };
+    }
+    const now = Date.now();
+    this.ctx.storage.sql.exec("DELETE FROM webrtc_signals WHERE created_at_ms < ?", now - 120_000);
+    const rows = this.ctx.storage.sql
+      .exec<{ seq: number; from_peer: string; kind: string; payload: string }>(
+        "SELECT seq, from_peer, kind, payload FROM webrtc_signals WHERE to_peer = ? AND seq > ? ORDER BY seq ASC LIMIT 32",
+        target,
+        Math.max(0, sinceSeq | 0),
+      )
+      .toArray();
+    return {
+      ok: true,
+      signals: rows.map((r) => ({
+        seq: r.seq,
+        fromPeer: r.from_peer,
+        kind: r.kind,
+        payload: r.payload,
+      })),
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -767,7 +912,7 @@ export default {
       return jsonResponse({ ok: false, error: "访问令牌无效或缺失" }, 401);
     }
 
-    // GET /api/codes/:code9 — 按 9 位短码反查目标连接方式（含房间口令校验）
+    // GET /api/codes/:code9 — 按 9 位短码反查目标连接方式（含房间口令校验 + 防爆破限流）
     const codeMatch = /^\/api\/codes\/([^/]+)$/.exec(path);
     if (request.method === "GET" && codeMatch) {
       const rawCode = decodeURIComponent(codeMatch[1]);
@@ -775,16 +920,20 @@ export default {
         request.headers.get("X-Room-Secret") ??
         url.searchParams.get("roomSecret") ??
         undefined;
+      const callerIp =
+        request.headers.get("CF-Connecting-IP") ??
+        request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ??
+        "";
       const indexStub = env.SHORT_CODE_INDEX.getByName("global");
-      const found = await indexStub.resolveCode(rawCode, roomSecret);
+      const found = await indexStub.resolveCode(rawCode, roomSecret, callerIp);
       if (!found.ok) {
         return jsonResponse({ ok: false, error: found.error }, found.status);
       }
       return jsonResponse({ ok: true, entry: found.entry });
     }
 
-    // /api/rooms/:roomId/(sync|members|leave)
-    const roomMatch = /^\/api\/rooms\/([^/]+)\/(sync|members|leave)$/.exec(path);
+    // /api/rooms/:roomId/(sync|members|leave|signal)
+    const roomMatch = /^\/api\/rooms\/([^/]+)\/(sync|members|leave|signal)$/.exec(path);
     if (roomMatch) {
       const roomId = sanitizeRoomId(decodeURIComponent(roomMatch[1]));
       if (!roomId) {
@@ -837,6 +986,37 @@ export default {
             return jsonResponse({ ok: false, error: result.error }, result.status);
           }
           return jsonResponse({ ok: true, roomId });
+        }
+
+        if (action === "signal" && request.method === "POST") {
+          const body = await readJsonLimited<{
+            roomSecret?: string;
+            fromPeer?: string;
+            toPeer?: string;
+            kind?: string;
+            payload?: string;
+          }>(request);
+          const roomSecret =
+            body.roomSecret ?? request.headers.get("X-Room-Secret") ?? undefined;
+          const result = await roomStub.postSignal({ ...body, roomSecret });
+          if (!result.ok) {
+            return jsonResponse({ ok: false, error: result.error }, result.status);
+          }
+          return jsonResponse({ ok: true, seq: result.seq });
+        }
+
+        if (action === "signal" && request.method === "GET") {
+          const toPeer = url.searchParams.get("to") ?? "";
+          const sinceSeq = Number(url.searchParams.get("since") ?? "0") || 0;
+          const roomSecret =
+            request.headers.get("X-Room-Secret") ??
+            url.searchParams.get("roomSecret") ??
+            undefined;
+          const result = await roomStub.pollSignals(toPeer, sinceSeq, roomSecret);
+          if (!result.ok) {
+            return jsonResponse({ ok: false, error: result.error }, result.status);
+          }
+          return jsonResponse({ ok: true, signals: result.signals });
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "服务端处理异常";

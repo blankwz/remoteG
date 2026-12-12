@@ -1,0 +1,12 @@
+language: rust
+message: '单个输入引用且返回值直接借用它时，Rust 的生命周期省略规则已能完全推断，显式标注 ''a 是多余的（clippy 会报 redundant
+  lifetime）。删掉 <''a> 及各处 ''a：fn dedupe_env(env: &[(String, String)]) -> Vec<(&str,
+  &str)>。只有多输入引用、struct 中的引用等省略规则不够时才命名生命周期。'
+rule:
+  pattern: fn $NAME<'a>($$$PARAMS) -> $RET { $$$BODY }
+constraints:
+  NAME:
+    regex: ^dedupe_env$
+note: 刻意收窄到本函数名，避免在其它仓库对一切带显式生命周期的函数误报；推广时可放宽 NAME 约束并按仓库逐一确认。
+id: r-rust-g11d347
+severity: warning

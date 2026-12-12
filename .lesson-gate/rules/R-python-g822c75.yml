@@ -1,0 +1,15 @@
+language: cpp
+message: 该处是手写、硬编码的指标/求解器注册表项（如 "solver/finance/dv01" 一族），而不是从统一的 spec（OpenAPI/指标定义源）生成的清单。和经验里'硬编码
+  252 年化因子'是同一根本机制：把应由单一事实来源派生的数据写死在代码里，一旦上游 spec 增删指标（profitability/liquidity/leverage/efficiency/credit/predictive
+  等一大批），这份手工清单就会遗漏或不一致。修复方式：像正确版本那样从 live OpenAPI spec 生成整段注册表（'Generated from the
+  live OpenAPI spec' 段），删除手写条目。
+rule:
+  kind: string_content
+  regex: ^solver/finance/dv01$
+files:
+- '**/QuantLibScreen_Data.cpp'
+note: '规则刻意收窄到唯一在修复前被标记、且其所在''手写硬编码注册表''区块在修复后整体被 spec 生成段取代的字面量 ''solver/finance/dv01''（string_content
+  + regex 精确匹配），因此不会命中修复后文件中保留或新增的任何 analysis/...、stochastic/... 等字面量，也不会在其他仓库的普通
+  C++ 字符串上误报。kind: string_content 是 tree-sitter-cpp 中字符串字面量内部文本的真实节点名。'
+severity: warning
+id: r-python-g822c75

@@ -1,0 +1,19 @@
+language: cpp
+message: Lambda 使用 [=] 隐式捕获了局部 shared_ptr con：connect 的回调在连接完成后才触发，届时 incomingConnection
+  栈帧已销毁，未被显式捕获的 con 悬空。请显式捕获所需对象，如 [con, this]() { ... }，让所有权清晰可见。
+rule:
+  pattern: connect($$$ARGS, [=]() { $$$BODY })
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则只匹配最后一个实参为 [=] 开头的 lambda 的 connect 调用；修复后使用显式捕获列表 [con, this]，不满足 [=] 模式，0
+  命中。
+id: r-cpp-g957fcc
+severity: warning

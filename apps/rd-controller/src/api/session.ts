@@ -245,6 +245,16 @@ export function requestClipboard(deviceId: string): Promise<string> {
   return call("request_clipboard", { deviceId });
 }
 
+/** 发送控制端剪贴板图片到被控端（PNG）。 */
+export function sendClipboardImage(deviceId: string): Promise<number> {
+  return call("send_clipboard_image", { deviceId });
+}
+
+/** 从被控端拉取剪贴板图片写入控制端（PNG）。 */
+export function requestClipboardImage(deviceId: string): Promise<number> {
+  return call("request_clipboard_image", { deviceId });
+}
+
 /** 关闭窗口会话（撤销帧路由 + 单向 CloseWindow；重复关闭安全）。 */
 export function closeWindow(deviceId: string, windowId: string): Promise<void> {
   return call("close_window", { deviceId, windowId });

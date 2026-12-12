@@ -1,0 +1,17 @@
+language: rust
+message: 'CORS 中间件在无 Origin 时用 let-else 提前返回，导致该响应缺少 Vary: Origin。只要响应内容可能随 Origin
+  变化（即配置了 CORS 处理），无论 Origin 是否存在、是否被允许，都必须先声明 Vary: Origin 再做 early return。修复：去掉对
+  Origin 的 let-else 早退（用 Option 保存 origin），在 origin 校验之前统一添加 Vary。'
+rule:
+  pattern: let Some($ORIGIN) = $REQ.headers().get(ORIGIN).and_then(|$V| $V.to_str().ok())
+    else { $$$ }
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: '命中「无 Origin 即提前 return、不补 Vary: Origin」的错误写法（let-else 绑定 req.headers().get(ORIGIN)）。修复后的代码用
+  `let origin = req.headers().get(ORIGIN).and_then(...)`（非 let-else、不 early return），不会命中。'
+id: r-go-g82a7e2
+severity: warning

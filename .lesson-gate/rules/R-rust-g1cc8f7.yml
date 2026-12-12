@@ -1,0 +1,15 @@
+language: rust
+message: 构建图引用时未传入 force_activated 视图选项：消费方拿到的依赖图可能因惰性模块未激活而残缺（references 被激活状态污染）。请改用显式选项声明所需视图：为
+  primary_chunkable_referenced_modules 传入 force_activated，让图通过 ActivatableModule::activated_references
+  获取'激活后引用'。
+rule:
+  pattern: primary_chunkable_referenced_modules($A, $B, $C)
+  kind: call_expression
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 精确匹配 3 个实参的旧签名调用：修复后调用为 4 实参（含 force_activated），不会命中。
+id: r-rust-g1cc8f7
+severity: warning

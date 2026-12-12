@@ -1,0 +1,22 @@
+language: rust
+message: '不要逐字段手工初始化 libc::msghdr 等平台相关 FFI 结构体：musl 与 glibc 的字段集合、类型并不一致（如 msg_controllen
+  是 size_t），硬编码全部字段会把单一平台 ABI 写死导致换 target 编译失败。正确做法是 `let mut hdr: libc::msghdr =
+  unsafe { mem::zeroed() };` 清零后只赋值语义必需字段，长度类字段赋值时加 `as _` 做平台类型宽化。'
+rule:
+  any:
+  - pattern: 'libc::msghdr { msg_name: $$$A, msg_namelen: $$$B, msg_iov: $$$C, msg_iovlen:
+      $$$D, msg_control: $$$E, msg_controllen: $$$F, msg_flags: $$$G }'
+  - pattern: $H.msg_controllen = $X.len()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 两条子模式：1) 逐字段完整写出 libc::msghdr 字面量（命中修复前 45/156 两处，修复后为 mem::zeroed() 不再命中）；2)
+  给 msg_controllen 赋 .len() 值却未做 `as _` 平台宽化（修复后均为 `... as _`，RHS 是 cast_expression，不会被
+  `.len()` 模式命中）。
+id: r-rust-g48ff56
+severity: warning

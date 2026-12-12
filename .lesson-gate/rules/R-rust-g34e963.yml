@@ -1,0 +1,20 @@
+language: rust
+message: 读路径误用了 get-or-insert 语义的 get_or_retrieve：miss 时会隐式向共享 proc 表插入记录，使纯查询/比对逻辑悄悄产生写副作用，破坏后续事件的进程追踪一致性。读路径请改用纯查询
+  API（如 get_pid）并显式处理 None，只有明确要建立状态的写路径才用 get_or_retrieve。
+rule:
+  pattern: self.processes.get_or_retrieve($ARG)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中对 self.processes 调用 get_or_retrieve 且实参为 proc.pid 的位置（本 bug 的读路径写法）；parent
+  = self.processes.get_or_retrieve(proc.ppid) 属于父进程查找，两种修复前后代码均存在且语义不同，不在此规则范围内。
+id: r-rust-g34e963
+severity: warning
+constraints:
+  ARG:
+    regex: ^proc\.pid$

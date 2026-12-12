@@ -1,0 +1,22 @@
+language: c
+message: Win32 API 指针类型不匹配被裸调用/强转掩盖：CreatePropertySheetPageW 期望 LPCPROPSHEETPAGEW，CreateDIBSection
+  第 4 参需要 void **，自定义 SendMsg 包装函数绕开了原生 API 的类型检查。请修正类型而不是压警告：给 &t 加显式强转 (LPCPROPSHEETPAGEW)&t；CreateDIBSection
+  传 (void **)&data；SendMessage 改用原生 SendMessageW，参数个数与类型自然正确。
+rule:
+  any:
+  - pattern: CreatePropertySheetPageW(&$ARG)
+  - pattern: CreateDIBSection($DC, $BI, $COLORS, &$PTR, NULL, 0)
+  - pattern: SendMsg($$$ARGS)
+files:
+- '**/*.c'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 三条模式只命中『未做显式类型转换』的裸指针实参写法：&$ARG / &$PTR 结构上只能匹配 pointer_expression，修复后代码里的 (LPCPROPSHEETPAGEW)&t
+  和 (void **)&srcData 是 cast_expression，不会被命中；自定义包装函数 SendMsg 的调用模式也不会命中修复后改用的原生 SendMessageW。
+id: r-cpp-g8c2dfd
+severity: warning

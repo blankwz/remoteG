@@ -1,0 +1,16 @@
+language: rust
+message: 把带副作用的构造函数当作值直接传给迭代适配器（此处 `StderrFifo::create` 被无参地作为函数值传入 `.then(...)`），绕过了新增参数所承载的配置开关（如
+  ssh `-E` 日志 FIFO）。写入端（创建哪些 FIFO）与读取端（连接时真正派生 ssh）相隔很远，本地单测只测保存/构造路径，不会暴露参数丢失，测试全绿。修法：改为闭包显式传参
+  `siphon_stderr.then(|| StderrFifo::create(with_log))`，并让所有调用点走同一个显式参数入口，不要把 fn 项裸当函数值传递。
+rule:
+  pattern: siphon_stderr.then(StderrFifo::create)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+note: 规则刻意写得窄：只命中这次把无参 fn 值直接传给 .then(...) 的写法。修复后 StderrFifo::create 需要 with_log
+  参数，必须以闭包形式传参，因此修复后代码 0 命中。
+id: r-rust-g4758f9
+severity: warning

@@ -1,0 +1,20 @@
+language: rust
+message: 临时/scratch 目录被硬编码为唯一策略（download.destination.join(".dlman-cache")），用静态假设代替对运行环境的度量和选择。环境一换（慢
+  HDD、小系统盘、网络盘）就从修一个 bug 变成造另一个 bug。请把位置抽象为单一决策点 + 显式策略枚举 + auto 模式运行时探测空闲空间（fs2::available_space），并让清理路径枚举所有候选目录，避免策略变更后旧位置的
+  parts 成孤儿。
+rule:
+  all:
+  - kind: function_item
+  - regex: \bsegment_cache_dir\b
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 通过匹配函数名 segment_cache_dir 精确命中硬编码单一 scratch 目录策略的函数定义；修复后函数已改名为 resolve_segment_cache_dir
+  / candidate_cache_dirs，因此修复后文件 0 命中。
+id: r-rust-g350f87
+severity: warning

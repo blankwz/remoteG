@@ -1,0 +1,17 @@
+language: rust
+message: Windows 上 spawn 控制台子进程会弹出新控制台窗口：CreateProcess 对控制台程序默认分配可见控制台，GUI 主进程（如 Tauri）里直接
+  Command::new().output() 会在用户屏幕闪出黑框。必须按平台分支处理：在 Windows 下 use std::os::windows::process::CommandExt
+  并调用 .creation_flags(0x08000000)（CREATE_NO_WINDOW），非 Windows 下走普通 spawn。
+rule:
+  pattern: let $OUT = Command::new($CMD).args($ARGS).current_dir($DIR).output()?;
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/tests.rs'
+note: 规则刻意匹配整条 'let output = Command::new(..).args(..).current_dir(..).output()?'
+  链式写法。修复后的代码把 Command 构造拆到 cmd 变量上并插入 creation_flags / cfg 分支，链的起点不再是 Command::new(...)，因此
+  0 命中；其他仓库中标准、无副作用诉求的 spawn 也可能命中，使用时可按需收窄 files 或补充 ignores。
+id: r-rust-g9c1d3e
+severity: warning

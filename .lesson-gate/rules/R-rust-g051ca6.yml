@@ -1,0 +1,38 @@
+language: rust
+message: 标题栏相关的自绘逻辑只按 OS 分支，没有按窗口状态（fullscreen/zoomed）分支：全屏时 macOS 系统会接管标题栏，自绘 titlebar
+  会与系统 overlay 叠加错位。请在每个标题栏出口先检查窗口状态（如 `if cfg!(target_os = "macos") && window.is_fullscreen()
+  { return ...; }`），把窗口状态作为与平台同级的分支维度；traffic light 位置等像素常量应从 titlebar 布局高度推导，不要手调魔法数。
+rule:
+  any:
+  - all:
+    - kind: function_item
+    - has:
+        stopBy: end
+        kind: call_expression
+        regex: titlebar\w*_for_target_os
+    - has:
+        stopBy: end
+        pattern: std::env::consts::OS
+    - has:
+        pattern: 'window: &Window'
+    - not:
+        has:
+          stopBy: end
+          pattern: window.is_fullscreen()
+    - not:
+        has:
+          stopBy: end
+          pattern: $$$ARGS_for_target_os(target_os, $$$REST)
+  - pattern: Some(point(px(14.0), px(16.0)))
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: '分支一：命中『使用了 std::env::consts::OS 且接收 window: &Window 的 titlebar *_for_target_os
+  出口函数，但函数体内完全没有 is_fullscreen 状态检查』——修复后的 custom_titlebar_height 与渲染函数因含 `window.is_fullscreen()`
+  早退分支而被 not 排除；以 target_os 参数为入参的底层 helper（不带 window 参数、不用 env::consts::OS）同样被排除。分支二：命中与
+  titlebar 布局无关联的手调 traffic light 魔法数 px(14.0)/px(16.0)，修复后常量改为 px(10.0) 不再命中。'
+id: r-rust-g051ca6
+severity: warning

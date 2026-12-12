@@ -1,0 +1,13 @@
+language: rust
+message: 用 window.outer_size() 返回的 PhysicalSize 直接反推窗口布局位置，会在多 DPI（scale_factor !=
+  1）或窗口尚未 resize 完成时错位：物理像素 = 逻辑尺寸 × scale_factor。应显式持有逻辑尺寸（与 set_size 传入的 LogicalSize
+  一致），再乘以 monitor.scale_factor() 取整换算成物理坐标，而不是信任 outer_size() 这个与布局无关的读取值。
+rule:
+  pattern: let (Ok(Some($MONITOR)), Ok($SIZE)) = ($WIN.current_monitor(), $WIN.outer_size())
+    else { $$$BODY }
+files:
+- '**/*.rs'
+note: 模式精确匹配『同时解构 current_monitor + outer_size 并在 let-else 中取物理尺寸』的旧写法；修复后的代码不再读取
+  outer_size()，因此 0 命中。
+id: r-rust-g2fab50
+severity: warning

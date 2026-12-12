@@ -1,0 +1,22 @@
+language: rust
+message: naive 时间字符串不含时区信息，其真实时区由写入方决定；用 DateTime::<Utc>::from_naive_utc_and_offset
+  顺手盖上 UTC，会把非 UTC 机器写入的本地时间整体平移一个时区，且错误已持久化无法自愈。请显式声明解释时区（如 Local.from_local_datetime(&naive).earliest()）后再
+  with_timezone(&Utc) 归一存储。
+rule:
+  kind: call_expression
+  has:
+    stopBy: end
+    kind: identifier
+    regex: from_naive_utc_and_offset
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中调用 DateTime::<Utc>::from_naive_utc_and_offset 的写法。修复后代码用 Local.from_local_datetime
+  + with_timezone，不含该标识符，0 命中；正确写法中的 from_local_datetime/with_timezone 均不会被此规则匹配。
+id: r-rust-g162188
+severity: warning

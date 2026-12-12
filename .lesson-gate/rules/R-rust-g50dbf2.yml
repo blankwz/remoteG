@@ -1,0 +1,19 @@
+language: rust
+message: 相对 seek 时用普通加法合并两个 i64 偏移量（SeekFrom::Current 的 offset += 已读/丢弃字节数）可能溢出：debug
+  构建 panic，release 构建静默回绕，且只有'部分读后紧跟极端相对 seek'才触发，小数据量单测覆盖不到。应改用 checked_add 判断溢出：不溢出则把结果写回
+  offset 并只 seek 一次；溢出时保留原 pos，先单独 seek 溢出部分（SeekFrom::Current(n)），再 seek(pos)，让系统调用报错并保留完整相对语义。
+rule:
+  pattern: '*$O += $N'
+  inside:
+    pattern: if let SeekFrom::Current($$$A) = $V { $$$B }
+    stopBy: end
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中'在 if let SeekFrom::Current(ref mut offset) = ... 解构内部对 *offset 使用 += 合并偏移'这一具体错误写法；修复后代码改用
+  checked_add 拆两次 seek，不再出现 *offset += n，规则对其 0 命中。
+id: r-rust-g50dbf2
+severity: warning

@@ -1,0 +1,28 @@
+language: c
+message: 不要手工 replaceAll 做反斜杠转义空格后把变量拼进双引号 shell 字符串：双引号内 '\\ ' 是字面的反斜杠+空格，转义失效且会破坏路径。引号策略只保留一种：整体用单引号并用库函数做
+  shell quoting（如 shellSingleQuote），去掉字符级转义。
+rule:
+  any:
+  - pattern: std::string $A = replaceAll($B, " ", "\\ ")
+  - pattern: replaceAll($V, " ", "\\ ")
+constraints:
+  V:
+    regex: ^(dirName|output|dir|path|workDir|fileName|filePath|dirPath)$
+  B:
+    regex: ^(dirName|output|dir|path|workDir|fileName|filePath|dirPath)$
+files:
+- '**/*.h'
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 用 replaceAll(_, " ", "\\ ") 这种『转义空格』调用作为锚点，并把变量名约束为路径类标识符：修复前命中 PdfConverterImpl.h
+  第 74、202 行；修复后文件中保留下来的第 198 行（aliasCmd，alias 场景未修）变量名不匹配 constraints，0 命中。若后续 alias
+  场景也要修，可放宽变量名白名单。
+id: r-cpp-g261a19
+severity: warning

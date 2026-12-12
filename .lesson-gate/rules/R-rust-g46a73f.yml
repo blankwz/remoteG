@@ -1,0 +1,16 @@
+language: rust
+message: 不要对 `Bytes::from_request(...)` 的结果使用 `.unwrap()`：请求体提取失败的最常见原因是客户端行为（断连、提前关闭），属可恢复的协议级错误，unwrap
+  会把它升级为进程级 panic。请与同一函数内的 header 提取保持一致，用 `.map_err(|e| e.into_response())?` 把 rejection
+  转成 HTTP 响应后冒泡，并用流式错误 body 的测试断言返回 4xx 而非 panic。
+rule:
+  pattern: Bytes::from_request($$$ARGS).await.unwrap()
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_tests.rs'
+- '**/tests.rs'
+note: 规则刻意只匹配 Bytes::from_request 的 await 结果被 unwrap 的精确写法；修复后已改为 map_err(...)?，且测试代码里的
+  .unwrap()（如 http::Request::builder().body(body).unwrap()）因结构不同不会命中，无需额外排除。
+id: r-rust-g46a73f
+severity: warning

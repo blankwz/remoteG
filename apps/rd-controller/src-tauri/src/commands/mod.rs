@@ -1,5 +1,6 @@
 //! Tauri 命令模块：spike（T-005 真实实现）+ 各 feature 桩（T-019 ~ T-023）。
 
+pub mod android_host;
 pub mod apple_screen;
 pub mod crash;
 pub mod devices;

@@ -1,0 +1,15 @@
+language: rust
+message: 不要直接读取环境相关状态（如 env::var）并假设其存在/格式，环境变量缺失或大小写不同会导致行为依赖宿主环境而非代码本身的不变量。应通过回退/守卫处理缺失前提（如
+  .unwrap_or_else 带默认值，或显式跳过并说明原因），比较时不变量而非环境的偶然状态。
+rule:
+  pattern: env::var($KEY).unwrap_or($DEFAULT)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 命中的是「直接断言/依赖宿主环境值」的写法（如 env::var(...).unwrap_or(...)），修复后代码改用 hostname::get().unwrap_or_else
+  显式回退，不再依赖环境变量，因此 0 命中。
+id: r-rust-g90bb54
+severity: warning

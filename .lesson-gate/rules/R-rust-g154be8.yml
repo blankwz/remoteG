@@ -1,0 +1,16 @@
+language: rust
+message: 测试替手里内联重写了生产侧的时间戳/状态判定逻辑（如手动计算 delay 并改写 scheduled_at/created_at），而不是调用共享函数。一旦生产实现变更，替身静默漂移。请把这段逻辑抽取成共享纯函数（如
+  TestStorage::stamp_enqueued / BatchProgress::from_status_counts），替身与真实实现共用同一份代码，并用泛型测试对两个实现跑同一组断言。
+rule:
+  pattern: let $ORIG = $JOB.scheduled_at;
+constraints:
+  ORIG:
+    regex: original_scheduled_at
+files:
+- '**/queue/test.rs'
+- '**/queue/*test*.rs'
+note: 命中替身中手工复刻的入队时间戳逻辑：局部变量 original_scheduled_at 只在错误写法（手写 delay 计算 + if original_scheduled_at
+  == original_created_at 分支）中出现；修复后该逻辑被抽为 stamp_enqueued 共享函数，文件中不再出现该变量名，因此修复后 0
+  命中。规则刻意只锚定这一特征标识符，避免在其他仓库误报。
+id: r-rust-g154be8
+severity: warning

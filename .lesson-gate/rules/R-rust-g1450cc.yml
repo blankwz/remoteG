@@ -1,0 +1,12 @@
+language: rust
+message: '无条件导出/定义了只在部分平台使用的项，且没有平台维度的验证。用 #[allow(dead_code)] 全量压制会让未使用代码在其他 target
+  上永远不被发现；应缩小抑制粒度并注明原因，或在 CI 矩阵中覆盖所有目标平台跑 cargo build/clippy。'
+rule:
+  pattern: fn extract_value($$$ARGS) $$$RET { $$$BODY }
+  not:
+    follows:
+      pattern: '#[allow(dead_code)]'
+note: '通过 pattern 匹配 extract_value 函数本体，用 not+follows 排除前面带 #[allow(dead_code)] 属性的正确写法，因此修复前命中、修复后（函数前已有属性行）0
+  命中。'
+id: r-rust-g1450cc
+severity: warning

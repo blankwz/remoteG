@@ -1,0 +1,20 @@
+language: cpp
+message: 用『默认构造的哨兵对象 + port > 0』推断 inbound 是否启用：未匹配到 inbound 时占位对象从未被赋值，port/address
+  是未初始化的随机值，判定完全失控，随机端口会被写进系统代理配置。应显式维护 bool enabled 标志（在循环内命中协议时置 true），端口初始化为 0
+  并做范围校验，而不是用可能未初始化的业务数据值承载布尔语义。
+rule:
+  pattern: const bool $FLAG = $OBJ.port > 0;
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则匹配『用 .port > 0 初始化布尔开关』这一数据值承载布尔语义的核心反模式；修复后版本改为循环内显式赋值 bool（httpEnabled =
+  true），不再出现该声明形式，因此 0 命中。
+id: r-cpp-g73c362
+severity: warning

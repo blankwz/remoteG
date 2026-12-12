@@ -1,0 +1,28 @@
+language: cpp
+message: 不要把 Win32 API 返回的 DWORD 存入 BOOL：GetFullPathName 在缓冲区过小时返回的是所需字符数（非 0），赋给
+  BOOL 后任何非零值都为 true，'需要更大缓冲区' 被误判为成功，最终返回未初始化的垃圾数据。请改用 DWORD 接收返回值，==0 判断错误，且当返回值
+  >= 缓冲区大小时按该大小重新分配缓冲区并二次调用。
+rule:
+  any:
+  - pattern: BOOL $OK = GetFullPathName($$$ARGS);
+  - kind: if_statement
+    has:
+      field: condition
+      pattern: '!$OK'
+constraints:
+  OK:
+    regex: ^(ok|ret|result|rc)$
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 第一个分支精确命中 'BOOL 变量接收 GetFullPathName 返回值' 的声明语句；第二个分支捕获对 BOOL 变量做 if(!ok) 的错误判断习惯。修复后代码返回值类型为
+  DWORD 且使用 length==0 / length>=缓冲区大小 的判断，两条分支均不会命中修复后文件。constraints 限定变量名为常见返回值命名，避免在无关代码上乱报。
+id: r-cpp-g1d1f50
+severity: warning

@@ -1,0 +1,22 @@
+language: rust
+message: 协议转换层把 JSON 解析失败当作可降级默认值（Err(_) => return 原样透传），导致空 body / HTML 错误页被套上 200
+  + JSON 假装成功，真实错误被静默吞噬。应让转换函数返回 Result，在 Err 分支携带原始 body 片段向上传播，由调用方改写为 502 并生成协议规范错误体。
+rule:
+  any:
+  - pattern: match serde_json::from_str($B) { Ok($V) => $V, Err(_) => return $B.to_string()
+      }
+  - pattern: match serde_json::from_str::<$T>($B) { Ok($V) => $V, Err(_) => return
+      $B.to_string() }
+  - pattern: match serde_json::from_str($B) { Ok($V) => $V, Err($E) => return $B.to_string()
+      }
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: 只命中『解析失败就 return 原样透传』这一具体写法：match serde_json::from_str 的两臂结构且 Err 臂原样 to_string()
+  返回。修复后的代码改用 `?`/map_err 返回 Result，不含此 match 结构，故 0 命中；测试中的 convert 调用和合法 unwrap_or_default()（如日志用
+  into_string）也不会命中。
+id: r-rust-g2ecc57
+severity: warning

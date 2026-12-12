@@ -1,0 +1,27 @@
+language: rust
+message: 在开启事务的函数里用 `Ok(())` 直接返回，却没有调用 `transaction.commit()`：所有 UPDATE/INSERT 都会随事务回滚丢失，终态（如
+  OCR failed/done）永远落不了库。收到增量事件/完成事务时应显式提交——UI 数据流同理，应按 ID 原位 patch 那一行，而不是全量刷新或忽略提交。改为
+  `transaction.commit().map_err(err)` 并返回其结果。
+rule:
+  pattern: Ok(())
+  inside:
+    stopBy: end
+    kind: function_item
+    has:
+      stopBy: end
+      pattern: transaction.execute($$$)
+  not:
+    inside:
+      stopBy: end
+      kind: function_item
+      has:
+        stopBy: end
+        pattern: transaction.commit($$$)
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+note: 命中模式：函数体内使用了 transaction.execute(...) 建立事务，却以裸 Ok(()) 结尾且从未调用 transaction.commit(...)
+  —— 即修复前 5530 行的错误写法。修复后的函数以 transaction.commit().map_err(err) 收尾，不包含 Ok(())，0 命中。排除
+  tests 目录避免测试夹具误报。
+id: r-react-g56d0e8
+severity: warning

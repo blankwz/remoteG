@@ -1,0 +1,19 @@
+language: rust
+message: SIMD byte-scan 中用 from_ne_bytes 装载 chunk 后，又用 cfg!(target_endian) 切换 trailing_zeros/leading_zeros
+  位索引方向，这把可移植性赌在“整型内字节排布 == 内存地址排布”的隐含假设上，在大端架构或某些 SIMD 惯用法下会算错地址偏移。正确做法：固定用 Chunk::from_le_bytes
+  装载，使“数值低位字节 = 内存低地址字节”成为平台无关不变量，索引恒用 trailing_zeros() as usize / 8，只写一份。
+rule:
+  any:
+  - pattern: Chunk::from_ne_bytes($$$ARGS)
+  - kind: call_expression
+    regex: ^Chunk::from_ne_bytes$
+  - pattern: if cfg!(target_endian = "little") { $$$THEN } else { $$$ELSE }
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/benches/**'
+note: 该规则只捕捉本次 bug 的两个特征：Chunk::from_ne_bytes 装载，以及按 target_endian 切换位索引方向的分支。修复后代码（from_le_bytes
+  + 无条件 trailing_zeros）不会命中。
+id: r-rust-g35f862
+severity: warning

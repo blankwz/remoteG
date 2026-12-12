@@ -1,0 +1,17 @@
+language: rust
+message: 不要用 GetModuleHandleW(null)（进程/exe 句柄）注册全局窗口类：窗口类按 hInstance 绑定，库/插件代码不能假设自己住在主模块里，否则
+  lpfnWndProc 指向的模块与类所属模块不一致，DLL 重载后即 UB。请从自身代码地址反查模块句柄（__ImageBase 或 GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+  ...)），并且必须检查 RegisterClassExW 的返回值：失败时用 GetClassInfoExW 验证现存类是否为旧的窗口过程，必要时 UnregisterClassW
+  后重注册。
+rule:
+  pattern: GetModuleHandleW(PCWSTR::null())
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 命中所有以进程身份（exe 句柄）取模块句柄的调用点——错误写法里 hInstance（行228）和窗口创建（行277）都用 GetModuleHandleW(null)；修复后统一为
+  util::get_instance_handle()，本规则 0 命中。未直接匹配 RegisterClassExW 丢弃返回值的语句，因为修复后的 stale-替换分支里也含裸调用
+  RegisterClassExW(&class)，结构上无法与之区分；句柄错误是本经验的根因标志，抓它即可定位整段错误代码。
+id: r-cpp-gbd8e0a
+severity: warning

@@ -19,12 +19,12 @@ import { Windows } from "./pages/Windows";
 import { Settings } from "./pages/Settings";
 import { DeviceTool } from "./pages/DeviceTool";
 import { QuickLauncher } from "./pages/QuickLauncher";
-import { ToolsMenu } from "./ui/ToolsMenu";
 import { deepLinkToHash, parseRdDeepLink } from "./api/deepLink";
 import type { DecodeStats } from "./video/decoder";
 import { H264Decoder } from "./video/decoder";
 import { VideoCanvas } from "./video/VideoCanvas";
 import { IconGear } from "./ui/Icon";
+import { t, useLocale } from "./i18n";
 import { MacPermissionBanner } from "./ui/MacPermissionBanner";
 import { UpdateBanner } from "./ui/UpdateBanner";
 import { loadAdvancedMode, loadAdvancedModeError, saveAdvancedMode, subscribeAdvancedMode } from "./ui/advancedMode";
@@ -44,13 +44,22 @@ type Route =
   | { page: "apple" }
   | { page: "lab"; deviceId: string | null }
   | { page: "sandbox" }
-  | { page: "tunnels" }
-  | { page: "launcher" }
+  | { page: "tunnels"; deviceId?: string }
+  | { page: "launcher"; deviceId?: string }
   | { page: "files"; deviceId?: string }
-  | { page: "tool"; kind: "terminal" | "wake" }
+  | { page: "tool"; kind: "terminal" | "wake"; deviceId?: string }
   | { page: "windows"; deviceId: string }
   | { page: "session"; deviceId: string }
   | { page: "settings" };
+
+function decodeSeg(seg: string | undefined): string | undefined {
+  if (!seg) return undefined;
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
 
 function parseRoute(hash: string): Route {
   const parts = hash
@@ -71,12 +80,14 @@ function parseRoute(hash: string): Route {
     case "sandbox":
       return { page: "sandbox" };
     case "tunnels":
-      return { page: "tunnels" };
+      return { page: "tunnels", deviceId: decodeSeg(parts[1]) };
     case "files":
-      return { page: "files", deviceId: parts[1] };
+      return { page: "files", deviceId: decodeSeg(parts[1]) };
     case "tools":
-      if (parts[1] === "launcher") return { page: "launcher" };
-      if (parts[1] === "terminal" || parts[1] === "wake") return { page: "tool", kind: parts[1] };
+      if (parts[1] === "launcher") return { page: "launcher", deviceId: decodeSeg(parts[2]) };
+      if (parts[1] === "terminal" || parts[1] === "wake") {
+        return { page: "tool", kind: parts[1], deviceId: decodeSeg(parts[2]) };
+      }
       break;
     case "settings":
       return { page: "settings" };
@@ -282,6 +293,10 @@ export default function App() {
         {route.page === "apple" && <AppleScreen />}
         {route.page === "lab" && <Lab deviceId={route.deviceId} />}
         {route.page === "sandbox" && <Sandbox />}
+        {route.page === "tunnels" && <Tunnels deviceId={route.deviceId} />}
+        {route.page === "launcher" && <QuickLauncher deviceId={route.deviceId} />}
+        {route.page === "files" && <DeviceTool kind="files" deviceId={route.deviceId} />}
+        {route.page === "tool" && <DeviceTool key={`${route.kind}-${route.deviceId ?? ""}`} kind={route.kind} deviceId={route.deviceId} />}
         {route.page === "windows" && <Windows deviceId={route.deviceId} />}
         {route.page === "session" && <Session deviceId={route.deviceId} />}
         {route.page === "settings" && <Settings />}
@@ -353,10 +368,10 @@ export default function App() {
       {route.page === "apple" && <AppleScreen />}
       {route.page === "lab" && <Lab deviceId={route.deviceId} />}
       {route.page === "sandbox" && <Sandbox />}
-      {route.page === "tunnels" && <Tunnels />}
-      {route.page === "launcher" && <QuickLauncher />}
+      {route.page === "tunnels" && <Tunnels deviceId={route.deviceId} />}
+      {route.page === "launcher" && <QuickLauncher deviceId={route.deviceId} />}
       {route.page === "files" && <DeviceTool kind="files" deviceId={route.deviceId} />}
-      {route.page === "tool" && <DeviceTool key={route.kind} kind={route.kind} />}
+      {route.page === "tool" && <DeviceTool key={`${route.kind}-${route.deviceId ?? ""}`} kind={route.kind} deviceId={route.deviceId} />}
       {route.page === "windows" && <Windows deviceId={route.deviceId} />}
       {route.page === "session" && <Session deviceId={route.deviceId} />}
       {route.page === "settings" && <Settings />}
@@ -477,6 +492,7 @@ export default function App() {
 
 /** 导航上「窗口列表 / 会话」指向的最后连接设备 id；没有时链接禁用。 */
 export function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boolean }) {
+  const [locale] = useLocale();
   const lastDeviceId = getLastDeviceId();
   const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
   const [modeSaving, setModeSaving] = useState(false);
@@ -509,7 +525,7 @@ export function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boo
       aria-pressed={advancedMode}
     >
       <span className={styles.modeDot} aria-hidden="true" />
-      {advancedMode ? "高级模式" : "简洁模式"}
+      {advancedMode ? t("nav.mode_pro", locale) : t("nav.mode_simple", locale)}
     </button>
   );
   return (
@@ -527,7 +543,7 @@ export function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boo
       )}
       <div className={styles.navLinks}>
         <a className={linkClass("devices")} href="#/devices">
-          设备
+          {t("nav.devices", locale)}
         </a>
         {(waystationEnabled || active === "waystation") && (
           <a
@@ -535,7 +551,7 @@ export function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boo
             href="#/waystation"
             title="空间站（专属房间 · 9 位短码 · 双击极速直连）"
           >
-            空间站
+            {t("nav.waystation", locale)}
           </a>
         )}
         {(advancedMode || active === "lab") && (
@@ -544,24 +560,22 @@ export function Nav({ active, isMobile }: { active: Route["page"]; isMobile: boo
             href={lastDeviceId ? `#/lab/${lastDeviceId}` : "#/lab"}
             title="方案实验室（全部连接方式、线路测速与画质调优）"
           >
-            实验室
+            {t("nav.lab", locale)}
           </a>
         )}
-        {!isMobile && (advancedMode || active === "tunnels") && <a className={linkClass("tunnels")} href="#/tunnels" title="端口映射与 SSH 安全隧道">隧道</a>}
-        {isMobile && <ToolsMenu className={styles.navLink} placement="above" />}
+        {!isMobile && (advancedMode || active === "tunnels") && <a className={linkClass("tunnels")} href="#/tunnels" title="端口映射与 SSH 安全隧道">{t("nav.tunnels", locale)}</a>}
         <a
           className={linkClass("settings")}
           href="#/settings"
-          title="设置"
+          title={t("nav.settings", locale)}
           aria-label="设置"
         >
           <IconGear size={14} />
-          设置
+          {t("nav.settings", locale)}
         </a>
       </div>
       {!isMobile && (
         <div className={styles.navRight}>
-          <ToolsMenu className={styles.navLink} />
           {modeButton}
         </div>
       )}

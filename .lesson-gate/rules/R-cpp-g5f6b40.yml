@@ -1,0 +1,22 @@
+language: rust
+message: 'vTaskDelay 的参数单位是 FreeRTOS tick，不是毫秒。直接写魔法数字（如 16）会把 sleep(ms) 的心理模型带进来：实际延迟
+  = 参数 × (1000/configTICK_RATE_HZ)，tick 率随板子/配置变化（常见 100Hz/1000Hz），换板后语义完全漂移。请把单位换算显式化，例如封装
+  fn delay_ms(ms: u32) { vTaskDelay(ms * TICK_HZ / 1000) }，TICK_HZ 对齐 sdkconfig 的
+  CONFIG_FREERTOS_HZ。'
+rule:
+  pattern: esp_idf_svc::sys::vTaskDelay($N)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中向 vTaskDelay 传入两位及以上字面量（视为毫秒直搬的魔法数字）的调用；修复后的 vTaskDelay(1)（单 tick 轮询）不命中。如需覆盖单位后缀字面量或其他路径的
+  FreeRTOS::vTaskDelay，可按需扩展，但保持窄匹配以避免误报。
+id: r-cpp-g5f6b40
+severity: warning
+constraints:
+  N:
+    regex: ^[0-9]{2,}$

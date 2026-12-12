@@ -1,0 +1,27 @@
+language: rust
+message: 前景色对比度决策散落在独立的辅助函数里（panel_contrast_fg / contrast），却用 panel_bg 当参照背景推导前景色，而文字实际绘制在
+  accent、黄色 fill 等完全不同的底色上——对比度参照物选错，且多处副本逻辑不一致、修一处漏其余。请把对比度决策收敛到 Palette 自身的解析路径：为每种实际底色提供方法（如
+  accent_foreground() / fill_foreground()），前景色必须针对它真正绘制其上的底色计算，宿主色注入后（terminal_for_host）对
+  override 后的最终颜色统一重算对比度，并用 WCAG contrast_ratio ≥ 4.5 的守卫测试兜底。
+rule:
+  kind: function_item
+  regex: ^\s*(pub\s+)?(pub\(crate\)\s+)?fn\s+(panel_contrast_fg|contrast)\b
+  has:
+    kind: match_expression
+    stopBy: end
+    has:
+      kind: field_expression
+      stopBy: end
+      has:
+        kind: field_identifier
+        regex: ^panel_bg$
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+note: 规则只在'自由函数 + 名为 panel_contrast_fg/contrast + 内部 match panel_bg'这个错误写法组合上命中：修复后代码把这些逻辑移进了
+  impl Palette 的 accent_foreground()/fill_foreground() 方法（method 不再是顶层 fn 命名形态），使用处统一为
+  p.accent_foreground()，因此修复后文件 0 命中。
+id: r-rust-g34e5b2
+severity: warning

@@ -1,0 +1,24 @@
+language: rust
+message: 调用 render_inline_text_segment / render_inline_math_segment 时未传入 cx 参数。这些渲染函数需要
+  Context 来做内部转义/上下文处理；省略 cx 意味着渲染管线在拿到原始文本时没有走统一的序列化/转义入口，与"转义必须发生在单一序列化函数内部"的要求相悖。请按函数签名把
+  cx（&mut Context<Self>）作为最后一个参数传入所有相关渲染调用。
+rule:
+  any:
+  - pattern: self.render_inline_text_segment($$$ARGS)
+  - pattern: self.render_inline_math_segment($$$ARGS)
+  not:
+    has:
+      pattern: cx
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 修复后的代码中这两个函数已被 render_inline_text_word_segments 取代，且所有调用都带上了 cx 参数；本规则既排除旧函数名的新调用，也排除任何实参子树中出现
+  cx 的调用，因此对修复后文件 0 命中。
+id: r-rust-gb2edd6
+severity: warning

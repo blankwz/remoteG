@@ -1,0 +1,19 @@
+language: rust
+message: 用 for 循环逐个给切片元素赋值（data[i] = 0）可读性差且低效；对连续区间应使用切片的 fill 方法：data[lo..hi].fill(0)。
+rule:
+  all:
+  - kind: for_expression
+  - has:
+      pattern: $DATA[$I] = 0
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 通过 for_expression + 循环体内带索引赋值 0 的结构匹配，精准命中错误写法的逐元素清零循环；修复后使用切片 fill 的代码不含该结构，不会命中。
+id: r-rust-g0b0c08
+severity: warning

@@ -259,10 +259,16 @@ export async function probeDecodeCaps(): Promise<DecodeCapsDto> {
     VideoDecoder.isConfigSupported({ codec })
       .then((r) => r.supported === true)
       .catch(() => false);
+  const probeHevc = async (): Promise<boolean> => {
+    if (await safeProbe("hvc1.1.6.L153.B0")) return true;
+    // 主流 profile 不支持时，再依次探测备选 HEVC profile/level（仅在失败路径触发）
+    if (await safeProbe("hev1.1.6.L153.B0")) return true;
+    return safeProbe("hvc1.1.6.L120.B0");
+  };
   const [h264Baseline420, h264High444, hevc, av1] = await Promise.all([
     safeProbe("avc1.42E033"),
     safeProbe("avc1.F40033"),
-    safeProbe("hvc1.1.6.L153.B0"),
+    probeHevc(),
     safeProbe("av01.0.12M.08"),
   ]);
   return {
@@ -480,9 +486,13 @@ export function connectByRelayId(params: {
   });
 }
 
-/** 开关远端系统音频内录回传（WASAPI Loopback → IMA-ADPCM）。 */
-export function setRemoteAudio(deviceId: string, enabled: boolean): Promise<boolean> {
-  return call("set_remote_audio", { deviceId, enabled });
+/** 开关远端系统音频内录回传（WASAPI Loopback → IMA-ADPCM），可选自动静音被控端。 */
+export function setRemoteAudio(
+  deviceId: string,
+  enabled: boolean,
+  muteHost = false,
+): Promise<boolean> {
+  return call("set_remote_audio", { deviceId, enabled, muteHost });
 }
 
 /** 查询 Windows RDService 系统服务状态（支持 UAC / 锁屏穿透）。 */

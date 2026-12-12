@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>remoteG Web — 免安装浏览器远控工作台</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">RD</span>
+        <span>remoteG Web</span>
+      </div>
+      <div class="pill" id="linkPill">
+        <span class="dot" id="linkDot"></span>
+        <span id="linkText">待连接 · WebRTC P2P / 中继双模</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="hub">
+        <h1>浏览器免安装控制端</h1>
+        <p>
+          直接复用 remoteG 空间站与 WebRTC DataChannel 协议，无需安装桌面客户端；支持独立弹出窗口、Document PiP 置顶小窗与 PWA 桌面安装。
+        </p>
+
+        <div class="field">
+          <label for="waystationUrl">空间站 / 中转地址</label>
+          <input id="waystationUrl" class="input" placeholder="https://your-waystation.workers.dev" />
+        </div>
+
+        <div class="field">
+          <label for="deviceCode">9 位设备码</label>
+          <input id="deviceCode" class="input mono" placeholder="601 550 599" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="roomSecret">房间口令 / 访问密码（选填）</label>
+          <input id="roomSecret" class="input" type="password" placeholder="输入配对码或口令" />
+        </div>
+
+        <button id="connectBtn" class="btn primary" type="button">连接远程桌面</button>
+        <button id="disconnectBtn" class="btn" type="button" disabled>断开连接</button>
+
+        <div class="status-log" id="statusLog">准备就绪。支持 Chrome / Edge 116+ 置顶小窗与 PWA。</div>
+      </aside>
+
+      <section class="stage-wrap">
+        <div class="stage-toolbar">
+          <div class="keycap-bar" id="keycapBar">
+            <button class="keycap" data-combo="Control+c" type="button">Ctrl+C</button>
+            <button class="keycap" data-combo="Control+v" type="button">Ctrl+V</button>
+            <button class="keycap" data-combo="Control+w" type="button">Ctrl+W</button>
+            <button class="keycap" data-combo="Alt+Tab" type="button">Alt+Tab</button>
+            <button class="keycap" data-combo="Escape" type="button">Esc</button>
+          </div>
+          <div class="keycap-bar">
+            <button id="pasteRemoteBtn" class="btn" type="button">粘贴到远端</button>
+            <button id="pullClipBtn" class="btn" type="button">读取远端剪贴板</button>
+            <button id="audioToggleBtn" class="btn" type="button">声音：关</button>
+            <button id="muteHostBtn" class="btn" type="button">静音被控端：关</button>
+            <button id="popoutBtn" class="btn" type="button">拆出独立窗口</button>
+            <button id="pipBtn" class="btn" type="button">置顶画中画</button>
+          </div>
+        </div>
+
+        <div class="canvas-host" id="canvasHost">
+          <canvas id="remoteCanvas" tabindex="0"></canvas>
+          <div class="drop-mask" id="dropMask">松开鼠标即可上传文件到远端电脑</div>
+        </div>
+
+        <form class="ime-bar" id="imeForm">
+          <input
+            id="imeInput"
+            class="input"
+            placeholder="本机中文输入法直打：输入后回车直接提交到远端焦点窗口…"
+          />
+          <button class="btn" type="submit">提交文本</button>
+        </form>
+      </section>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

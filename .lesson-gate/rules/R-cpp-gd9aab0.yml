@@ -1,0 +1,30 @@
+language: c
+message: '直接解引用 OpenSSL 不透明结构体的内部字段（->data / ->length / ->type）。OpenSSL 1.1+ 已将 ASN1_STRING/ASN1_TIME
+  等结构体改为 opaque，只保留 accessor API；一旦库升级，这些调用点会同时编译失败。请改用官方 API 并检查返回值，如 ASN1_STRING_get0_data()
+  / ASN1_STRING_length() / ASN1_STRING_type() / ASN1_TIME_set_string() / ASN1_INTEGER_set()
+  / BN_to_ASN1_INTEGER()，只读数据使用 const 指针；若必须做版本分支，请在头文件层面的 #if OPENSSL_VERSION_NUMBER
+  分支内处理。'
+rule:
+  any:
+  - pattern: OPENSSL_free($S->data)
+  - pattern: $S->data = OPENSSL_malloc($$$)
+  - pattern: $S->length = $V
+  - pattern: StrCpy((char *)$S->data, $$$)
+  - pattern: if ($S->data == NULL || $$$) { $$$ }
+  not:
+    inside:
+      kind: preproc_else
+      stopBy: end
+severity: error
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '规则命中绕过公共 API 直接读写 OpenSSL ASN1_* 结构体字段的具体语句（OPENSSL_free(s->data)、s->data =
+  OPENSSL_malloc(...)、s->length = ...、StrCpy 到 t->data、对 t->data/t->length 的判空）。修复后的代码把这些旧写法整体挪进了
+  #else（preproc_else）分支里，因此用 not-inside preproc_else 排除，保证修复后 0 命中；#if 分支里的 accessor
+  写法（ASN1_TIME_set_string、ASN1_INTEGER_set 等）本身就不会被 pattern 命中。'
+constraints: {}
+id: r-cpp-gd9aab0

@@ -1,0 +1,16 @@
+language: rust
+message: 轮询超时阈值只给了 1 秒，这是按本机最快耗时拍出来的常数，一旦遇到慢环境（外部 IO、子进程、图片传输延迟方差可达数量级）就会概率性超时，产生本地全绿、CI
+  偶炸的 flaky test。请把 deadline 给足余量（预期耗时的 10~50 倍，如 from_secs(10)~from_secs(30)），超时只作兜底防挂死，真正的成功判定交给被测条件本身。
+rule:
+  kind: let_declaration
+  has:
+    stopBy: end
+    kind: call_expression
+    regex: from_secs\(1\)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 只命中 deadline 初始化处硬编码 from_secs(1) 的 let 声明；修复后已改为 from_secs(10)，不再命中。
+id: r-rust-g21be4e
+severity: warning

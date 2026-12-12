@@ -1,0 +1,12 @@
+language: bash
+message: 数据流水线中的中间步骤（producer）被重定向写文件，但其退出码被丢弃：当上游输入（如 JSONL 日志）部分损坏导致该命令失败时，下游 jq
+  会基于残缺文件产出一份缺数的'假成功'结果。应改为 `if ! aggregate_observations >"$usage_file"; then echo
+  ... >&2; return 1; fi`，失败时拒绝产出下游产物，而不是带着残缺数据继续。
+rule:
+  pattern: aggregate_observations > $FILE
+files:
+- '**/*.sh'
+note: 规则刻意保持窄匹配（具体命令名 aggregate_observations），避免误报其他仓库中合理忽略退出码的命令；如需泛化到其他 producer，可复制本规则并替换命令名，而不是放宽到任意
+  `cmd > file`。
+severity: warning
+id: r-univ-ge23d20

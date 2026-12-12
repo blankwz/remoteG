@@ -1,0 +1,18 @@
+language: rust
+message: 路径 canonicalize 后直接 unwrap_or(自身) 并只保留 canonical 文本，会把作者写的原始路径别名（如 /etc vs
+  /private/etc）丢掉，下游按文本比较时符号链接路径永远失配。应改为 unwrap_or_else(|_| root.clone())，把 authored
+  text 与 canonical 文本都加入授权列表（canonical != authored 时 push 两条）。
+rule:
+  pattern: let $V = $V.canonicalize().unwrap_or($V)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 窄规则：只命中『canonicalize().unwrap_or(同一路径) 并覆盖原变量』这一文本有损写法。修复后的代码用 unwrap_or_else(|_|
+  root.clone()) 并保留双文本，不会被命中。
+id: r-go-g0af353
+severity: warning

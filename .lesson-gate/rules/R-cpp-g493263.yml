@@ -1,0 +1,20 @@
+language: c
+message: 不要向调用方拥有的缓冲区（如按 MAX_PATH 分配的 psz_fullpath）尾部追加格式化内容：safe_sprintf(&psz_fullpath[strlen(psz_fullpath)],
+  24, ...) 只按追加部分预留空间，且函数无法知道原缓冲区的真实容量，路径接近 MAX_PATH 时会越界写。应把拼接结果写入本地、容量明确的缓冲区（如 char
+  psz_display[MAX_PATH + 24]），原缓冲区只读：static_sprintf(psz_display, "%s (%s)", psz_fullpath,
+  ...);
+rule:
+  pattern: safe_sprintf(&$PTR[$IDX], $$$SIZE, $$$FMT)
+files:
+- '**/*.c'
+- '**/*.h'
+- '**/*.cpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中『对指针做下标偏移后传给 safe_sprintf 追加』这一具体危险写法；修复后代码使用 static_sprintf 写本地缓冲区，不会命中。
+id: r-cpp-g493263
+severity: warning

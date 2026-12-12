@@ -39,6 +39,8 @@ import {
   type WaystationRuntimeState,
   type WaystationSavedConfig,
 } from "../api/waystation";
+import { AI_SELFHOST_DEPLOY_PROMPT } from "../ui/aiDeployPrompt";
+import { t, useLocale } from "../i18n";
 import { Switch } from "../ui/Switch";
 import styles from "./Waystation.module.css";
 
@@ -48,6 +50,7 @@ npx wrangler login
 npx wrangler deploy`;
 
 export function Waystation() {
+  const [locale] = useLocale();
   const [enabled, setEnabled] = useState<boolean>(loadWaystationEnabled);
   const [cfg, setCfg] = useState<WaystationSavedConfig>(loadWaystationConfig);
   const [defaultHostName, setDefaultHostName] = useState<string>("");
@@ -416,7 +419,7 @@ export function Waystation() {
             className={styles.secondaryBtn}
             onClick={() => setDeployOpen(true)}
           >
-            部署空间站
+            {t("waystation.deploy_btn", locale)}
           </button>
           {joined && (
             <>
@@ -594,7 +597,7 @@ export function Waystation() {
             <div className={styles.joinFooterBar}>
               <div className={styles.rowActions}>
                 <button type="submit" className={styles.primaryBtn} disabled={busy}>
-                  {busy ? "正在采集通道并入房…" : "进入房间并自动上线"}
+                  {busy ? t("waystation.joining_btn", locale) : t("waystation.join_btn", locale)}
                 </button>
               </div>
             </div>
@@ -692,7 +695,7 @@ export function Waystation() {
           <div className={styles.cardHeader}>
             <div>
               <h2 className={styles.cardTitle}>
-                房间成员（{otherMembers.filter((m) => m.online).length} 在线 / {otherMembers.length} 总计）
+                {t("waystation.members_title", locale)}（{otherMembers.filter((m) => m.online).length} 在线 / {otherMembers.length} 总计）
               </h2>
               <span className={styles.hint}>
                 双击卡片或点「极速连接」自动走最快通道（失败自动切换）
@@ -979,6 +982,19 @@ export function Waystation() {
                     }}
                   >
                     复制全部命令
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.ghostBtn}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(AI_SELFHOST_DEPLOY_PROMPT).catch(() => undefined);
+                      setNotice({
+                        kind: "ok",
+                        text: "已复制 AI 自动部署提示词，可粘贴给 Claude Code / Codex / Cursor",
+                      });
+                    }}
+                  >
+                    复制 AI 部署提示词
                   </button>
                 </div>
                 <p className={styles.hint}>

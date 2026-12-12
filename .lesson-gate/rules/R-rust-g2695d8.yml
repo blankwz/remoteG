@@ -1,0 +1,18 @@
+language: rust
+message: 在非 Linux 分支裸调 std::fs::copy：它是平台 libc API 的薄封装，在 macOS/受限权限下可能失败，而健壮的 open+io::copy
+  兜底只写在另一个 cfg 分支，本分支无 fallback 且很少被真实测试。请改成平台无关的组合函数：用 match 对 fs::copy 的结果按 io::ErrorKind::PermissionDenied
+  / Unsupported 降级到手写 open+io::copy 兜底，而不是按编译目标 cfg 分叉。
+rule:
+  pattern: std::fs::copy($FROM, $TO)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 修复后代码统一改用 fs::copy 并接 match 错误分类降级，不再出现 std::fs::copy(...) 这种裸调；该 pattern 精确命中修复前第
+  37 行的非 Linux 分支裸调，修复后文件 0 命中。
+id: r-rust-g2695d8
+severity: warning

@@ -1,0 +1,24 @@
+language: rust
+message: 对会挂起/接管甚至退出当前进程的安装器直接 await 属于不可靠外部操作：无超时则挂起即永久卡死；收尾清理（delete_cache）放在 await
+  之后，在 Windows 上成功=进程退出，清理是死代码；超时被 unwrap_or_else 记为失败并"下次自动重试"，会把未知状态当确定失败与后台分离运行的安装器竞争。应把安装封装成单一
+  helper：先做可回滚的清理（删缓存），再带超时 await；超时报告为"状态未知，后台可能仍在进行"，绝不自动重试。
+rule:
+  any:
+  - all:
+    - pattern: Self::delete_cache()
+    - follows:
+        pattern: Self::install($$$).await?;
+        stopBy: end
+  - pattern: tokio::time::timeout($$$, Self::install($$$))
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/tests/**'
+- '**/benches/**'
+note: 命中两种错误写法：(1) 对 Self::install(...).await? 直接 await 且其后紧跟 Self::delete_cache()
+  清理（顺序性死代码/无超时路径）；(2) 用 tokio::time::timeout 包裹 Self::install 的调用（语义错误的超时+按失败重试路径）。修复后文件中
+  install helper 内部先 delete_cache 再 spawn_blocking + timeout(INSTALL_TIMEOUT, install)（第二个参数是局部绑定而非
+  Self::install 调用），调用点不再跟 delete_cache，故 0 命中。
+id: r-react-ge6e5f4
+severity: warning

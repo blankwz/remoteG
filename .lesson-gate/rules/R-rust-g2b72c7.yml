@@ -1,0 +1,18 @@
+language: rust
+message: 本地/特权 API 服务器不要全局放行 CORS：allow_any_origin() 等于向任意网站开放后端，Same-Origin Policy
+  完全失效，攻击者只需诱导受害者打开网页即可跨站调用 localhost 服务。改为默认拒绝跨站：校验 Sec-Fetch-Site != cross-site、强制
+  application/json Content-Type，开发期跨端口用代理（如 Vite proxy）而非 CORS。
+rule:
+  pattern: warp::cors().allow_any_origin().allow_methods($$$)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 命中 warp::cors() 链式调用中同时出现 allow_any_origin() 与 allow_methods 的写法。修复后的代码已删除 cors
+  构造，改用 same_site() 过滤器 + json_content_type() 校验，本规则不会命中。
+id: r-rust-g2b72c7
+severity: warning

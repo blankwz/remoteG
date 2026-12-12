@@ -1,0 +1,34 @@
+language: rust
+message: wiring gap：spawn_host 构造了 Worker 但从未调用 with_antiabuse / with_sandbox 等安全
+  builder 方法，安全配置只存在不生效，且单测走的是手拼 Worker 的另一条装配路径，检测不到此漏洞。修复：提取 pub(crate) fn host_worker(&self)
+  -> Worker 作为唯一装配函数，在真实装配路径里调用全部 with_xxx()，spawn_host 只做 self.host_worker().spawn()，测试直接测
+  host_worker() 的行为变化。
+rule:
+  kind: function_item
+  all:
+  - has:
+      field: name
+      pattern: spawn_host
+  - has:
+      field: body
+      pattern: Worker::new($$$)
+      stopBy: end
+  - not:
+      has:
+        field: body
+        pattern: $W.with_antiabuse($$$)
+        stopBy: end
+  - not:
+      has:
+        field: body
+        pattern: $W.with_sandbox($$$)
+        stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+note: 只命中『直接在 spawn_host 里 new Worker 且完全缺失 with_antiabuse/with_sandbox 接线』的写法；修复后
+  spawn_host 退化为 self.host_worker().spawn()（不再含 Worker::new），host_worker 中已调用 with_antiabuse/with_sandbox，因此整份修复后文件
+  0 命中。stopBy:end 用于在函数体后代中查找/排除调用。
+id: r-rust-g014ed7
+severity: warning

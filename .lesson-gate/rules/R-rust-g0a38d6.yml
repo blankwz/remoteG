@@ -1,0 +1,14 @@
+language: rust
+message: 函数签名仍引用已重命名的旧类型 `Auth`，而库已将其改名为 `AuthContext`。这种写法常见于文档示例或示例代码在 API 重命名后未同步更新——手维护的静态文本没有编译反馈回路，会静默过期。请改为
+  `AuthContext`，并确保文档示例从可编译的示例文件 include 或在 CI 中做 parity 检查。
+rule:
+  pattern: 'async fn $F(mut auth: Auth) { $$$ }'
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+note: 精确匹配参数名 auth、mut 限定且类型为旧标识符 Auth 的 async 函数；AuthContext 不匹配该 pattern（元变量要求参数类型恰好是标识符
+  Auth），故修复后代码 0 命中。
+id: r-rust-g0a38d6
+severity: warning

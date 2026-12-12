@@ -1,0 +1,21 @@
+language: rust
+message: 大小写折叠只做了一边：haystack 调用了 to_ascii_lowercase()，但查询串 query 未归一化，导致含大写的查询无法命中。应先把查询折叠成小写变量（如
+  let q = &query.to_ascii_lowercase();），再在比较中统一使用 q。
+rule:
+  pattern: $HAYSTACK.to_ascii_lowercase().contains($NEEDLE)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只命中单边折叠：haystack 折叠而 contains 的实参不是归一化后的 q。修复后实参为 q，不会命中；keywords 那行 k.contains(query)
+  的 haystack 未折叠，也不命中。
+id: r-rust-g40f7b3
+severity: warning
+constraints:
+  NEEDLE:
+    not:
+      regex: ^q$

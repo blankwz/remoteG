@@ -1,0 +1,24 @@
+language: rust
+message: ShellExecuteExW 的 fMask 未包含 SEE_MASK_NOASYNC：默认异步路径下，Shell/COM 会泵取窗口消息；在
+  UI 线程上调用会导致事件处理中途重入窗口回调而崩溃。请把 Shell 调用移到专用线程（在该线程上 CoInitializeEx(STA)），并在 fMask
+  中加上 SEE_MASK_NOASYNC，通过 channel 异步把结果传回 UI。
+rule:
+  pattern: $F.fMask = $VAL
+  not:
+    has:
+      pattern: SEE_MASK_NOASYNC
+      stopBy: end
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+constraints:
+  VAL:
+    regex: SEE_MASK
+note: 只命中在设置 SHELLEXECUTEINFOW.fMask 时使用了 Shell 标志但缺少 SEE_MASK_NOASYNC 的赋值（如 info.fMask
+  = SEE_MASK_CLASSNAME）。修复后的写法 info.fMask = SEE_MASK_CLASSNAME | SEE_MASK_NOASYNC
+  因包含 SEE_MASK_NOASYNC 而不命中，从而把整份修复后文件的误报降为 0。
+id: r-cpp-gd1cf30
+severity: warning

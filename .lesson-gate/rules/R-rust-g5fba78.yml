@@ -1,0 +1,20 @@
+language: rust
+message: '`access()` 返回 `Result`，绑定到 `_guard` 时错误被静默吞掉，锁获取失败后代码继续执行。应在调用后追加 `?` 传播错误（或用
+  `.context(...)?` 带上原因），例如：`let _guard = access(ctx, Access::W).context("failed to
+  acquire write lock")?;`'
+rule:
+  any:
+  - pattern: let _guard = access($$$ARGS)
+  - pattern: let _ = file.lock()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意收窄为命中 `let _guard = access(...)`（无 `?` 后缀的精确结构）及同类 `let _ = file.lock()`，修复后的代码因多了
+  `?`/`.context(...)?` 不再匹配，也不会在其他仓库中扩大误报面。
+id: r-rust-g5fba78
+severity: warning

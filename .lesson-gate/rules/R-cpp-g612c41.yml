@@ -1,0 +1,23 @@
+language: cpp
+message: 通过解引用空指针（reinterpret_cast<QObject*>(0)->event(...)）来"强制中断"流程是未定义行为：编译器可能将其优化掉、崩溃点不可预测、且没有可诊断信息，也不会被调用方错误处理捕获。请改用受控失败路径：返回错误码/std::nullopt、抛出异常，或调用
+  std::abort()/QCoreApplication::exit()。
+rule:
+  any:
+  - pattern: reinterpret_cast<$T*>(0)->$M($$$)
+  - pattern: reinterpret_cast<$T*>(nullptr)->$M($$$)
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.hpp'
+- '**/*.h'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则刻意只匹配 reinterpret_cast<...>(0/nullptr)->member(...) 这一"把空指针转型后调用成员函数以制造崩溃"的语法形态，因此不会命中修复后用
+  ((QObject*) nullptr)->event(...) 或已改为 return/std::abort() 的正确写法。
+id: r-cpp-g612c41
+severity: warning

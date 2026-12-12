@@ -974,6 +974,7 @@ pub async fn send_clipboard(
     conn.send(envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
         write: true,
         text,
+        ..Default::default()
     }))
     .await
     .map_err(|e| format!("发送剪贴板失败:{e}"))
@@ -991,6 +992,7 @@ pub async fn request_clipboard(
         conn.rpc(envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
             write: false,
             text: String::new(),
+            ..Default::default()
         })),
     )
     .await
@@ -1422,11 +1424,12 @@ pub fn win_service_uninstall() -> Result<String, String> {
     }
 }
 
-/// 开关远端系统音频内录回传（WASAPI Loopback → IMA-ADPCM）。
+/// 开关远端系统音频内录回传（WASAPI Loopback → IMA-ADPCM），可选自动静音被控端物理扬声器。
 #[tauri::command]
 pub async fn set_remote_audio(
     device_id: String,
     enabled: bool,
+    mute_host: Option<bool>,
     state: State<'_, ConnManager>,
 ) -> Result<bool, String> {
     let conn = state
@@ -1434,10 +1437,211 @@ pub async fn set_remote_audio(
         .ok_or_else(|| "设备未连接".to_string())?;
     conn.rpc(envelope::Msg::AudioControl(rd_proto::v0::AudioControl {
         enabled,
+        mute_host: mute_host.unwrap_or(false),
     }))
     .await
     .map_err(|e| format!("切换远程声音失败：{e:#}"))?;
     Ok(enabled)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn encode_rgba_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| "剪贴板图片尺寸溢出".to_string())?;
+    if rgba.len() != expected || width == 0 || height == 0 {
+        return Err("剪贴板图片像素缓冲无效".to_string());
+    }
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| format!("PNG 编码头写入失败：{e}"))?;
+        writer
+            .write_image_data(rgba)
+            .map_err(|e| format!("PNG 编码写入失败：{e}"))?;
+    }
+    if out.len() > 8 * 1024 * 1024 {
+        return Err("剪贴板图片超过 8 MiB 上限".to_string());
+    }
+    Ok(out)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn decode_png_rgba(png_bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    if png_bytes.is_empty() || png_bytes.len() > 8 * 1024 * 1024 {
+        return Err("剪贴板 PNG 数据为空或超过 8 MiB 上限".to_string());
+    }
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
+    let mut reader = decoder
+        .read_info()
+        .map_err(|e| format!("解析剪贴板 PNG 失败：{e}"))?;
+    let buf_size = reader.output_buffer_size();
+    if buf_size == 0 || buf_size > 8192 * 8192 * 4 {
+        return Err("PNG 解码缓冲尺寸异常".to_string());
+    }
+    let mut buf = vec![0u8; buf_size];
+    let frame = reader
+        .next_frame(&mut buf)
+        .map_err(|e| format!("解码剪贴板 PNG 帧失败：{e}"))?;
+    let data = &buf[..frame.buffer_size()];
+    let rgba = match frame.color_type {
+        png::ColorType::Rgba => data.to_vec(),
+        png::ColorType::Rgb => data
+            .chunks_exact(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => data
+            .chunks_exact(2)
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+        png::ColorType::Grayscale => data.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::Indexed => return Err("不支持索引色 PNG".to_string()),
+    };
+    Ok((frame.width, frame.height, rgba))
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn sha256_hex_bytes(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::new_with_prefix(bytes).finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    hex
+}
+
+/// 读取控制端本机剪贴板图片并发送到被控端（PNG 格式）。
+#[tauri::command]
+pub async fn send_clipboard_image(
+    device_id: String,
+    state: State<'_, ConnManager>,
+) -> Result<usize, String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let conn = get_conn(&state, &device_id)?;
+        let image_png = tokio::task::spawn_blocking(|| -> Result<Vec<u8>, String> {
+            let mut cb =
+                arboard::Clipboard::new().map_err(|e| format!("打开本机剪贴板失败：{e}"))?;
+            let img = cb
+                .get_image()
+                .map_err(|_| "当前本机剪贴板中没有图片".to_string())?;
+            let w = u32::try_from(img.width).map_err(|_| "图片宽度超限".to_string())?;
+            let h = u32::try_from(img.height).map_err(|_| "图片高度超限".to_string())?;
+            encode_rgba_png(w, h, img.bytes.as_ref())
+        })
+        .await
+        .map_err(|e| format!("剪贴板图片任务失败：{e}"))??;
+        let len = image_png.len();
+        let content_hash = sha256_hex_bytes(&image_png);
+        conn.send(envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
+            write: true,
+            text: String::new(),
+            image_png,
+            mime_type: "image/png".to_string(),
+            content_hash,
+        }))
+        .await
+        .map_err(|e| format!("发送剪贴板图片失败：{e}"))?;
+        Ok(len)
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (device_id, state);
+        Err("移动端暂不支持直接读取桌面图片剪贴板".into())
+    }
+}
+
+/// 从被控端拉取剪贴板图片并写入控制端本机剪贴板（PNG 格式）。
+#[tauri::command]
+pub async fn request_clipboard_image(
+    device_id: String,
+    state: State<'_, ConnManager>,
+) -> Result<usize, String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let conn = get_conn(&state, &device_id)?;
+        let env = tokio::time::timeout(
+            Duration::from_secs(4),
+            conn.rpc(envelope::Msg::Clipboard(rd_proto::v0::ClipboardData {
+                write: false,
+                text: String::new(),
+                image_png: Vec::new(),
+                mime_type: "image/png".to_string(),
+                content_hash: String::new(),
+            })),
+        )
+        .await
+        .map_err(|_| "读取被控端剪贴板图片超时".to_string())?
+        .map_err(|e| format!("读取被控端剪贴板图片失败：{e}"))?;
+        match env.msg {
+            Some(envelope::Msg::Clipboard(cb)) => {
+                if cb.image_png.is_empty() {
+                    return Err("被控端剪贴板中当前没有图片".into());
+                }
+                let len = cb.image_png.len();
+                let png_bytes = cb.image_png;
+                tokio::task::spawn_blocking(move || -> Result<(), String> {
+                    let (width, height, rgba) = decode_png_rgba(&png_bytes)?;
+                    let mut cb = arboard::Clipboard::new()
+                        .map_err(|e| format!("打开本机剪贴板失败：{e}"))?;
+                    cb.set_image(arboard::ImageData {
+                        width: width as usize,
+                        height: height as usize,
+                        bytes: std::borrow::Cow::Owned(rgba),
+                    })
+                    .map_err(|e| format!("写入本机剪贴板图片失败：{e}"))
+                })
+                .await
+                .map_err(|e| format!("写入剪贴板图片任务失败：{e}"))??;
+                Ok(len)
+            }
+            Some(envelope::Msg::Error(e)) => Err(e.message),
+            _ => Err("被控端剪贴板图片应答格式异常".into()),
+        }
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (device_id, state);
+        Err("移动端暂不支持写入桌面图片剪贴板".into())
+    }
+}
+
+/// 将 Base64 PNG 图片写入控制端本机剪贴板（用于接收被控端主动推送的图片）。
+#[tauri::command]
+pub async fn local_clipboard_write_image(png_base64: String) -> Result<(), String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        use base64::Engine as _;
+        let png_bytes = base64::engine::general_purpose::STANDARD
+            .decode(png_base64.trim())
+            .map_err(|e| format!("解码剪贴板图片 Base64 失败：{e}"))?;
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            let (width, height, rgba) = decode_png_rgba(&png_bytes)?;
+            let mut cb =
+                arboard::Clipboard::new().map_err(|e| format!("打开本机剪贴板失败：{e}"))?;
+            cb.set_image(arboard::ImageData {
+                width: width as usize,
+                height: height as usize,
+                bytes: std::borrow::Cow::Owned(rgba),
+            })
+            .map_err(|e| format!("写入本机剪贴板图片失败：{e}"))
+        })
+        .await
+        .map_err(|e| format!("剪贴板图片任务失败：{e}"))?
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = png_base64;
+        Err("移动端暂不支持直接写入桌面图片剪贴板".into())
+    }
 }
 
 #[tauri::command]

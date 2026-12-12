@@ -151,6 +151,7 @@ export async function mockInvoke<T>(
     "touch_gesture",
     "set_display_width",
     "send_clipboard",
+    "local_clipboard_write_image",
   ]);
   if (ONE_WAY.has(cmd)) {
     await new Promise((r) => setTimeout(r, 80));
@@ -177,6 +178,8 @@ export async function mockInvoke<T>(
     // 曾恒返空串，把「demo 无通道」错报成「你的剪贴板是空的」甩锅用户）
     local_clipboard_read: "（demo 演示文本：桌面端可粘贴真实剪贴板）",
     local_clipboard_write: true,
+    send_clipboard_image: 1024,
+    request_clipboard_image: 1024,
     sandbox_probe: [
       {
         backend: "docker",

@@ -1,0 +1,25 @@
+language: rust
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+message: 该 FFI 缓冲区会被 cast 成强对齐类型（u32/cmsghdr 等），但 Vec<u8> 只保证 1 字节对齐，直接分配会产生未对齐引用的
+  UB。malloc 保证 max_align_t，而 Vec<u8> 不保证。应把分配单位改为实际目标类型 T：`alloc_buffer::<T>(size)`，内部用
+  Vec<T> 按元素数（向上取整）分配后再 reinterprete 为 u8。
+rule:
+  any:
+  - pattern: alloc_buffer($$$ARGS)
+  - all:
+    - kind: function_item
+    - has:
+        pattern: fn alloc_buffer<$G>($$$ARGS) -> Vec<T> { $$$BODY }
+constraints: {}
+note: 第一条命中未带 turbofish 的调用 alloc_buffer(size)——修复后的调用是 alloc_buffer::<u32>(...)/alloc_buffer::<usize>(...)，其函数节点是
+  generic_function 而非标识符，不会被命中。第二条命中签名返回 Vec<T>（对齐=1 泛型字节缓冲）的定义；修复后的签名返回 Vec<u8>，不会命中。两条均为窄匹配，干净仓库
+  0 误报。
+id: r-rust-g27bc2e
+severity: warning

@@ -10,14 +10,17 @@ import styles from "./QuickLauncher.module.css";
 const text = (error: unknown) => error instanceof Error ? error.message : String(error);
 const PAGE_SIZE = 50;
 
-export function QuickLauncher() {
+export function QuickLauncher({ deviceId }: { deviceId?: string } = {}) {
   const [devices, setDevices] = useState<DeviceDto[]>([]);
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(deviceId ?? "");
   const [connected, setConnected] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chosen = devices.find(device => device.id === target);
   const ready = !target || chosen?.online || connected === target;
+  useEffect(() => {
+    if (deviceId !== undefined) setTarget(deviceId);
+  }, [deviceId]);
   useEffect(() => {
     let alive = true;
     const refresh = () => listDevices().then(next => {

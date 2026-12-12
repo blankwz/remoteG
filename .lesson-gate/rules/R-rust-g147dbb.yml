@@ -1,0 +1,20 @@
+language: rust
+message: 缩容时按 HashMap 迭代顺序 take 截断删除、用 len 差值链计算删除数量，会在容器为空/顺序不符时删错或删漏对象。应改为写出单一不变量谓词（如
+  grain.uid < num_channels），对各容器统一用 retain 裁剪，不做串行额度扣减算术。
+rule:
+  any:
+  - pattern: $M.keys().take($N)
+  - pattern: for $I in &$KEYS { $M.remove($I); }
+constraints:
+  M:
+    regex: .*(grains|map).*
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/*_tests.rs'
+note: 命中『按迭代序 take 键集合再逐个 remove』以及『keys().take(N) 截断』这两种错误写法；修复后的 retain(filter)
+  写法不含 keys()/take()/remove 循环，0 命中。constraints 将 M 限定为 grains/map 类容器以降低误报。
+id: r-rust-g147dbb
+severity: warning

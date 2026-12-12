@@ -1,0 +1,17 @@
+language: rust
+message: spawn_manager.prepare_spawn 返回的 future 直接被 .await，其中运行的用户提供的 spawn handler
+  一旦 panic 会炸掉整个 worker 轮询循环。用户代码必须用 contain_panic 包住：match contain_panic("spawn handler",
+  async { spawn_manager.prepare_spawn(...).await }).await? { ... }，这样 panic 被记录为该
+  job 的错误并继续轮询。
+rule:
+  pattern: match spawn_manager.prepare_spawn($$$ARGS).await? { $$$ }
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+- '**/benches/**'
+note: 只命中'对 prepare_spawn 返回的 future 直接 match ... .await? 且未用 contain_panic 包裹'的写法；修复后
+  match 的对象变为 contain_panic(...)，因此 0 命中。规则刻意窄化到这一处调用点，避免泛化到其它 await 用户 future 的代码而误报。
+id: r-rust-g30b3a4
+severity: warning

@@ -1,0 +1,14 @@
+language: rust
+message: 仅通过 RequestBodyLimitLayer 配置请求体限制只作用于 tower-http 服务层，axum 提取器（Json/Multipart/Bytes
+  等）仍受内置 DefaultBodyLimit（默认 2MB）约束，配置被静默忽略。必须同时添加 axum::extract::DefaultBodyLimit::max(limit)，使两条路径的限制保持一致。
+rule:
+  pattern: let limit_payload = RequestBodyLimitLayer::new($LIMIT)
+files:
+- '**/*.rs'
+ignores:
+- '**/tests/**'
+- '**/*_test.rs'
+note: 规则刻意收窄为绑定名 limit_payload 的 RequestBodyLimitLayer let 声明：修复后的代码已重命名变量并额外配置 DefaultBodyLimit，不会命中；测试代码中的用法也不属于生产配置路径，已通过
+  ignores 排除。
+id: r-rust-g3955fc
+severity: warning

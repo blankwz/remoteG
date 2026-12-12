@@ -1,0 +1,18 @@
+language: rust
+message: 限长检查在被测值的内部表示上做（如 lossy 解码后的 String 或 percent-decode 前的原文），错误路径里直接 return
+  Err(too_long(...))，把测量点与有损转换绑定：U+FFFD 膨胀会误拒，且错误消息里的字节数与客户端实际发送的量不一致。应在字节层面（客户端实际发送/percent-decode
+  后的字节数）做一次限长检查，之后只传递已检查的值，不要再在 coerce/表单/query map 各处重复测量。
+rule:
+  pattern: return Err(too_long($$$))
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则只命中『直接 return Err(too_long(...))』这一错误写法：修复后该位置改为调用 check_sent_len(...)，且 coerce_into
+  不再携带 max_length，因此修复后的文件 0 命中；同样的字节限长语义应改在 percent_decoded_len 之后再判断。
+id: r-python-g4822b6
+severity: warning

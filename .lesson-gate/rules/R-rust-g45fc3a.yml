@@ -1,0 +1,18 @@
+language: rust
+message: cfg!(debug) 恒为 false：cfg! 宏对未定义的 cfg 谓词静默求值为 false 而不是编译错误，导致这个调试分支永远不会执行。正确的谓词是
+  cargo 标准定义的 cfg!(debug_assertions)。请改用 debug_assertions，并在 CI 中开启 -W unexpected_cfgs
+  lint 防止类似拼写错误静默通过。
+rule:
+  pattern: cfg!(debug)
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '规则刻意只匹配 cfg!(debug) 这一确切拼写，cfg!(debug_assertions)、cfg!(not(windows)) 等合法谓词均不命中。如需扩展，可改为
+  kind: macro_invocation + regex 检查已知合法谓词白名单之外的可疑标识符（如 devel、debug_mode）。'
+id: r-rust-g45fc3a
+severity: warning

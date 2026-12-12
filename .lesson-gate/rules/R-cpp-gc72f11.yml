@@ -1,0 +1,30 @@
+language: cpp
+message: 用 memcmp(buf, needle, strlen(needle)) 做相等比较只验证了'以 needle 开头'：由于缓冲区是定长 char[]、复用时不清零，残留的旧尾数据不参与比较，导致假匹配。修复：先比较长度（strlen(buf)
+  == strlen(needle)）再做 memcmp，或改用 std::string/std::string_view 比较；写入定长缓冲区前先 memset
+  清零。
+rule:
+  kind: if_statement
+  has:
+    pattern: memcmp($BUF, $NEEDLE, strlen($NEEDLE)) == 0
+    stopBy: end
+  not:
+    has:
+      pattern: strlen($BUF) == strlen($NEEDLE)
+      stopBy: end
+files:
+- '**/*.c'
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.h'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 规则只捕获'前缀长度 memcmp 相等比较'这一确定错误的形态：命中条件里含 memcmp(buf, needle, strlen(needle))
+  == 0 但同一 if 条件中没有配套的 strlen(buf) == strlen(needle) 长度校验。修复后的代码因为加了长度校验（且写入了 memset
+  清零），不会被命中。
+id: r-cpp-gc72f11
+severity: warning

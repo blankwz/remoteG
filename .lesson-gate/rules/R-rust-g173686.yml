@@ -1,0 +1,19 @@
+language: rust
+message: 黑名单式校验 + 位置假设：用 as_bytes()[1] == b':' 只拦截第 2 个字符是冒号的输入，位置不同但同样危险（scheme:、路径注入）的输入会漏过。应按字符本身的路径/URI
+  语义整体拒绝（如 name.contains(':')），或改用白名单字符集校验。
+rule:
+  any:
+  - pattern: $N.as_bytes()[1] == b':'
+  - pattern: if $N.len() >= 2 && $N.as_bytes()[1] == b':' { $$$B }
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.rs'
+- '**/*_tests.rs'
+- '**/tests/**'
+- '**/*.test.rs'
+- '**/*.spec.rs'
+note: 两条 any 分别兜住：裸条件表达式，以及完整 if 语句形态。修复后代码用 name.contains(':') 整体拒绝冒号，不满足 as_bytes()[1]
+  的位置写法，因此 0 命中。
+id: r-rust-g173686
+severity: warning

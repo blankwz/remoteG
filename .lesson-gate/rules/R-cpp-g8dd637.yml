@@ -1,0 +1,21 @@
+language: swift
+message: '新编译期宏（如 WORKLETS_STABLE_API_TARGET）已在 podspec/CMakeLists 中定义，但本 Package.swift
+  的 cSettings/cxxSettings 缺少对应 .define——多构建系统项目的配置是跨 manifest 的广播操作，必须逐个构建描述文件同步落地：在
+  cSettings 与 cxxSettings 中都加上 .define("WORKLETS_STABLE_API_TARGET", to: "\"0.14.0\"")，并在
+  CI 中用 grep -RL 反向检查各构建文件中该宏出现次数一致，或为每种构建系统各跑一条构建腿。'
+rule:
+  pattern: '.define("REANIMATED_FEATURE_FLAGS", to: $X)'
+  not:
+    inside:
+      has:
+        stopBy: end
+        pattern: '.define("WORKLETS_STABLE_API_TARGET", to: $V)'
+files:
+- '**/Package.swift'
+constraints: {}
+note: '该规则利用『文件内不存在 WORKLETS_STABLE_API_TARGET 的 .define』这一否定条件：修复前的 Package.swift
+  整体子树中搜不到该 define，因此 REANIMATED_FEATURE_FLAGS 两处（cSettings 与 cxxSettings）被命中；修复后文件中已存在
+  WORKLETS_STABLE_API_TARGET 的 define，stopBy: end 的后代搜索使所有节点都落入 inside 条件，整份文件 0 命中。规则同时提示跨构建入口（podspec/CMakeLists/Package.swift）同步检查——ast-grep
+  无法直接读 CMake/podspec，建议配合守卫脚本 grep -RL 在 CI 中校验宏在各构建文件中出现次数一致。'
+id: r-cpp-g8dd637
+severity: warning

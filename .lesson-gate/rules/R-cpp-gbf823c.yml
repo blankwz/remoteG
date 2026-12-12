@@ -1,0 +1,26 @@
+language: cpp
+message: CLI 参数被定义为 constexpr 字符串变量（V2RAY_CORE_*_ARG），在条件编译双分支中各写一份，容易在某个分支引入 `=`
+  之类残留且无法被编译器发现（未参与编译的分支测试全绿），且绕过类型/数组元素语义。请改为返回 QStringList 的 inline 函数或 constexpr
+  数组，让每个分支都是完整可单测的表达式，参数写错会直接编译失败。
+rule:
+  pattern: constexpr auto $NAME = $VALUE
+files:
+- '**/*.cpp'
+- '**/*.cc'
+- '**/*.cxx'
+- '**/*.h'
+- '**/*.hpp'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: '规则匹配 `constexpr auto NAME = VALUE` 形式的 CLI 参数常量定义（修复前代码第 13/14/16/17 行）。修复后代码改用
+  #define 宏拼接（多 token），不再是 constexpr 声明，故 0 命中；该形态也更精确锚定本 bug（条件编译双分支复制的 constexpr
+  字符串参数），不会在别的仓库乱报。'
+id: r-cpp-gbf823c
+severity: warning
+constraints:
+  NAME:
+    regex: V2RAY_CORE_(VERSION|CONFIG)_ARG$

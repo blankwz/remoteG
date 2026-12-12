@@ -1,0 +1,17 @@
+language: rust
+message: 对外部来源（IPC/unix socket/字节流）的数据直接用 String::from_utf8_lossy 解码：它是'永不失败'的 API，会把无法解码的字节静默替换成
+  U+FFFD，把解码失败变成数据损坏而不是错误信号。请先用 std::str::from_utf8 验证是否为合法 UTF-8；失败时按内容探测编码，探测不了才降级为
+  lossy。
+rule:
+  pattern: String::from_utf8_lossy($BUF).to_string()
+files:
+- '**/*.rs'
+ignores:
+- '**/*_test.*'
+- '**/*_tests.*'
+- '**/tests/**'
+- '**/*.test.*'
+- '**/*.spec.*'
+note: 只匹配 from_utf8_lossy(...).to_string() 这一从不验证直接降级的写法；修复后代码统一走 crate::encoding::decode_ipc_response，不会被命中。
+id: r-rust-g4fbf4a
+severity: warning
