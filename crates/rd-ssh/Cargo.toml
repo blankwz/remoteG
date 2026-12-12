@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+sb-svc-ssh.workspace = true
 serde = { workspace = true }
 tempfile = "3"
 tokio = { workspace = true }

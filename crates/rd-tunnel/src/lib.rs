@@ -15,6 +15,12 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 
 const MAGIC: &[u8; 4] = b"RDT1";
+/// Switchboard v0.2 `ServiceRouter` 魔数（T7.5：`SBS1` 与旧 `RDT1` 同连接双栈分流）。
+pub const SBS1_MAGIC: &[u8; 4] = b"SBS1";
+
+pub use sb_core as sb_core_v02;
+pub use sb_svc_forward;
+pub use sb_svc_ssh;
 const HEADER_LIMIT: usize = 1024;
 const FLOW_LIMIT: usize = 64;
 const UDP_MAX: usize = 65_507;
@@ -275,18 +281,123 @@ async fn until_udp_idle<F: std::future::Future<Output = Result<()>>>(
     }
 }
 
+async fn serve_sbs1_flow(mut tx: SendStream, mut rx: RecvStream, policy: &Policy) -> Result<()> {
+    let mut id_len_buf = [0u8; 2];
+    rx.read_exact(&mut id_len_buf).await?;
+    let id_len = u16::from_be_bytes(id_len_buf) as usize;
+    if id_len == 0 || id_len > 64 {
+        bail!("SBS1 service_id 长度非法: {id_len}");
+    }
+    let mut id_bytes = vec![0u8; id_len];
+    rx.read_exact(&mut id_bytes).await?;
+    let service_id = String::from_utf8(id_bytes).context("SBS1 service_id 非 UTF-8")?;
+
+    let mut meta_len_buf = [0u8; 2];
+    rx.read_exact(&mut meta_len_buf).await?;
+    let meta_len = u16::from_be_bytes(meta_len_buf) as usize;
+    if meta_len > 4096 {
+        bail!("SBS1 meta 过长: {meta_len}");
+    }
+    let mut meta_bytes = vec![0u8; meta_len];
+    if meta_len > 0 {
+        rx.read_exact(&mut meta_bytes).await?;
+    }
+
+    let req = match service_id.as_str() {
+        "forward/1" => serde_json::from_slice::<Request>(&meta_bytes)
+            .context("解析 SBS1 forward/1 请求元数据失败")?,
+        "ssh/1" => {
+            let target: SocketAddr = if meta_bytes.is_empty() {
+                "127.0.0.1:22".parse().expect("valid ssh default")
+            } else {
+                #[derive(Deserialize)]
+                struct SshTargetMeta {
+                    target: Option<SocketAddr>,
+                    port: Option<u16>,
+                }
+                let m: SshTargetMeta = serde_json::from_slice(&meta_bytes)
+                    .context("解析 SBS1 ssh/1 元数据失败")?;
+                m.target
+                    .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], m.port.unwrap_or(22))))
+            };
+            Request {
+                protocol: Protocol::Tcp,
+                target,
+            }
+        }
+        other => {
+            let msg = format!("unsupported SBS1 service: {other}");
+            tx.write_all(&[0x01]).await?;
+            tx.write_all(&(msg.len() as u16).to_be_bytes()).await?;
+            tx.write_all(msg.as_bytes()).await?;
+            let _ = tx.finish();
+            bail!("{msg}");
+        }
+    };
+
+    if !policy.allows(req.target) {
+        let msg = format!("DENIED: {}", req.target);
+        tx.write_all(&[0x01]).await?;
+        tx.write_all(&(msg.len() as u16).to_be_bytes()).await?;
+        tx.write_all(msg.as_bytes()).await?;
+        let _ = tx.finish();
+        bail!("{msg}");
+    }
+
+    // SBS1 ServiceResponse::Ok = 0x00
+    tx.write_all(&[0x00]).await?;
+    let stats = Counters::default();
+    match req.protocol {
+        Protocol::Tcp => {
+            let tcp = tokio::time::timeout(HANDSHAKE_TIMEOUT, TcpStream::connect(req.target))
+                .await
+                .context("SBS1 目标 TCP 连接超时")??;
+            bridge_tcp(tcp, tx, rx, &stats).await
+        }
+        Protocol::Udp => {
+            let bind = if req.target.is_ipv6() {
+                "[::]:0"
+            } else {
+                "0.0.0.0:0"
+            };
+            let sock = UdpSocket::bind(bind).await?;
+            configure_udp(&sock)?;
+            sock.connect(req.target).await?;
+            let mut buf = vec![0u8; UDP_MAX];
+            loop {
+                tokio::select! {
+                    pkt = recv_udp(&mut rx) => {
+                        match pkt? {
+                            Some(data) => { let _ = sock.send(&data).await?; }
+                            None => break,
+                        }
+                    }
+                    res = sock.recv(&mut buf) => {
+                        let n = res?;
+                        send_udp(&mut tx, &buf[..n]).await?;
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
 async fn serve_flow(mut tx: SendStream, mut rx: RecvStream, policy: &Policy) -> Result<()> {
     tx.set_priority(-10)?;
-    let req = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
-        let mut magic = [0u8; 4];
-        rx.read_exact(&mut magic).await?;
-        if &magic != MAGIC {
-            bail!("不支持的隧道协议");
-        }
-        read_message::<Request>(&mut rx).await
-    })
-    .await
-    .context("隧道请求超时")??;
+    let mut magic = [0u8; 4];
+    tokio::time::timeout(HANDSHAKE_TIMEOUT, rx.read_exact(&mut magic))
+        .await
+        .context("隧道请求超时")??;
+    if &magic == SBS1_MAGIC {
+        return serve_sbs1_flow(tx, rx, policy).await;
+    }
+    if &magic != MAGIC {
+        bail!("不支持的隧道协议");
+    }
+    let req = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_message::<Request>(&mut rx))
+        .await
+        .context("隧道请求超时")??;
     if !policy.allows(req.target) {
         let error = format!("被控端已暂停隧道或未允许此目标：{}", req.target);
         write_message(&mut tx, &error).await?;

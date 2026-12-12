@@ -2,6 +2,7 @@
 //! bounded subprocess I/O and cancellation. No Tauri or platform UI dependency.
 mod askpass;
 mod host;
+pub use sb_svc_ssh;
 pub use askpass::try_askpass_main;
 use askpass::PasswordBroker;
 pub use host::{inspect_host, remember_host, HostInspection, HostKey, HostPin};

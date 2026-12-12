@@ -6317,6 +6317,7 @@ dependencies = [
 name = "rd-ssh"
 version = "0.4.7"
 dependencies = [
+ "sb-svc-ssh",
  "serde",
  "serde_json",
  "tempfile",
@@ -6394,6 +6395,9 @@ dependencies = [
  "anyhow",
  "quinn",
  "rd-transport",
+ "sb-core",
+ "sb-svc-forward",
+ "sb-svc-ssh",
  "serde",
  "serde_json",
  "socket2 0.6.5",
@@ -7046,6 +7050,31 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tracing",
+]
+
+[[package]]
+name = "sb-svc-forward"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "sb-core",
+ "serde",
+ "serde_json",
+ "socket2 0.6.5",
+ "tokio",
+]
+
+[[package]]
+name = "sb-svc-ssh"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "sb-core",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

@@ -6,6 +6,9 @@ edition.workspace = true
 [dependencies]
 anyhow.workspace = true
 quinn.workspace = true
+sb-core.workspace = true
+sb-svc-forward.workspace = true
+sb-svc-ssh.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 socket2 = "0.6"
