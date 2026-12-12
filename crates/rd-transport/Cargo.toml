@@ -20,6 +20,15 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 rd-relay = { path = "../rd-relay" }
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 rd-proto = { path = "../rd-proto" }
+sb-core = { workspace = true }
+sb-identity = { workspace = true }
+sb-netem = { workspace = true }
+sb-path-direct = { workspace = true }
+sb-path-stun = { workspace = true }
+sb-relay-turn = { workspace = true }
+sb-relay-udp = { workspace = true }
+sb-relay-ws = { workspace = true }
+sb-transport-quic = { workspace = true }
 rustls = { workspace = true, features = ["ring"] }
 sha2 = "0.10"
 thiserror = { workspace = true }

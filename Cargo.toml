@@ -24,6 +24,21 @@ tracing-subscriber = "0.3"
 windows = "0.62"
 zstd = "0.14"
 
+# Switchboard v0.2 通用连接底座（T7.1 门面接入）
+sb-core = { path = "../202612_switchboard/crates/sb-core" }
+sb-identity = { path = "../202612_switchboard/crates/sb-identity" }
+sb-netem = { path = "../202612_switchboard/crates/sb-netem" }
+sb-transport-quic = { path = "../202612_switchboard/crates/transport/sb-transport-quic" }
+sb-path-direct = { path = "../202612_switchboard/crates/path/sb-path-direct" }
+sb-path-stun = { path = "../202612_switchboard/crates/path/sb-path-stun" }
+sb-relay-udp = { path = "../202612_switchboard/crates/relay/sb-relay-udp" }
+sb-relay-ws = { path = "../202612_switchboard/crates/relay/sb-relay-ws" }
+sb-relay-turn = { path = "../202612_switchboard/crates/relay/sb-relay-turn" }
+sb-discovery-waystation = { path = "../202612_switchboard/crates/discovery/sb-discovery-waystation" }
+sb-svc-forward = { path = "../202612_switchboard/crates/service/sb-svc-forward" }
+sb-svc-ssh = { path = "../202612_switchboard/crates/service/sb-svc-ssh" }
+sb-modules = { path = "../202612_switchboard/crates/sb-modules" }
+
 [profile.release]
 lto = "thin"
 
