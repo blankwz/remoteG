@@ -51,6 +51,46 @@ use tauri::{AppHandle, State};
 use crate::commands::devices::connect_device;
 use crate::conn::ConnManager;
 
+/// T7.6：高级模式实验室一键拉起本机 Switchboard Studio（简洁模式不可见）。
+#[tauri::command]
+pub async fn open_switchboard_studio() -> Result<String, String> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        return Err("移动端暂不支持拉起本地 Switchboard Studio，请在桌面端高级模式打开".into());
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        use std::process::{Command, Stdio};
+
+        let candidates: Vec<std::path::PathBuf> = vec![
+            std::path::PathBuf::from("sb"),
+            std::path::PathBuf::from("../202612_switchboard/target/release/sb"),
+            std::path::PathBuf::from("../202612_switchboard/target/debug/sb"),
+        ];
+
+        for bin in candidates {
+            if let Ok(_child) = Command::new(&bin)
+                .arg("studio")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+            {
+                return Ok(format!(
+                    "已通过 `{}` 启动 Switchboard Studio，浏览器将自动打开本地搭配台。",
+                    bin.display()
+                ));
+            }
+        }
+
+        Err(
+            "未在 PATH 找到 `sb` 可执行文件；请在 Switchboard 仓库运行 `cargo run -p sb-cli -- studio`"
+                .into(),
+        )
+    }
+}
+
 /// 选路与传输层配置（前端旋钮 1 & 2 域）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

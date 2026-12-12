@@ -196,6 +196,7 @@ pub fn run() {
             commands::preferences::set_advanced_mode,
             commands::preferences::get_legacy_connect,
             commands::preferences::set_legacy_connect,
+            commands::lab::open_switchboard_studio,
             commands::devices::pair_device,
             commands::devices::remove_device,
             commands::devices::connect_device,

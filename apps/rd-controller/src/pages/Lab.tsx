@@ -2069,6 +2069,18 @@ export function Lab({ deviceId, drawer = false, onClose }: LabProps) {
         <div className={styles.actionGroup}>
           <button
             type="button"
+            className={styles.btnGhost}
+            onClick={() => {
+              void call<string>("open_switchboard_studio").catch(() => {
+                // 非 Tauri 或未安装 sb 时静默忽略，由日志记录
+              });
+            }}
+            title="打开 Switchboard Studio 本地协议搭配台与学习工作台（仅高级模式可见）"
+          >
+            打开 Switchboard Studio
+          </button>
+          <button
+            type="button"
             className={section === "overview" ? styles.btn : styles.btnGhost}
             onClick={() => setSection(section === "overview" ? "methods" : "overview")}
             title="按网络场景选型、常用站点与历史记录"
