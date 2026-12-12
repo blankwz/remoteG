@@ -194,6 +194,8 @@ pub fn run() {
             commands::android_host::android_host_action,
             commands::preferences::get_advanced_mode,
             commands::preferences::set_advanced_mode,
+            commands::preferences::get_legacy_connect,
+            commands::preferences::set_legacy_connect,
             commands::devices::pair_device,
             commands::devices::remove_device,
             commands::devices::connect_device,

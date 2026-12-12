@@ -1150,8 +1150,9 @@ fn spawn_background_hot_upgrade(
     tauri::async_runtime::spawn(async move {
         use tauri::{Emitter as _, Manager as _};
 
-        // 先让首帧流畅渲染 1.2s，避免抢占首帧带宽/CPU
-        tokio::time::sleep(Duration::from_millis(1200)).await;
+        // 先让首帧流畅渲染 settle_ms（默认 1200ms，由 Plan 驱动），避免抢占首帧带宽/CPU
+        let sched = super::plan_shadow::ActivePlanSchedule::resolve();
+        tokio::time::sleep(Duration::from_millis(sched.upgrade_settle_ms)).await;
 
         let (current_rtt_ms, identity) = {
             let mgr = app.state::<ConnManager>();
@@ -1167,10 +1168,10 @@ fn spawn_background_hot_upgrade(
             (rtt, std::sync::Arc::clone(mgr.identity()))
         };
 
-        // 30 秒冷却期检查
+        // 冷却期检查（默认 30 秒，由 Plan 驱动）
         if let Ok(guard) = upgrade_cooldown().lock() {
             if let Some(last) = guard.get(&device_id) {
-                if last.elapsed() < Duration::from_secs(UPGRADE_COOLDOWN_SECS) {
+                if last.elapsed() < Duration::from_secs(sched.upgrade_cooldown_secs) {
                     return;
                 }
             }
@@ -1197,8 +1198,8 @@ fn spawn_background_hot_upgrade(
             // 迟滞防抖规则：
             // 1) 显著更低延迟（低 >= 15ms 且快 >= 25%）；或
             // 2) 中继(relay)升级为直连(lan/easytier)且延迟不劣于当前 +5ms
-            let significantly_faster =
-                (current_rtt_ms - cand_rtt) >= 15.0 && cand_rtt <= current_rtt_ms * 0.75;
+            let significantly_faster = (current_rtt_ms - cand_rtt) >= sched.min_rtt_gain_ms
+                && cand_rtt <= current_rtt_ms * 0.75;
             let relay_to_direct = current_scheme == "relay"
                 && matches!(ep.scheme.as_str(), "lan" | "easytier")
                 && cand_rtt <= current_rtt_ms + 5.0;
@@ -1250,6 +1251,19 @@ fn spawn_background_hot_upgrade(
                     "deviceId": device_id,
                     "fromLabel": current_label,
                     "toLabel": target_ep.label,
+                    "fromRttMs": (current_rtt_ms * 10.0).round() / 10.0,
+                    "toRttMs": (target_rtt * 10.0).round() / 10.0,
+                }),
+            );
+            let _ = app.emit(
+                "plan.upgrade.succeeded",
+                serde_json::json!({
+                    "mode": sched.mode,
+                    "plan": sched.plan_name,
+                    "deviceId": device_id,
+                    "from": current_scheme,
+                    "to": target_ep.scheme,
+                    "toPath": super::plan_shadow::scheme_to_plan_path(&target_ep.scheme),
                     "fromRttMs": (current_rtt_ms * 10.0).round() / 10.0,
                     "toRttMs": (target_rtt * 10.0).round() / 10.0,
                 }),
@@ -1344,7 +1358,8 @@ pub async fn waystation_auto_connect(
         });
     }
 
-    // 模式 B：自动极速连接（Staggered Happy Eyeballs 错峰赛马：Wave 0 = LAN / 公网 IPv6 / EasyTier 零延迟直连）
+    // 模式 B：自动极速连接（默认由 Switchboard v0.2 presets/auto.toml 驱动；开启 RD_LEGACY_CONNECT=1 或 UI 开关即瞬时回退 Legacy）
+    let active_sched = super::plan_shadow::ActivePlanSchedule::resolve();
     let all_endpoints = req.endpoints;
     let has_direct_wave = all_endpoints
         .iter()
@@ -1356,7 +1371,7 @@ pub async fn waystation_auto_connect(
         let delay_ms = if is_direct || !has_direct_wave {
             0
         } else {
-            STAGGER_WAN_DELAY_MS
+            active_sched.stagger_wan_delay_ms
         };
         let nick = req.nickname.clone();
         let code = pair_code.clone();
@@ -1389,6 +1404,22 @@ pub async fn waystation_auto_connect(
                     ok: true,
                     detail: detail.clone(),
                 });
+
+                // 发出 Switchboard v0.2 `plan.won` 遥测事件（供控制中心状态与诊断消费）
+                {
+                    use tauri::Emitter as _;
+                    let _ = app.emit(
+                        "plan.won",
+                        serde_json::json!({
+                            "mode": active_sched.mode,
+                            "plan": active_sched.plan_name,
+                            "path": super::plan_shadow::scheme_to_plan_path(&ep.scheme),
+                            "scheme": ep.scheme,
+                            "label": ep.label,
+                            "connectMs": elapsed_ms,
+                        }),
+                    );
+                }
 
                 // 启动后台静默测速 + Make-Before-Break 自动热升级
                 if let Some(ref dev) = device {
