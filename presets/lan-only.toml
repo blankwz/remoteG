@@ -1,0 +1,32 @@
+# remoteG 局域网 4K@144Hz 极速直连预设（T7.2）
+
+spec = "switchboard/0.2"
+name = "remoteg-lan-only"
+description = "局域网零服务器直连：mDNS + UDP 广播发现，BBR + Datagram 4K@144Hz 满血通道"
+
+[[race]]
+name = "lan-direct"
+stagger_ms = 0
+paths = ["lan"]
+
+[[path]]
+name = "lan"
+discovery = ["sb.discovery.lan", "sb.discovery.mdns"]
+punch = "sb.path.direct"
+transport = "sb.transport.quic"
+budget_ms = 2000
+
+[transport.quic]
+congestion = "bbr"
+alpn = "rd/0"
+keepalive_ms = 5000
+datagram = true
+
+[[service]]
+id = "forward/1"
+
+[[service]]
+id = "ssh/1"
+
+[netem]
+profile = "none"

@@ -1,0 +1,39 @@
+# remoteG 纯中继保底预设（T7.2：UDP 受限 / 手动锁定中继场景，不触发后台热升级）
+
+spec = "switchboard/0.2"
+name = "remoteg-relay-only"
+description = "仅通过自建 UDP 中继与 443 WebSocket 中继建连，关闭后台打洞升级"
+
+[[race]]
+name = "relay-fallback"
+stagger_ms = 200
+paths = ["relay-udp", "relay-ws"]
+
+[[path]]
+name = "relay-udp"
+discovery = ["sb.discovery.waystation"]
+relay = "sb.relay.rd-udp"
+transport = "sb.transport.quic"
+budget_ms = 8000
+
+[[path]]
+name = "relay-ws"
+discovery = ["sb.discovery.waystation"]
+relay = "sb.relay.ws"
+transport = "sb.transport.quic"
+budget_ms = 8000
+
+[transport.quic]
+congestion = "bbr"
+alpn = "rd/0"
+keepalive_ms = 5000
+datagram = true
+
+[[service]]
+id = "forward/1"
+
+[[service]]
+id = "ssh/1"
+
+[netem]
+profile = "none"
