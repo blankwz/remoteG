@@ -1,0 +1,99 @@
+# remoteG 默认自动极速连接预设（T7.2 等价复刻 waystation_auto_connect）
+# 严格保持 ALPN = "rd/0"、4K@144Hz BBR + Datagram 快路径、250ms 错峰赛马与 1200ms/30s 热升级防抖。
+
+spec = "switchboard/0.2"
+name = "remoteg-auto"
+description = "remoteG 自动极速连接：Wave 0 直连（LAN/IPv6/EasyTier 0ms 起跑）→ Wave 1 跨网（STUN/中继/Iroh 250ms 错峰）+ Make-Before-Break 热升级"
+
+[identity]
+pairing = "spake2-code6"
+confirm_incoming = true
+
+# Wave 0：直连优先（对应 waystation.rs has_direct_wave: lan / ipv6 / easytier, delay_ms = 0）
+[[race]]
+name = "direct-first"
+stagger_ms = 0
+paths = ["lan", "ipv6", "easytier"]
+
+# Wave 1：跨网打洞与中继/Iroh 保底（对应 STAGGER_WAN_DELAY_MS = 250）
+[[race]]
+name = "punch-and-relay"
+stagger_ms = 250
+paths = ["stun-punch", "relay-udp", "relay-ws", "iroh"]
+
+[[path]]
+name = "lan"
+discovery = ["sb.discovery.lan", "sb.discovery.mdns", "sb.discovery.waystation"]
+punch = "sb.path.direct"
+transport = "sb.transport.quic"
+budget_ms = 1500
+
+[[path]]
+name = "ipv6"
+discovery = ["sb.discovery.waystation"]
+punch = "sb.path.direct"
+filter = { family = "v6" }
+transport = "sb.transport.quic"
+budget_ms = 2500
+
+[[path]]
+name = "easytier"
+stack = "sb.stack.easytier"
+budget_ms = 3000
+
+[[path]]
+name = "stun-punch"
+discovery = ["sb.discovery.waystation"]
+punch = "sb.path.stun-punch"
+transport = "sb.transport.quic"
+budget_ms = 4000
+
+[[path]]
+name = "relay-udp"
+discovery = ["sb.discovery.waystation"]
+relay = "sb.relay.rd-udp"
+transport = "sb.transport.quic"
+budget_ms = 8000
+
+[[path]]
+name = "relay-ws"
+discovery = ["sb.discovery.waystation"]
+relay = "sb.relay.ws"
+transport = "sb.transport.quic"
+budget_ms = 8000
+
+[[path]]
+name = "iroh"
+stack = "sb.stack.iroh"
+budget_ms = 8000
+
+# 后台无感热升级（对应 spawn_background_hot_upgrade：1200ms 首帧稳定 + 30s 冷却 + 15ms 迟滞 + Make-Before-Break）
+[upgrade]
+mode = "relay-first"
+probe = ["sb.path.direct", "sb.path.stun-punch", "sb.path.birthday"]
+probe_interval_ms = 30000
+settle_ms = 1200
+min_rtt_gain_ms = 15
+make_before_break = true
+
+[retry]
+mode = "replan"
+backoff_ms = 1000
+backoff_max_ms = 30000
+max_attempts = 0
+
+# 保持 remoteG 既有 ALPN 与 4K@144Hz 高吞吐配置（宪法 #1 & 06 §2.2）
+[transport.quic]
+congestion = "bbr"
+alpn = "rd/0"
+keepalive_ms = 5000
+datagram = true
+
+[[service]]
+id = "forward/1"
+
+[[service]]
+id = "ssh/1"
+
+[netem]
+profile = "none"
