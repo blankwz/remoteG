@@ -925,13 +925,13 @@ pub async fn waystation_resolve_code(
 /// - `relay`：调用真实 `relay_resolve_id` 获取真实中继在线状态与 RTT；
 /// - `iroh` / `p2p`：内置打洞/中继协商，归入 WAN 候选梯队（免重复建连开销）。
 #[derive(Debug, Clone, Copy)]
-struct ProbeVerdict {
+pub(super) struct ProbeVerdict {
     /// 1 = 实测可达（按 RTT 升序）；2 = WAN 自协商（Iroh/P2P）；3 = 实测不可达（沉底）
-    tier: u8,
-    rtt_ms: Option<f64>,
+    pub(super) tier: u8,
+    pub(super) rtt_ms: Option<f64>,
 }
 
-async fn probe_endpoint_real(
+pub(super) async fn probe_endpoint_real(
     ep: WaystationPublishedEndpoint,
     identity: std::sync::Arc<rd_transport::Identity>,
 ) -> ProbeVerdict {
@@ -1392,6 +1392,24 @@ pub async fn waystation_auto_connect(
 
                 // 启动后台静默测速 + Make-Before-Break 自动热升级
                 if let Some(ref dev) = device {
+                    if super::plan_shadow::is_shadow_enabled() {
+                        use tauri::Manager as _;
+                        let log_dir = app
+                            .path()
+                            .app_data_dir()
+                            .unwrap_or_else(|_| std::env::temp_dir())
+                            .join("logs");
+                        let id_arc = std::sync::Arc::clone(app.state::<ConnManager>().identity());
+                        super::plan_shadow::spawn_shadow_probe(
+                            log_dir,
+                            req.nickname.clone(),
+                            ep.scheme.clone(),
+                            elapsed_ms,
+                            all_endpoints.clone(),
+                            id_arc,
+                            super::plan_shadow::ShadowMode::ProbeOnly,
+                        );
+                    }
                     let others: Vec<WaystationPublishedEndpoint> = all_endpoints
                         .into_iter()
                         .enumerate()

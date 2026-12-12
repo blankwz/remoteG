@@ -10,6 +10,7 @@ pub mod input;
 pub mod lab;
 pub mod launcher;
 pub mod network;
+pub mod plan_shadow;
 pub mod preferences;
 pub mod relay_deploy;
 pub mod sandbox;
