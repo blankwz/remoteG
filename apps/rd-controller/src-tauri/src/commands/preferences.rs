@@ -3,6 +3,30 @@ use std::{fs, io::Write, path::Path, sync::Mutex};
 
 static MODE_LOCK: Mutex<()> = Mutex::new(());
 const MODE_FILE: &str = "advanced-mode.json";
+const LEGACY_CONNECT_FILE: &str = "legacy-connect.json";
+
+/// 同步读取「使用旧版连接调度器（Legacy）」持久化开关（T7.4 故障回退）。
+pub fn read_legacy_connect_flag() -> bool {
+    let dir = crate::platform::app_config_dir();
+    match fs::read(dir.join(LEGACY_CONNECT_FILE)) {
+        Ok(bytes) => serde_json::from_slice::<bool>(&bytes).unwrap_or(false),
+        Err(_) => false,
+    }
+}
+
+fn write_bool_file(dir: &Path, filename: &str, enabled: bool) -> Result<(), String> {
+    let save = || -> std::io::Result<()> {
+        fs::create_dir_all(dir)?;
+        let mut pending = tempfile::NamedTempFile::new_in(dir)?;
+        pending.write_all(if enabled { b"true\n" } else { b"false\n" })?;
+        pending.as_file().sync_all()?;
+        pending.persist(dir.join(filename)).map_err(|e| e.error)?;
+        #[cfg(unix)]
+        fs::File::open(dir)?.sync_all()?;
+        Ok(())
+    };
+    save().map_err(|e| format!("保存偏好设置失败：{e}"))
+}
 
 fn read_mode(dir: &Path) -> Result<Option<bool>, String> {
     match fs::read(dir.join(MODE_FILE)) {
@@ -47,6 +71,28 @@ pub async fn set_advanced_mode(enabled: bool) -> Result<(), String> {
     })
     .await
     .map_err(|e| format!("保存界面模式失败：{e}"))?
+}
+
+/// 读取故障回退开关：是否强制使用旧版连接调度器（T7.4，环境变量 `RD_LEGACY_CONNECT=1` 优先级更高）。
+#[tauri::command]
+pub async fn get_legacy_connect() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let _guard = MODE_LOCK.lock().map_err(|_| "偏好存储不可用")?;
+        Ok(read_legacy_connect_flag())
+    })
+    .await
+    .map_err(|e| format!("读取回退开关失败：{e}"))?
+}
+
+/// 切换故障回退开关：无需重编，下一次连接立即生效（T7.4）。
+#[tauri::command]
+pub async fn set_legacy_connect(enabled: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = MODE_LOCK.lock().map_err(|_| "偏好存储不可用")?;
+        write_bool_file(&crate::platform::app_config_dir(), LEGACY_CONNECT_FILE, enabled)
+    })
+    .await
+    .map_err(|e| format!("保存回退开关失败：{e}"))?
 }
 
 #[cfg(test)]

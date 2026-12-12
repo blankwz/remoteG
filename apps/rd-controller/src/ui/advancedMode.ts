@@ -85,3 +85,31 @@ export function subscribeAdvancedMode(cb: (enabled: boolean) => void): () => voi
     window.removeEventListener("storage", onStorage);
   };
 }
+
+/** T7.4 故障回退开关：读取是否强制使用旧版连接调度器（Legacy）。 */
+export async function getLegacyConnect(): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    try {
+      return window.localStorage.getItem("rd.legacyConnect") === "1";
+    } catch {
+      return false;
+    }
+  }
+  try {
+    return Boolean(await call<boolean>("get_legacy_connect"));
+  } catch {
+    return false;
+  }
+}
+
+/** T7.4 故障回退开关：保存后下一次连接立即生效，无需重编。 */
+export async function setLegacyConnect(enabled: boolean): Promise<void> {
+  try {
+    window.localStorage.setItem("rd.legacyConnect", enabled ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+  if (isTauriRuntime()) {
+    await call("set_legacy_connect", { enabled });
+  }
+}

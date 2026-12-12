@@ -52,6 +52,77 @@ pub struct PlanShadowEntry {
     pub diff_reason: Option<String>,
 }
 
+/// 检查是否开启 `RD_LEGACY_CONNECT=1` 环境变量回退，或高级模式 UI 回退开关（T7.4 双重回退）。
+pub fn is_legacy_connect_active() -> bool {
+    let env_forced = std::env::var("RD_LEGACY_CONNECT")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false);
+    env_forced || super::preferences::read_legacy_connect_flag()
+}
+
+/// 当前生效的连接调度参数（默认由 Switchboard v0.2 `presets/auto.toml` 驱动，回退开关开启时走 Legacy 常量）。
+#[derive(Debug, Clone)]
+pub struct ActivePlanSchedule {
+    pub mode: &'static str,
+    pub plan_name: String,
+    pub stagger_wan_delay_ms: u64,
+    pub upgrade_settle_ms: u64,
+    pub upgrade_cooldown_secs: u64,
+    pub min_rtt_gain_ms: f64,
+}
+
+impl ActivePlanSchedule {
+    pub fn resolve() -> Self {
+        if is_legacy_connect_active() {
+            return Self {
+                mode: "legacy",
+                plan_name: "legacy-waystation".to_string(),
+                stagger_wan_delay_ms: 250,
+                upgrade_settle_ms: 1200,
+                upgrade_cooldown_secs: 30,
+                min_rtt_gain_ms: 15.0,
+            };
+        }
+        match load_auto_preset() {
+            Ok(plan) => {
+                let stagger_wan_delay_ms = plan
+                    .races
+                    .iter()
+                    .find(|r| r.name == "punch-and-relay")
+                    .map(|r| r.stagger_ms)
+                    .unwrap_or(250);
+                let (upgrade_settle_ms, upgrade_cooldown_secs, min_rtt_gain_ms) = plan
+                    .upgrade
+                    .as_ref()
+                    .map(|u| {
+                        (
+                            u.settle_ms,
+                            (u.probe_interval_ms / 1000).max(1),
+                            u.min_rtt_gain_ms as f64,
+                        )
+                    })
+                    .unwrap_or((1200, 30, 15.0));
+                Self {
+                    mode: "plan-v02",
+                    plan_name: plan.name,
+                    stagger_wan_delay_ms,
+                    upgrade_settle_ms,
+                    upgrade_cooldown_secs,
+                    min_rtt_gain_ms,
+                }
+            }
+            Err(_) => Self {
+                mode: "legacy-fallback",
+                plan_name: "legacy-waystation".to_string(),
+                stagger_wan_delay_ms: 250,
+                upgrade_settle_ms: 1200,
+                upgrade_cooldown_secs: 30,
+                min_rtt_gain_ms: 15.0,
+            },
+        }
+    }
+}
+
 /// 检查是否开启 `RD_PLAN_SHADOW=1` 无打扰影子模式。
 pub fn is_shadow_enabled() -> bool {
     std::env::var("RD_PLAN_SHADOW")
@@ -261,5 +332,14 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!(lines[0].contains("\"match\":true"));
         assert!(lines[1].contains("\"match\":false"));
+    }
+
+    #[test]
+    fn active_plan_schedule_loads_presets_auto_by_default() {
+        let sched = ActivePlanSchedule::resolve();
+        assert_eq!(sched.stagger_wan_delay_ms, 250);
+        assert_eq!(sched.upgrade_settle_ms, 1200);
+        assert_eq!(sched.upgrade_cooldown_secs, 30);
+        assert!((sched.min_rtt_gain_ms - 15.0).abs() < f64::EPSILON);
     }
 }

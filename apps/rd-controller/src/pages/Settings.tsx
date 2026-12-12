@@ -31,7 +31,13 @@ import {
 } from "../ui/uiScale";
 import { Switch } from "../ui/Switch";
 import { SshCredentials, useSshIdentity } from "../ui/SshCredentials";
-import { loadAdvancedMode, saveAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
+import {
+  getLegacyConnect,
+  loadAdvancedMode,
+  saveAdvancedMode,
+  setLegacyConnect,
+  subscribeAdvancedMode,
+} from "../ui/advancedMode";
 import {
   loadDefaultFullDesktop,
   loadMainCloseAction,
@@ -417,9 +423,13 @@ export function Settings() {
   }, [relayAddr]);
 
   const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
+  const [legacyConnect, setLegacyConnectState] = useState<boolean>(false);
   const [modeSaving, setModeSaving] = useState(false);
   const [modeError, setModeError] = useState<string | null>(null);
   useEffect(() => subscribeAdvancedMode(value => { setAdvancedMode(value); setModeError(null); }), []);
+  useEffect(() => {
+    void getLegacyConnect().then(setLegacyConnectState);
+  }, []);
 
   const [waystationEnabled, setWaystationEnabled] = useState<boolean>(
     loadWaystationEnabled,
@@ -1006,6 +1016,22 @@ export function Settings() {
               {advancedMode && (
                 <>
                   <li className={styles.subSection}>极客网络选项（高级模式）</li>
+                  <li className={styles.row}>
+                    <span className={styles.label}>
+                      <b>故障回退：使用旧版连接调度器（Legacy）</b>
+                      <span className={styles.hint}>
+                        默认启用 Switchboard v0.2 Plan 调度器；开启后下一次连接立即回退旧版逻辑（亦可通过环境变量 RD_LEGACY_CONNECT=1 触发）。
+                      </span>
+                    </span>
+                    <Switch
+                      checked={legacyConnect}
+                      onChange={(v) => {
+                        setLegacyConnectState(v);
+                        void setLegacyConnect(v);
+                      }}
+                      label="使用旧版连接调度器（Legacy）"
+                    />
+                  </li>
                   <li className={styles.row}>
                     <span className={styles.label}>
                       <b>NAT 穿透探测（STUN 自动优选）</b>
