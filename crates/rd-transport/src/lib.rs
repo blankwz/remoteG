@@ -32,3 +32,18 @@ pub use relay::{
 };
 pub use relay_ws::{bind_via_relay_ep, connect_via_relay_ep, parse_relay_endpoint, RelayEndpoint};
 pub use turn::{parse_turn_uri, probe_turn_allocate, TurnConfig, TurnProbeResult, TurnUdpSocket};
+
+/// Switchboard v0.2 通用底座门面重导出（T7.1）：
+/// 保留 `framing.rs` 零拷贝 4K@144Hz 音视频/瓦片快路径与全部既有 `rd-transport` API 不变，
+/// 同时向 remoteG 上层暴露通用 `sb-*` 协议积木，供 T7.2–T7.6 平滑迁移使用。
+pub mod sb {
+    pub use sb_core as core;
+    pub use sb_identity as identity;
+    pub use sb_netem as netem;
+    pub use sb_path_direct as path_direct;
+    pub use sb_path_stun as path_stun;
+    pub use sb_relay_turn as relay_turn;
+    pub use sb_relay_udp as relay_udp;
+    pub use sb_relay_ws as relay_ws;
+    pub use sb_transport_quic as transport_quic;
+}
