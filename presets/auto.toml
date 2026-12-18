@@ -1,32 +1,48 @@
-# remoteG 默认自动极速连接预设（T7.2 等价复刻 waystation_auto_connect）
+# remoteG 默认自动极速连接预设（T7.2 等价复刻 + M9/T9.3-T9.4 真机实测调优）
 # 严格保持 ALPN = "rd/0"、4K@144Hz BBR + Datagram 快路径、250ms 错峰赛马与 1200ms/30s 热升级防抖。
+# M9 实测调优说明（2026-12-18）：
+# 1. 拆分纯本地 `lan`（1500ms）与空间站发现 `lan-waystation`（3500ms），避免公网空间站 HTTP 500-700ms 拉取导致同宽带误超时回退中继（reports/T9.4.md §3）。
+# 2. Wave 1 聚焦金级跨 NAT 主力（stun-punch / relay-udp 141-154ms / relay-ws 443 兜底）；iroh（银级）与 easytier（铜级）完整保留但降权至 Wave 2（stagger 1200ms），遵循 D6 与宪法 #6。
 
 spec = "switchboard/0.2"
 name = "remoteg-auto"
-description = "remoteG 自动极速连接：Wave 0 直连（LAN/IPv6/EasyTier 0ms 起跑）→ Wave 1 跨网（STUN/中继/Iroh 250ms 错峰）+ Make-Before-Break 热升级"
+description = "remoteG 自动极速连接：Wave 0 直连（纯本地 LAN / 空间站直连 / IPv6）→ Wave 1 金级跨网（STUN / VPS UDP / 443 WS）→ Wave 2 兼容整栈（Iroh / EasyTier）+ Make-Before-Break 热升级"
 
 [identity]
 pairing = "spake2-code6"
 confirm_incoming = true
 
-# Wave 0：直连优先（对应 waystation.rs has_direct_wave: lan / ipv6 / easytier, delay_ms = 0）
+# Wave 0：直连优先（0ms 起跑）
 [[race]]
 name = "direct-first"
 stagger_ms = 0
-paths = ["lan", "ipv6", "easytier"]
+paths = ["lan", "lan-waystation", "ipv6"]
 
-# Wave 1：跨网打洞与中继/Iroh 保底（对应 STAGGER_WAN_DELAY_MS = 250）
+# Wave 1：金级跨网打洞与中继保底（250ms 错峰，VPS UDP 主力 + 443 WS 封网保底）
 [[race]]
 name = "punch-and-relay"
 stagger_ms = 250
-paths = ["stun-punch", "relay-udp", "relay-ws", "iroh"]
+paths = ["stun-punch", "relay-udp", "relay-ws"]
+
+# Wave 2：兼容整栈备选（1200ms 延后，保留不删但避免干扰金级主力赛马）
+[[race]]
+name = "compat-stacks"
+stagger_ms = 1200
+paths = ["iroh", "easytier"]
 
 [[path]]
 name = "lan"
-discovery = ["sb.discovery.lan", "sb.discovery.mdns", "sb.discovery.waystation"]
+discovery = ["sb.discovery.lan", "sb.discovery.mdns"]
 punch = "sb.path.direct"
 transport = "sb.transport.quic"
 budget_ms = 1500
+
+[[path]]
+name = "lan-waystation"
+discovery = ["sb.discovery.waystation"]
+punch = "sb.path.direct"
+transport = "sb.transport.quic"
+budget_ms = 3500
 
 [[path]]
 name = "ipv6"
@@ -34,7 +50,7 @@ discovery = ["sb.discovery.waystation"]
 punch = "sb.path.direct"
 filter = { family = "v6" }
 transport = "sb.transport.quic"
-budget_ms = 2500
+budget_ms = 3500
 
 [[path]]
 name = "easytier"

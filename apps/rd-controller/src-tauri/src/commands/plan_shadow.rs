@@ -288,8 +288,14 @@ mod tests {
     fn all_embedded_presets_parse_with_sb_core() {
         let auto = Plan::from_toml(AUTO_PRESET_TOML).expect("auto.toml");
         assert_eq!(auto.name, "remoteg-auto");
-        assert_eq!(auto.races.len(), 2);
-        assert_eq!(auto.paths.len(), 7);
+        assert_eq!(auto.races.len(), 3);
+        assert_eq!(auto.paths.len(), 8);
+        let lan_ws = auto
+            .paths
+            .iter()
+            .find(|p| p.name == "lan-waystation")
+            .expect("lan-waystation path");
+        assert!(lan_ws.budget_ms >= Some(3000));
 
         let lan = Plan::from_toml(LAN_ONLY_PRESET_TOML).expect("lan-only.toml");
         assert_eq!(lan.name, "remoteg-lan-only");

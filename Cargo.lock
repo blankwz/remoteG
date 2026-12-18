@@ -7091,6 +7091,7 @@ dependencies = [
  "sb-netem",
  "serde",
  "serde_json",
+ "socket2 0.6.5",
  "tokio",
  "toml 0.8.2",
  "tracing",
