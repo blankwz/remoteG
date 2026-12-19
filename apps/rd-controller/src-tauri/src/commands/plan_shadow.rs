@@ -199,6 +199,44 @@ pub fn append_shadow_jsonl(log_dir: &Path, entry: &PlanShadowEntry) -> anyhow::R
     Ok(path)
 }
 
+/// 从只读探针结果中选出 Plan v0.2 胜出路径：
+/// - 优先选择 `tier == 1`（直连 / 在线中继）中 RTT 最低者；
+/// - 若无 `tier == 1` 可达，则回退至 `tier == 2`（`p2p` / `iroh` 等免探针整栈候选，优先 `stun-punch` 再 `iroh`），
+///   避免对端仅上报 `iroh` 时影子日志误记为 `won_path: null`（T9.6 实测发现）。
+pub fn select_shadow_winner(
+    verdicts: impl IntoIterator<Item = (String, u8, Option<f64>)>,
+) -> (Option<String>, Option<f64>) {
+    let mut best_t1: Option<(String, f64)> = None;
+    let mut best_t2: Option<(u8, String)> = None;
+
+    for (scheme, tier, rtt_ms) in verdicts {
+        let path_name = scheme_to_plan_path(&scheme).to_string();
+        if tier == 1 {
+            let rtt = rtt_ms.unwrap_or(9999.0);
+            if best_t1.as_ref().map(|(_, cur)| rtt < *cur).unwrap_or(true) {
+                best_t1 = Some((path_name, rtt));
+            }
+        } else if tier == 2 {
+            let rank = match path_name.as_str() {
+                "stun-punch" => 0,
+                "iroh" => 1,
+                _ => 2,
+            };
+            if best_t2.as_ref().map(|(cur, _)| rank < *cur).unwrap_or(true) {
+                best_t2 = Some((rank, path_name));
+            }
+        }
+    }
+
+    if let Some((p, r)) = best_t1 {
+        (Some(p), Some(r))
+    } else if let Some((_, p)) = best_t2 {
+        (Some(p), None)
+    } else {
+        (None, None)
+    }
+}
+
 /// 后台启动无打扰影子探测（仅 `ShadowMode::ProbeOnly`，绝不触发二次远控握手）。
 pub fn spawn_shadow_probe(
     log_dir: PathBuf,
@@ -224,31 +262,17 @@ pub fn spawn_shadow_probe(
             let id_clone = Arc::clone(&identity);
             join_set.spawn(async move {
                 let verdict = probe_endpoint_real(ep.clone(), id_clone).await;
-                (ep, verdict)
+                (ep.scheme, verdict.tier, verdict.rtt_ms)
             });
         }
 
-        let mut best: Option<(String, f64)> = None;
-        while let Some(Ok((ep, verdict))) = join_set.join_next().await {
-            if verdict.tier != 1 {
-                continue;
-            }
-            let rtt = verdict.rtt_ms.unwrap_or(9999.0);
-            let path_name = scheme_to_plan_path(&ep.scheme).to_string();
-            let take = match &best {
-                None => true,
-                Some((_, best_rtt)) => rtt < *best_rtt,
-            };
-            if take {
-                best = Some((path_name, rtt));
-            }
+        let mut verdicts = Vec::new();
+        while let Some(Ok(item)) = join_set.join_next().await {
+            verdicts.push(item);
         }
 
         let plan_connect_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let (won_path, probe_rtt_ms) = match best {
-            Some((p, r)) => (Some(p), Some(r)),
-            None => (None, None),
-        };
+        let (won_path, probe_rtt_ms) = select_shadow_winner(verdicts);
 
         let entry = build_shadow_entry(
             peer_hint,
@@ -347,5 +371,23 @@ mod tests {
         assert_eq!(sched.upgrade_settle_ms, 1200);
         assert_eq!(sched.upgrade_cooldown_secs, 30);
         assert!((sched.min_rtt_gain_ms - 15.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn shadow_winner_falls_back_to_tier2_iroh_when_no_tier1_reachable() {
+        let (won, rtt) = select_shadow_winner(vec![
+            ("lan".to_string(), 3, None),
+            ("iroh".to_string(), 2, None),
+        ]);
+        assert_eq!(won.as_deref(), Some("iroh"));
+        assert_eq!(rtt, None);
+
+        let (won_t1, rtt_t1) = select_shadow_winner(vec![
+            ("lan".to_string(), 3, None),
+            ("iroh".to_string(), 2, None),
+            ("relay".to_string(), 1, Some(174.7)),
+        ]);
+        assert_eq!(won_t1.as_deref(), Some("relay-udp"));
+        assert_eq!(rtt_t1, Some(174.7));
     }
 }

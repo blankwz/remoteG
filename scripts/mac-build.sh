@@ -27,7 +27,7 @@ CERT_SHA1=$(printf '%s\n' "$IDENTITIES" | awk -v name="$CERT_NAME" '
   length($2) == 40 && $2 !~ /[^[:xdigit:]]/ && $0 ~ ("\"" name "\"$") { print toupper($2) }
 ')
 if [ "$(printf '%s\n' "$CERT_SHA1" | sed '/^$/d' | wc -l | tr -d '[:space:]')" != "1" ]; then
-  echo "错误：login keychain 必须有且仅有一个有效的「$CERT_NAME」代码签名身份（含私钥）。" >&2
+  echo "错误：login keychain 必须有且仅有一个有效的「${CERT_NAME}」代码签名身份（含私钥）。" >&2
   echo "请恢复原固定证书及私钥后重试；不会退回临时签名或继续生成安装包。" >&2
   exit 1
 fi
@@ -41,7 +41,7 @@ echo "==> [1/3] 构建 rd-controller.app（Release）..."
 echo "==> [2/3] 使用固定证书「${CERT_NAME}」签名，保持 macOS 隐私权限跨版本通用..."
 codesign --force --deep --sign "$CERT_SHA1" --identifier "com.rd.controller" "$BUNDLE_APP"
 codesign --verify --deep --strict "$BUNDLE_APP"
-codesign --display --extract-certificates "$STAGE/signing/cert-" "$BUNDLE_APP"
+codesign --display --extract-certificates="$STAGE/signing/cert-" "$BUNDLE_APP"
 ACTUAL_SHA1=$(shasum -a 1 "$STAGE/signing/cert-0" | awk '{ print toupper($1) }')
 if [ "$ACTUAL_SHA1" != "$CERT_SHA1" ]; then
   echo "错误：应用的实际签名证书与固定身份不一致，停止生成安装包。" >&2

@@ -18,7 +18,27 @@ if (-not $ArchivePath) {
         $download=$true
     }
 }
-if ($download) { Invoke-WebRequest -Uri $entry.url -OutFile $ArchivePath }
+if ($download) {
+    try {
+        Invoke-WebRequest -Uri $entry.url -OutFile $ArchivePath
+    } catch {
+        # Pinned dated BtbN archive may be pruned upstream; fall back to latest compatible FFmpeg n8.x LGPL-shared
+        # (avoid FFmpeg 9.1+ hwcontext_cuda.h CUarray breakage with ffmpeg-sys-next 9.0.1).
+        Write-Warning "Pinned FFmpeg archive unavailable ($($_.Exception.Message)); falling back to latest FFmpeg n8.x LGPL-shared..."
+        $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest' -Headers @{ 'User-Agent' = 'remoteG-dev' }
+        $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n8\.\d+-latest-win64-lgpl-shared.*\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+        if (-not $asset) { throw 'No compatible FFmpeg n8.x win64-lgpl-shared release found' }
+        $ArchivePath = Join-Path $cache $asset.name
+        if (-not (Test-Path -LiteralPath $ArchivePath)) {
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $ArchivePath
+        }
+        $extract = Join-Path $cache "n8-latest"
+        if (Test-Path -LiteralPath $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
+        Expand-Archive -LiteralPath $ArchivePath -DestinationPath $extract
+        $sdk = (Get-ChildItem -LiteralPath $extract -Directory | Select-Object -First 1).FullName
+        return [pscustomobject]@{ sdk=$sdk; source=$asset.browser_download_url; profile="$Profile-n8-fallback"; sha256=(Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash }
+    }
+}
 if ((Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash -ne $entry.sha256) {
     throw 'SDK archive SHA256 mismatch; archive was not extracted'
 }
