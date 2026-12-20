@@ -22,11 +22,62 @@ export const HEVC_CODEC = "hvc1.1.6.L153.B0";
 /** AV1 Main Profile Level 5.0 8-bit（4K@144Hz 硬件解码）。 */
 export const AV1_CODEC = "av01.0.12M.08";
 
+/** 从 HEVC Annex-B SPS 解析出的编解码字符串与尺寸元数据。 */
+export interface HevcSpsInfo {
+  codec: string;
+  codedWidth?: number;
+  codedHeight?: number;
+  width?: number;
+  height?: number;
+}
+
+class BitReader {
+  private bitPos = 0;
+  constructor(private readonly data: readonly number[]) {}
+
+  remainingBits(): number {
+    return this.data.length * 8 - this.bitPos;
+  }
+
+  readBits(n: number): number | null {
+    if (n < 0 || n > 32 || this.remainingBits() < n) return null;
+    let val = 0;
+    for (let i = 0; i < n; i += 1) {
+      const byteIdx = this.bitPos >> 3;
+      const bitIdx = 7 - (this.bitPos & 7);
+      val = (val * 2) + ((this.data[byteIdx] >> bitIdx) & 1);
+      this.bitPos += 1;
+    }
+    return val;
+  }
+
+  skipBits(n: number): boolean {
+    if (n < 0 || this.remainingBits() < n) return false;
+    this.bitPos += n;
+    return true;
+  }
+
+  readUe(): number | null {
+    let leadingZeros = 0;
+    while (this.remainingBits() > 0) {
+      const bit = this.readBits(1);
+      if (bit === null) return null;
+      if (bit === 1) break;
+      leadingZeros += 1;
+      if (leadingZeros > 31) return null;
+    }
+    if (leadingZeros === 0) return 0;
+    const suffix = this.readBits(leadingZeros);
+    if (suffix === null) return null;
+    return ((1 << leadingZeros) - 1) + suffix;
+  }
+}
+
 /**
- * 从 HEVC Annex-B 关键帧中解析 SPS `profile_tier_level` 并生成精确的 WebCodecs codec 字符串
- * （如 `hvc1.1.6.L153.B0` / `hvc1.2.4.L150.B0`），避免 Profile/Level 不匹配导致黑屏。
+ * 从 HEVC Annex-B 关键帧中解析 SPS `profile_tier_level`、编码尺寸与 conformance window 裁剪尺寸，
+ * 避免 Chromium/WebView2 Windows HEVC 解码器在省略 `codedWidth`/`codedHeight` 时回落默认 1280x720。
  */
-export function extractHevcCodecFromAnnexB(au: Uint8Array): string | null {
+export function extractHevcSpsInfoFromAnnexB(au: Uint8Array): HevcSpsInfo | null {
   let i = 0;
   while (i + 4 < au.length) {
     let startLen = 0;
@@ -55,9 +106,9 @@ export function extractHevcCodecFromAnnexB(au: Uint8Array): string | null {
     }
     const nalType = (au[nalStart] >> 1) & 0x3f;
     if (nalType === 33 && nalEnd - nalStart >= 15) {
-      // 去除防竞争字节 00 00 03
+      // 去除防竞争字节 00 00 03（最多读取 128 字节，足够覆盖 profile_tier_level + sub-layers + 尺寸/裁剪）
       const rbsp: number[] = [];
-      for (let k = nalStart + 2; k < nalEnd && rbsp.length < 16; k += 1) {
+      for (let k = nalStart + 2; k < nalEnd && rbsp.length < 128; k += 1) {
         if (
           k >= nalStart + 4 &&
           au[k] === 0x03 &&
@@ -70,6 +121,7 @@ export function extractHevcCodecFromAnnexB(au: Uint8Array): string | null {
       }
       if (rbsp.length >= 13) {
         // rbsp[0]: sps_video_parameter_set_id(4) | sps_max_sub_layers_minus1(3) | sps_temporal_id_nesting_flag(1)
+        const maxSubLayersMinus1 = (rbsp[0] >> 1) & 0x07;
         const b1 = rbsp[1];
         const profileSpace = (b1 >> 6) & 0x03;
         const tierFlag = (b1 >> 5) & 0x01;
@@ -86,12 +138,95 @@ export function extractHevcCodecFromAnnexB(au: Uint8Array): string | null {
         const levelIdc = rbsp[12];
         const spaceTag = ["", "A", "B", "C"][profileSpace] ?? "";
         const tierChar = tierFlag === 1 ? "H" : "L";
-        return `hvc1.${spaceTag}${profileIdc}.${(reversedCompat >>> 0).toString(16)}.${tierChar}${levelIdc}.B0`;
+        const codec = `hvc1.${spaceTag}${profileIdc}.${(reversedCompat >>> 0).toString(16)}.${tierChar}${levelIdc}.B0`;
+
+        const info: HevcSpsInfo = { codec };
+        const br = new BitReader(rbsp);
+        if (br.skipBits(8 + 96)) {
+          let ok = true;
+          const subProfilePresent: number[] = [];
+          const subLevelPresent: number[] = [];
+          for (let s = 0; s < maxSubLayersMinus1; s += 1) {
+            const sp = br.readBits(1);
+            const sl = br.readBits(1);
+            if (sp === null || sl === null) {
+              ok = false;
+              break;
+            }
+            subProfilePresent.push(sp);
+            subLevelPresent.push(sl);
+          }
+          if (ok && maxSubLayersMinus1 > 0) {
+            for (let s = maxSubLayersMinus1; s < 8; s += 1) {
+              if (!br.skipBits(2)) {
+                ok = false;
+                break;
+              }
+            }
+          }
+          if (ok) {
+            for (let s = 0; s < maxSubLayersMinus1; s += 1) {
+              if (subProfilePresent[s] && !br.skipBits(88)) {
+                ok = false;
+                break;
+              }
+              if (subLevelPresent[s] && !br.skipBits(8)) {
+                ok = false;
+                break;
+              }
+            }
+          }
+          if (ok) {
+            const spsId = br.readUe();
+            const chromaFormatIdc = br.readUe();
+            if (spsId !== null && chromaFormatIdc !== null) {
+              if (chromaFormatIdc === 3 && !br.skipBits(1)) {
+                ok = false;
+              }
+              const picW = ok ? br.readUe() : null;
+              const picH = ok ? br.readUe() : null;
+              if (picW !== null && picH !== null && picW > 0 && picH > 0) {
+                info.codedWidth = picW;
+                info.codedHeight = picH;
+                let width = picW;
+                let height = picH;
+                const confWinFlag = br.readBits(1);
+                if (confWinFlag === 1) {
+                  const left = br.readUe();
+                  const right = br.readUe();
+                  const top = br.readUe();
+                  const bottom = br.readUe();
+                  if (left !== null && right !== null && top !== null && bottom !== null) {
+                    const subWidthC = chromaFormatIdc === 1 || chromaFormatIdc === 2 ? 2 : 1;
+                    const subHeightC = chromaFormatIdc === 1 ? 2 : 1;
+                    const croppedW = picW - subWidthC * (left + right);
+                    const croppedH = picH - subHeightC * (top + bottom);
+                    if (croppedW > 0 && croppedH > 0) {
+                      width = croppedW;
+                      height = croppedH;
+                    }
+                  }
+                }
+                info.width = width;
+                info.height = height;
+              }
+            }
+          }
+        }
+        return info;
       }
     }
     i = nalEnd;
   }
   return null;
+}
+
+/**
+ * 从 HEVC Annex-B 关键帧中解析 SPS `profile_tier_level` 并生成精确的 WebCodecs codec 字符串
+ * （如 `hvc1.1.6.L153.B0` / `hvc1.2.4.L150.B0`），避免 Profile/Level 不匹配导致黑屏。
+ */
+export function extractHevcCodecFromAnnexB(au: Uint8Array): string | null {
+  return extractHevcSpsInfoFromAnnexB(au)?.codec ?? null;
 }
 
 /**
@@ -212,7 +347,17 @@ export interface FrameAckPayload {
 
 interface SubmittedFrame { header: VideoFrameHeader; receivedAt: number; submittedAt: number }
 interface DecodedFrame { frame: VideoFrame; submitted: SubmittedFrame; outputAt: number }
-export interface DrawTiming { header: VideoFrameHeader; receivedUnixMs: number; drawnUnixMs: number }
+export interface DrawTiming {
+  header: VideoFrameHeader;
+  receivedUnixMs: number;
+  drawnUnixMs: number;
+  frameCodedWidth?: number;
+  frameCodedHeight?: number;
+  frameDisplayWidth?: number;
+  frameDisplayHeight?: number;
+  spsWidth?: number;
+  spsHeight?: number;
+}
 
 export class H264Decoder {
   private decoder: VideoDecoder;
@@ -224,6 +369,10 @@ export class H264Decoder {
   private readonly onFrameDrawn?: (timing: DrawTiming) => void;
   private readonly onCodecFallback?: (fallbackCodec: string) => void;
   private codec: string;
+  private codedWidth?: number;
+  private codedHeight?: number;
+  private displayAspectWidth?: number;
+  private displayAspectHeight?: number;
   private codecBoundarySeq: number | null = null;
   private newestSubmittedSeq: number | null = null;
   private codecMetadataSeen = false;
@@ -317,7 +466,7 @@ export class H264Decoder {
   }
 
   private decoderConfig(): VideoDecoderConfig {
-    return {
+    const cfg: VideoDecoderConfig = {
       // profile/level 由协商结果决定；无 description → Annex-B
       codec: this.codec,
       optimizeForLatency: true,
@@ -326,6 +475,22 @@ export class H264Decoder {
       // overrides in-band values; forcing Full here turns limited-range white
       // (235) gray. Both limited- and full-range encoders are supported.
     };
+    if (this.codedWidth && this.codedHeight) {
+      cfg.codedWidth = this.codedWidth;
+      cfg.codedHeight = this.codedHeight;
+    }
+    if (this.displayAspectWidth && this.displayAspectHeight) {
+      cfg.displayAspectWidth = this.displayAspectWidth;
+      cfg.displayAspectHeight = this.displayAspectHeight;
+    }
+    return cfg;
+  }
+
+  private clearConfiguredDimensions(): void {
+    this.codedWidth = undefined;
+    this.codedHeight = undefined;
+    this.displayAspectWidth = undefined;
+    this.displayAspectHeight = undefined;
   }
 
   private configureDecoder(): void {
@@ -372,6 +537,7 @@ export class H264Decoder {
         this.codec.startsWith("av01."))
     ) {
       this.codec = H264_CODEC_420;
+      this.clearConfiguredDimensions();
       this.onCodecFallback?.("H264_420");
     }
     this.seenKeyframe = false;
@@ -430,6 +596,7 @@ export class H264Decoder {
       }
       try { this.decoder.close(); } catch { /* already closed */ }
       this.codec = codecStringFor(header.codec);
+      this.clearConfiguredDimensions();
       this.seenKeyframe = false;
       this.droppedBeforeKey = 0;
       this.decodeStarts.clear();
@@ -487,14 +654,34 @@ export class H264Decoder {
     }
     // 零拷贝 Uint8Array 视图直喂 EncodedVideoChunk（WebCodecs 构造器内部立即拷贝至解码队列）
     const auView = new Uint8Array(buf, auOffset, header.payloadLen);
-    if (header.keyframe && header.codec === "HEVC_444") {
-      const exactHevc = extractHevcCodecFromAnnexB(auView);
-      if (exactHevc && exactHevc !== this.codec) {
-        this.codec = exactHevc;
-        try {
-          this.decoder.configure(this.decoderConfig());
-        } catch {
-          // 忽略探测级重配失败，沿用现有配置
+    const isHevcFrame =
+      header.codec === "HEVC_444" ||
+      (header.codec === undefined &&
+        (this.codec.startsWith("hvc1.") || this.codec.startsWith("hev1.")));
+    if (header.keyframe && isHevcFrame) {
+      const hevcSps = extractHevcSpsInfoFromAnnexB(auView);
+      if (hevcSps) {
+        const nextCodedW = hevcSps.codedWidth ?? this.codedWidth;
+        const nextCodedH = hevcSps.codedHeight ?? this.codedHeight;
+        const nextDispW = hevcSps.width ?? this.displayAspectWidth;
+        const nextDispH = hevcSps.height ?? this.displayAspectHeight;
+        const changed =
+          hevcSps.codec !== this.codec ||
+          nextCodedW !== this.codedWidth ||
+          nextCodedH !== this.codedHeight ||
+          nextDispW !== this.displayAspectWidth ||
+          nextDispH !== this.displayAspectHeight;
+        if (changed) {
+          this.codec = hevcSps.codec;
+          this.codedWidth = nextCodedW;
+          this.codedHeight = nextCodedH;
+          this.displayAspectWidth = nextDispW;
+          this.displayAspectHeight = nextDispH;
+          try {
+            this.decoder.configure(this.decoderConfig());
+          } catch {
+            // 忽略探测级重配失败，沿用现有配置
+          }
         }
       }
     }
@@ -651,6 +838,10 @@ export class H264Decoder {
   private paintFrame(decoded: DecodedFrame): void {
     const { frame, submitted, outputAt } = decoded;
     const paintStart = performance.now();
+    const frameCodedWidth = frame.codedWidth;
+    const frameCodedHeight = frame.codedHeight;
+    const frameDisplayWidth = frame.displayWidth;
+    const frameDisplayHeight = frame.displayHeight;
     let painted = false;
     try {
       const { canvas } = this;
@@ -683,7 +874,17 @@ export class H264Decoder {
     this.metrics.painted += 1;
     const paintedAt = performance.now();
     const renderMs = paintedAt - paintStart;
-    this.drawnTiming = { header: submitted.header, receivedUnixMs: performance.timeOrigin + submitted.receivedAt, drawnUnixMs: performance.timeOrigin + paintedAt };
+    this.drawnTiming = {
+      header: submitted.header,
+      receivedUnixMs: performance.timeOrigin + submitted.receivedAt,
+      drawnUnixMs: performance.timeOrigin + paintedAt,
+      frameCodedWidth,
+      frameCodedHeight,
+      frameDisplayWidth,
+      frameDisplayHeight,
+      spsWidth: this.displayAspectWidth,
+      spsHeight: this.displayAspectHeight,
+    };
     if (this.onFrameDrawn) {
       try { this.onFrameDrawn(this.drawnTiming); }
       catch (error) { console.error("Frame draw observer failed", error); }

@@ -14,6 +14,7 @@ import {
   H264Decoder,
   codecStringFor,
   extractHevcCodecFromAnnexB,
+  extractHevcSpsInfoFromAnnexB,
   parseVideoHeader,
 } from "./decoder";
 
@@ -455,5 +456,142 @@ describe("绘制回执与真实单端耗时", () => {
     expect(onFallback).toHaveBeenCalledWith("H264_420");
     expect(instances[2].configure).toHaveBeenCalledWith(expect.objectContaining({ codec: H264_CODEC_420 }));
     dec.close();
+  });
+
+  it("parses HEVC SPS dimensions (including conformance cropping) and configures VideoDecoder for both legacy and metadata headers", () => {
+    class BitWriter {
+      private bits: number[] = [];
+      writeBits(val: number, n: number): void {
+        for (let i = n - 1; i >= 0; i -= 1) {
+          this.bits.push((val >>> i) & 1);
+        }
+      }
+      writeUe(val: number): void {
+        const codeNum = val + 1;
+        const len = Math.floor(Math.log2(codeNum));
+        for (let i = 0; i < len; i += 1) this.bits.push(0);
+        this.writeBits(codeNum, len + 1);
+      }
+      toBytes(): number[] {
+        const out: number[] = [];
+        for (let i = 0; i < this.bits.length; i += 8) {
+          let b = 0;
+          for (let j = 0; j < 8; j += 1) {
+            b = (b << 1) | (this.bits[i + j] ?? 0);
+          }
+          out.push(b);
+        }
+        return out;
+      }
+    }
+
+    const buildHevcSpsAu = (
+      codedW: number,
+      codedH: number,
+      crop?: { left: number; right: number; top: number; bottom: number },
+      levelIdc = 153,
+    ): Uint8Array => {
+      const bw = new BitWriter();
+      // sps_video_parameter_set_id(4)=0, sps_max_sub_layers_minus1(3)=0, sps_temporal_id_nesting_flag(1)=1
+      bw.writeBits(0x01, 8);
+      // profile_tier_level: space=0, tier=0 (L), profile_idc=1 (Main)
+      bw.writeBits(0x01, 8);
+      // compat = 0x60000000 -> reversed 0x6
+      bw.writeBits(0x60, 8);
+      bw.writeBits(0x00, 24);
+      // constraint flags (48 bits)
+      bw.writeBits(0x90, 8);
+      bw.writeBits(0x00, 24);
+      bw.writeBits(0x00, 16);
+      // general_level_idc
+      bw.writeBits(levelIdc, 8);
+      // sps_seq_parameter_set_id = 0, chroma_format_idc = 1 (4:2:0)
+      bw.writeUe(0);
+      bw.writeUe(1);
+      bw.writeUe(codedW);
+      bw.writeUe(codedH);
+      if (crop) {
+        bw.writeBits(1, 1);
+        bw.writeUe(crop.left);
+        bw.writeUe(crop.right);
+        bw.writeUe(crop.top);
+        bw.writeUe(crop.bottom);
+      } else {
+        bw.writeBits(0, 1);
+      }
+      const rbsp = bw.toBytes();
+      // Insert emulation prevention byte 0x03 after 0x00 0x00 when next <= 0x03
+      const ebsp: number[] = [];
+      let zeros = 0;
+      for (const byte of rbsp) {
+        if (zeros >= 2 && byte <= 0x03) {
+          ebsp.push(0x03);
+          zeros = 0;
+        }
+        ebsp.push(byte);
+        zeros = byte === 0 ? zeros + 1 : 0;
+      }
+      return new Uint8Array([0x00, 0x00, 0x00, 0x01, 0x42, 0x01, ...ebsp]);
+    };
+
+    const sps4k = buildHevcSpsAu(3840, 2160, undefined, 153);
+    expect(extractHevcSpsInfoFromAnnexB(sps4k)).toEqual({
+      codec: "hvc1.1.6.L153.B0",
+      codedWidth: 3840,
+      codedHeight: 2160,
+      width: 3840,
+      height: 2160,
+    });
+
+    const sps1080Cropped = buildHevcSpsAu(1920, 1088, { left: 0, right: 0, top: 0, bottom: 4 }, 123);
+    expect(extractHevcSpsInfoFromAnnexB(sps1080Cropped)).toEqual({
+      codec: "hvc1.1.6.L123.B0",
+      codedWidth: 1920,
+      codedHeight: 1088,
+      width: 1920,
+      height: 1080,
+    });
+
+    const configured: VideoDecoderConfig[] = [];
+    vi.stubGlobal("VideoDecoder", class {
+      decodeQueueSize = 0;
+      configure = vi.fn((cfg: VideoDecoderConfig) => { configured.push(cfg); });
+      close = vi.fn();
+      reset = vi.fn();
+      decode = vi.fn();
+      constructor(_cfg: unknown) {}
+    });
+    vi.stubGlobal("EncodedVideoChunk", StubEncodedVideoChunk);
+    const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: vi.fn() }) } as unknown as HTMLCanvasElement;
+
+    // 1) 旧端兼容头（header.codec === undefined，flags=0x01）也应解析 HEVC SPS 尺寸并重配解码器
+    const legacyDec = new H264Decoder(canvas, vi.fn(), HEVC_CODEC);
+    legacyDec.push(buildFrame({ windowId: 1n, seq: 1, ptsUs: 100n, flags: 0x01, payloadLen: sps4k.length }, sps4k));
+    expect(configured[configured.length - 1]).toMatchObject({
+      codec: "hvc1.1.6.L153.B0",
+      codedWidth: 3840,
+      codedHeight: 2160,
+      displayAspectWidth: 3840,
+      displayAspectHeight: 2160,
+    });
+    legacyDec.close();
+
+    // 2) 新端帧头（flags=0x85 -> HEVC_444 keyframe）随后切回 H264_420（flags=0x81）时清空尺寸配置
+    configured.length = 0;
+    const modernDec = new H264Decoder(canvas, vi.fn(), HEVC_CODEC);
+    modernDec.push(buildFrame({ windowId: 1n, seq: 1, ptsUs: 100n, flags: 0x85, payloadLen: sps1080Cropped.length }, sps1080Cropped));
+    expect(configured[configured.length - 1]).toMatchObject({
+      codec: "hvc1.1.6.L123.B0",
+      codedWidth: 1920,
+      codedHeight: 1088,
+      displayAspectWidth: 1920,
+      displayAspectHeight: 1080,
+    });
+    modernDec.push(buildFrame({ windowId: 1n, seq: 2, ptsUs: 200n, flags: 0x81, payloadLen: 4 }, new Uint8Array([0, 0, 0, 1])));
+    const lastCfg = configured[configured.length - 1];
+    expect(lastCfg?.codec).toBe(H264_CODEC_420);
+    expect(lastCfg?.codedWidth).toBeUndefined();
+    expect(lastCfg?.codedHeight).toBeUndefined();
+    modernDec.close();
   });
 });

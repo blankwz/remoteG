@@ -1,5 +1,7 @@
 # PROJECT_STATE
 
+- 更新：2026-12-20（P0 收口同步，回填 M7/M9/T9.6）：已合入并清理 `task/T7.1`–`T7.6`（Switchboard v0.2 facade、`presets/auto|lan-only|relay-only.toml`、`RD_PLAN_SHADOW=1` 影子探测与 `plan-shadow.jsonl`、默认切入 Switchboard v0.2 Plan 保留 `RD_LEGACY_CONNECT=1` 与高级模式回退、`SBS1` `forward/1` & `ssh/1` 服务路由、实验室 Switchboard Studio 入口），以及 M9 `presets/auto.toml` 局域网预算与候选分层调优（`58ffded`）和 T9.6 影子探针 tier-2 兜底 / Xcode 21 `clang_rt` 链接 / `mac-build.sh` 证书提取 / FFmpeg n8.x 回退修复（`8f14764`）。本机 macOS 复核 `plan_shadow`(4)、`rd-security`(10)、`rd-ssh`(2)、`rd-switch`(1)、`rd-transport`(30，3 忽略) 单测全通过；真实跨网选路验收与下方 HEVC 4K/144Hz 门禁继续推进。
+
 - 更新：2026-12-06（暂停交接，NVENC兼容SDK）：新增固定哈希LGPL FFmpeg 8.1获取、ABI/输入指纹隔离构建和真实硬编smoke；本机GTX1060完成H264/HEVC GPU输入4K各60AU及离线解码。未改驱动/全局SDK，未打安装包。HEVC原生探针修正格式配置后首帧1280×720，4K尺寸门禁仍失败；H264原生300码前台失效，不能作性能验收。AV1实机不支持，144fps/200Mbps/P95仍未达标。用户要求暂停开发并移交，详见 `13_handoff/2026-12-06-NVENC与HEVC交接.md`；下一步先定位实际HEVC码流尺寸，不放宽门禁。
 
 - 更新：2026-12-06（编码回退格式同步）：修复ACK后改用H.264但解码器仍按原格式的黑屏路径。新增缺省关闭的Hello能力位和不增长度的逐AU实际格式标记，新端关键帧重建、乱序/回绕/旧回调保护，旧端保持确认格式；CPU回退等待在途GPU帧补像素，色度热调尊重对端能力，HUD显示实际绘制格式。受控真实OpenH264回退/解码、QUIC和原生IPC标记、真实浏览器三格式转H264出画通过；旧AV1配置支持但同AU无输出的对照已保留。Agent76、Controller108（1忽略）、前端322及构建、协议/传输通过；严格Clippy仍有既有告警。PresentMon被ETW权限拒绝，未得PresentMode。见 `09_test/2026-12-06-编码回退格式同步验证.md`；HEVC/AV1硬编、4K144及全部最终目标继续进行。

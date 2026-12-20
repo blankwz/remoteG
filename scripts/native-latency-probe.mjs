@@ -208,7 +208,7 @@ try {
       try {
         if (samples.length >= requested) return;
         if (canvas.width !== expectedWidth || canvas.height !== expectedHeight) {
-          rejectDone(new Error(`Actual decoded size ${canvas.width}x${canvas.height} differs from source ${expectedWidth}x${expectedHeight}`));
+          rejectDone(new Error(`Actual decoded size ${canvas.width}x${canvas.height} differs from source ${expectedWidth}x${expectedHeight} (frameCoded=${timing.frameCodedWidth ?? '?'}x${timing.frameCodedHeight ?? '?'}, frameDisplay=${timing.frameDisplayWidth ?? '?'}x${timing.frameDisplayHeight ?? '?'}, sps=${timing.spsWidth ?? '?'}x${timing.spsHeight ?? '?'})`));
           return;
         }
         const drawnAt = timing.drawnUnixMs; // drawImage completed, before optical readback
