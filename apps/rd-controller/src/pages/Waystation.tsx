@@ -42,6 +42,8 @@ import {
 import { AI_SELFHOST_DEPLOY_PROMPT } from "../ui/aiDeployPrompt";
 import { t, useLocale } from "../i18n";
 import { Switch } from "../ui/Switch";
+import { loadAdvancedMode, subscribeAdvancedMode } from "../ui/advancedMode";
+import { LearningGuide } from "./lab/LearningGuide";
 import styles from "./Waystation.module.css";
 
 const MANUAL_DEPLOY_COMMANDS = `cd workers/rd-waystation
@@ -51,6 +53,7 @@ npx wrangler deploy`;
 
 export function Waystation() {
   const [locale] = useLocale();
+  const [advancedMode, setAdvancedMode] = useState<boolean>(loadAdvancedMode);
   const [enabled, setEnabled] = useState<boolean>(loadWaystationEnabled);
   const [cfg, setCfg] = useState<WaystationSavedConfig>(loadWaystationConfig);
   const [defaultHostName, setDefaultHostName] = useState<string>("");
@@ -75,6 +78,7 @@ export function Waystation() {
   const cfgRef = useRef(cfg);
   cfgRef.current = cfg;
 
+  useEffect(() => subscribeAdvancedMode(setAdvancedMode), []);
   useEffect(() => subscribeWaystationEnabled(setEnabled), []);
   useEffect(() => subscribeWaystationRuntime(setRuntime), []);
 
@@ -821,6 +825,12 @@ export function Waystation() {
               ))}
             </div>
           )}
+        </section>
+      )}
+
+      {advancedMode && (
+        <section aria-label="空间站开发者教学说明">
+          <LearningGuide kind="waystation" />
         </section>
       )}
 

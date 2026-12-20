@@ -5,7 +5,7 @@
  */
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Settings, relayAddrError } from "./Settings";
 import { Nav } from "../App";
 
@@ -457,5 +457,19 @@ describe("设置页 Bug 修复回归校验（FEC 挂载稳定 & 分类导航联�
     fireEvent.click(netBtn);
     expect(netBtn.getAttribute("aria-current")).toBe("true");
     expect(genBtn.getAttribute("aria-current")).toBeNull();
+  });
+
+  it("简洁模式隐藏设置与会话开发者教学，高级模式显示对应折叠指南", async () => {
+    localStorage.setItem("rd.ui.advancedMode", "0");
+    render(<Settings />);
+    await waitFor(() => expect(screen.getByText("设置")).toBeTruthy());
+    expect(screen.queryByText("设置与基础设施：场景、来源与生效范围")).toBeNull();
+    expect(screen.queryByText("会话画面、输入与触控：场景、来源与生效范围")).toBeNull();
+
+    fireEvent.click(screen.getByRole("switch", { name: /高级模式/ }));
+    await waitFor(() => {
+      expect(screen.getByText("设置与基础设施：场景、来源与生效范围")).toBeTruthy();
+      expect(screen.getByText("会话画面、输入与触控：场景、来源与生效范围")).toBeTruthy();
+    });
   });
 });

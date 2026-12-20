@@ -1,11 +1,34 @@
-import { CONNECTION_LEARNING, TUNING_LEARNING } from "./learning";
+import {
+  CONNECTION_LEARNING,
+  SESSION_LEARNING,
+  SETTINGS_LEARNING,
+  TUNING_LEARNING,
+  WAYSTATION_LEARNING,
+  type LearningEntry,
+} from "./learning";
 import styles from "./LearningGuide.module.css";
 
-export function LearningGuide({ kind }: { kind: "connections" | "tuning" }) {
-  const entries = kind === "connections" ? Object.values(CONNECTION_LEARNING) : TUNING_LEARNING;
+export type LearningGuideKind =
+  | "connections"
+  | "tuning"
+  | "settings"
+  | "waystation"
+  | "session";
+
+const GUIDE_META: Record<LearningGuideKind, { label: string; entries: () => LearningEntry[] }> = {
+  connections: { label: "连接方案", entries: () => Object.values(CONNECTION_LEARNING) },
+  tuning: { label: "调优参数", entries: () => TUNING_LEARNING },
+  settings: { label: "设置与基础设施", entries: () => SETTINGS_LEARNING },
+  waystation: { label: "空间站与热升级", entries: () => WAYSTATION_LEARNING },
+  session: { label: "会话画面、输入与触控", entries: () => SESSION_LEARNING },
+};
+
+export function LearningGuide({ kind }: { kind: LearningGuideKind }) {
+  const meta = GUIDE_META[kind];
+  const entries = meta.entries();
   return (
     <details className={styles.guide}>
-      <summary>{kind === "connections" ? "连接方案" : "调优参数"}：场景、来源与生效范围</summary>
+      <summary>{meta.label}：场景、来源与生效范围</summary>
       <p className={styles.hint}>展开具体项目查看适用条件和验证边界；说明不会修改配置或发起连接。</p>
       <div className={styles.entries}>
         {entries.map(entry => (

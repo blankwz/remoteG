@@ -104,3 +104,111 @@ export const TUNING_LEARNING: LearningEntry[] = [
   { title: "Netem延迟 / 抖动 / 丢包 / 突发 / 限速", scenario: "在受控测试中复现差网络，对比恢复和拥塞行为。", source: "Netem故障注入思想；RD应用层实现。", ends: "当前进程的传输钩子与本机沙盒，可能影响该进程多个会话。", timing: "选预设或调节后立即写入进程状态；Panic Reset关闭。", modules: "crates/rd-transport/src/netem.rs · conn.rs · commands/lab.rs", boundary: "不是系统级tc/netem；不能据此声称已覆盖真实运营商网络或所有链路方向。" },
   { title: "预设 / A-B对比 / 本机沙盒", scenario: "保存可重复的配置，对比同机编码和故障注入。", source: "RD本机编码循环与LoopbackPairTransport；WebCodecs绘制。", ends: "预设保存在控制端；压测运行于本机，不是双机远控。", timing: "保存预设不执行压测，手动应用/运行后才执行；移动端本机压测尚不支持。", modules: "commands/lab.rs · GeekTuningDeck.tsx", boundary: "PSNR/文字质量来自参数模型估算，P99含注入模型；不能当端到端延迟或解码像素逐帧实测。" },
 ];
+
+export const SETTINGS_LEARNING: LearningEntry[] = [
+  {
+    title: "Switchboard v0.2 Plan 调度与旧版回退",
+    scenario: "统一编排 Wave 0 直连、Wave 1 打洞/中继与 Wave 2 兼容整栈；排查回归时可一键切回旧版连接逻辑。",
+    source: "Switchboard v0.2 Plan 规范；RD 预设分层与影子探针。",
+    ends: "控制端拨号调度器（支持 RD_LEGACY_CONNECT=1 与高级模式开关双通道回退）。",
+    timing: "切换后对下一次建立连接生效，不中断已建立会话。",
+    modules: "presets/auto.toml · commands/plan_shadow.rs · commands/waystation.rs",
+    boundary: "影子探针记录仅反映探测期可达性与 RTT 估算，最终通信质量以实际会话为准。",
+  },
+  {
+    title: "自建中转与 SSH 一键部署",
+    scenario: "跨运营商或严格对称 NAT 下无直连条件时，快速将 rd-relay UDP / WS 部署到自有 VPS。",
+    source: "RD 原生中继协议；OpenSSH 内存密码通道与主机指纹校验。",
+    ends: "控制端执行 SSH 上传与远端 systemd / Docker 安装，双方配置同一中继地址与共享密钥。",
+    timing: "部署完成后自动回填地址与 HMAC 密钥，后续连接与重连即时生效。",
+    modules: "crates/rd-ssh · crates/rd-relay · commands/relay_deploy.rs",
+    boundary: "本机 OpenSSH 回环测试通过不代替真实公网 VPS、云安全组与多 NAT 跨网验收。",
+  },
+  {
+    title: "STUN 公共节点池后台测速优选",
+    scenario: "跨网打洞前自动发现外网映射地址，无需用户手工维护节点清单。",
+    source: "RFC 5389 STUN Binding；国内镜像优先的后台并发测速缓存。",
+    ends: "控制端与被控端各自在后台静默测速并缓存最优节点。",
+    timing: "应用启动后后台自动刷新；高级模式仅展示精简状态摘要。",
+    modules: "crates/rd-transport/src/stun.rs · commands/lab.rs",
+    boundary: "STUN 节点可用仅说明映射探测可达，对称型 NAT 仍需回落中转保底或生日悖论打洞。",
+  },
+  {
+    title: "原生偏好落盘与增量自更新",
+    scenario: "保证简洁/高级模式跨重启与强停不丢失，并在弱网环境下低流量升级客户端与被控端。",
+    source: "原子替换原生配置文件；FastCDC 缺块差分与 ed25519 / minisign 验签。",
+    ends: "控制端使用 Tauri Updater 与原生偏好文件，被控端使用 rd-update-pack 差分更新。",
+    timing: "切换模式即时原子落盘；更新检查按 24h 节流或手动触发。",
+    modules: "commands/preferences.rs · crates/rd-update-pack · apps/rd-agent/src/updater.rs",
+    boundary: "国内镜像与正式签名发布链依赖外部仓库密钥与对象存储配置，未配置时自动静默跳过。",
+  },
+];
+
+export const WAYSTATION_LEARNING: LearningEntry[] = [
+  {
+    title: "空间站房间发现与 9 位短码",
+    scenario: "无需记住多段 IP/端口，双方加入同一房间或交换 9 位短码即可自动聚合局域网、IPv6、打洞与中继候选。",
+    source: "Cloudflare Workers Durable Object / KV 发现服务；RD 候选聚合。",
+    ends: "双方客户端上报与拉取候选，空间站仅做信令与目录发现。",
+    timing: "开启空间站并在线时周期同步；点击极速连接后立即触发多路径赛马。",
+    modules: "workers/rd-waystation · commands/waystation.rs · pages/Waystation.tsx",
+    boundary: "空间站本身不转发音视频流；若未绑定自定义域名，workers.dev 在部分地区可能受代理或网络策略影响。",
+  },
+  {
+    title: "Make-Before-Break 后台打洞热升级",
+    scenario: "跨网初期先走中转秒开画面，随后在后台持续探测直连/打洞，成功后无感切换且不掉线。",
+    source: "Switchboard relay-first 热升级策略（1200ms 稳态 + 30s 冷却 + 15ms 迟滞）。",
+    ends: "控制端与被控端在已建立会话旁路并发探测，确认更优路径后原子切换。",
+    timing: "中转会话首帧稳定后后台自动触发，失败则继续由中转保底。",
+    modules: "presets/auto.toml · crates/rd-transport/src/relay.rs · commands/waystation.rs",
+    boundary: "严格双对称 NAT 下可能无法升级为直连，控制中心会如实标示当前为中转保底状态。",
+  },
+  {
+    title: "SPAKE2 配对与端到端指纹校验",
+    scenario: "防中间人窃听与未授权接入，首次连接通过 6 位配对码完成双向身份绑定。",
+    source: "SPAKE2 密钥交换；TLS 1.3 证书指纹持久化信任库（与 sb-identity 字节兼容）。",
+    ends: "控制端与被控端双向核验证书指纹，信任记录存本地沙盒/密钥链。",
+    timing: "首次配对时执行，后续重连自动校验既有指纹，指纹变化立即拦截。",
+    modules: "crates/rd-security · apps/rd-controller/src-tauri/src/conn.rs",
+    boundary: "撤销信任或重装清除配置后需重新配对；切勿在不受信渠道公开一次性配对码。",
+  },
+];
+
+export const SESSION_LEARNING: LearningEntry[] = [
+  {
+    title: "完整桌面直达 + 单窗口 / 原生终端",
+    scenario: "默认一步进入完整桌面支撑多窗协同与 Alt+Tab；小屏、隐私隔离或弱网运维可随时切单窗口或 PTY 终端。",
+    source: "RustDesk 主桌面形态；ConPTY / POSIX PTY 独立数据通道。",
+    ends: "被控端按需启停桌面/窗口捕获或 PTY 进程，控制端以无边框独立窗口多标签承载。",
+    timing: "连接设备默认拉起完整桌面，会话顶栏「+ 打开」可随时新增单窗口或终端标签。",
+    modules: "apps/rd-agent/src/window_session.rs · apps/rd-agent/src/term.rs · pages/Session.tsx",
+    boundary: "单窗口捕获在部分 UWP/全屏独占应用上可能受系统合成策略影响，必要时可切回完整桌面。",
+  },
+  {
+    title: "WebCodecs 零缓冲直绘与 HEVC SPS 自配",
+    scenario: "4K@144Hz 局域网串流压低渲染排队延迟，并从 HEVC Annex-B SPS 自动提取精确 Profile 与裁剪尺寸。",
+    source: "Moonlight-qt 零缓冲丢旧保新策略；ITU-T H.265 SPS Exp-Golomb 解析。",
+    ends: "控制端浏览器/WebView2 VideoDecoder 与 2D desynchronized Canvas。",
+    timing: "每个关键帧到达时即时校验编解码与 SPS 尺寸，输出帧在微任务内直绘并立即 close。",
+    modules: "apps/rd-controller/src/video/decoder.ts · apps/rd-controller/src/video/frameMetrics.ts",
+    boundary: "HEVC/AV1 硬解能力取决于本机 GPU 驱动与系统解码扩展；连续恢复失败时自动回退 H.264 4:2:0。",
+  },
+  {
+    title: "双通道键鼠输入与移动端四相触控翻译",
+    scenario: "桌面端精准还原组合键与中文 IME；手机/平板将轻点、拖动、长按与双指缩放翻译为原生键鼠与惯性滚动。",
+    source: "noVNC 双通道键盘与字符模式；OpenScreens 帧率无关加速与三态锁。",
+    ends: "控制端采集指针/触控/键盘事件并翻译，被控端按物理坐标注入（Windows 支持 UAC 服务穿透）。",
+    timing: "会话聚焦且未开启「只看不控」时实时生效；移动端 60fps 驱动惯性滚动。",
+    modules: "crates/rd-touch-translate · apps/rd-controller/src/input · apps/rd-agent/src/input.rs",
+    boundary: "真机触控手感、高 DPI 多屏边界与 iOS/Android 系统手势冲突仍需在目标物理设备上复测确认。",
+  },
+  {
+    title: "虚拟显示器高刷模式与宽度换档",
+    scenario: "被控端无物理显示器或手机小屏远控时，动态创建适配比例的 144Hz 虚拟屏并自动居中窗口。",
+    source: "virtual-display-rs 非管理员管道协议；CCD 换档与引用计数撤屏。",
+    ends: "Windows 被控端托管虚拟屏生命周期，控制端在控制中心选择预设宽度。",
+    timing: "鉴权建连后按需建屏，最后会话断开自动撤屏并还原窗口布局。",
+    modules: "crates/rd-vdisplay · apps/rd-agent/src/vdisplay.rs · driver/vdisplay",
+    boundary: "系统显示模式 144Hz 不等于端到端视频实测 144fps；无驱新机需先安装随包虚拟屏驱动。",
+  },
+];

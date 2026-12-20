@@ -58,6 +58,7 @@ import {
   normalizeSshInput,
   type SshDeployResult,
 } from "../api/relayDeploy";
+import { LearningGuide } from "./lab/LearningGuide";
 import {
   APP_VERSION,
   activateLicense,
@@ -1609,6 +1610,12 @@ export function Settings() {
               )}
             </ul>
           </section>
+          {advancedMode && (
+            <section className={styles.section} aria-label="设置与会话开发者教学说明">
+              <LearningGuide kind="settings" />
+              <LearningGuide kind="session" />
+            </section>
+          )}
         </div>
       </div>
     </main>

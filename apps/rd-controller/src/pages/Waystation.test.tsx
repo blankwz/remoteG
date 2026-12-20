@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetWaystationRuntimeForTest } from "../api/waystation";
 import { Waystation } from "./Waystation";
+import { saveAdvancedMode } from "../ui/advancedMode";
 
 const { callMock } = vi.hoisted(() => ({ callMock: vi.fn() }));
 
@@ -247,5 +248,18 @@ describe("Waystation（《空间站》）", () => {
     expect(screen.getByText("空间站已关闭")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "开启空间站" }));
     expect(screen.getByText("进入我的房间")).toBeTruthy();
+  });
+
+  it("简洁模式隐藏空间站开发者教学，高级模式展开后展示场景与验证边界", async () => {
+    await saveAdvancedMode(false);
+    render(<Waystation />);
+    expect(screen.queryByText("空间站与热升级：场景、来源与生效范围")).toBeNull();
+
+    await saveAdvancedMode(true);
+    await waitFor(() => {
+      expect(screen.getByText("空间站与热升级：场景、来源与生效范围")).toBeTruthy();
+      expect(screen.getByText("Make-Before-Break 后台打洞热升级")).toBeTruthy();
+    });
+    await saveAdvancedMode(false);
   });
 });
